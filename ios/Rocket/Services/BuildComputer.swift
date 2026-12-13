@@ -175,7 +175,7 @@ final class BuildComputer {
     /// The commit this app was built from (CI bakes it in); the build computer runs exactly this code.
     static var commit: String {
         let c = (Bundle.main.object(forInfoDictionaryKey: "RocketCommit") as? String ?? "").trimmingCharacters(in: .whitespaces)
-        return c.isEmpty || c.hasPrefix("$(") ? "rocket" : c
+        return c.isEmpty || c.hasPrefix("$(") ? "main" : c
     }
 
     private func ensureTemplate(_ e2b: E2BAPI, force: Bool) async throws {

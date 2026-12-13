@@ -12,7 +12,7 @@ public enum E2BTemplates {
     /// A commit is 40 hex characters; anything else (e.g. a branch name in a local build) is used as a branch.
     static func checkout(_ ref: String) -> String {
         let r = ref.trimmingCharacters(in: .whitespacesAndNewlines)
-        let safe = r.range(of: #"^[A-Za-z0-9._/-]{1,100}$"#, options: .regularExpression) != nil ? r : "rocket"
+        let safe = r.range(of: #"^[A-Za-z0-9._/-]{1,100}$"#, options: .regularExpression) != nil ? r : "main"
         return "mkdir -p /opt/rocket && git init -q /opt/rocket/src && cd /opt/rocket/src && git remote add origin \(repo) && git fetch -q --depth 1 origin \(safe) && git checkout -q FETCH_HEAD"
     }
 

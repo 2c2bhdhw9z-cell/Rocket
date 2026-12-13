@@ -1,12 +1,12 @@
 # Rocket: what's here and how to try it
 
-The working branch is `rocket`. `grok-build` was moved up to the same commit, so either one builds the same app; keep them equal. It is an independent build of `docs/PLAN.md` (Rocket v14), personal-use scope only.
+Everything lives on `main`, the only branch. It is an independent build of `docs/PLAN.md` (Rocket v14), personal-use scope only.
 
 Everything is named Rocket: the GitHub repo (`2c2bhdhw9z-cell/Rocket`), the app (`Rocket.app`, bundle id `com.rocket.app`), the data repo (`rocket-data`), the E2B templates (`rocket-worker`, `rocket-preview`, `rocket-inspector`) and the build settings (`ROCKET_*`). The only trace of the old name is `OldName.swift`, which removes the old version's leftovers from E2B once.
 
 ## Try it on your iPhone (no Mac needed)
 
-1. Every push to `rocket` that touches `ios/` builds a new app. The .ipa itself (not a zip) is always here:
+1. Every push to `main` that touches `ios/` builds a new app. The .ipa itself (not a zip) is always here:
    https://github.com/2c2bhdhw9z-cell/Rocket/releases/download/ipa-latest/Rocket.ipa
 2. Open it in your signer (the Signer app), sign it, install.
 

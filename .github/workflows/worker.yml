@@ -3,7 +3,7 @@ name: Worker
 on:
   workflow_dispatch:
   push:
-    branches: [main, rocket, grok-build]
+    branches: [main]
     paths: ["worker/**", "templates/**", ".github/workflows/worker.yml"]
 
 permissions:
