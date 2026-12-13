@@ -10,14 +10,14 @@ import { WebSocket } from 'ws'
 
 function remoteWithFile() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'app-'))
-  const bare = path.join(root, 'me', 'tekcor-p-demo.git')
+  const bare = path.join(root, 'me', 'rocket-p-demo.git')
   fs.mkdirSync(path.dirname(bare), { recursive: true })
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
   const seed = path.join(root, 'seed')
   execFileSync('git', ['clone', '-q', bare, seed])
   fs.writeFileSync(path.join(seed, 'index.html'), '<h1>Hi</h1>\n')
-  fs.mkdirSync(path.join(seed, '.tekcor'))
-  fs.writeFileSync(path.join(seed, '.tekcor', 'rules.md'), 'Big readable buttons.\n')
+  fs.mkdirSync(path.join(seed, '.rocket'))
+  fs.writeFileSync(path.join(seed, '.rocket', 'rules.md'), 'Big readable buttons.\n')
   const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
   execFileSync('git', ['add', '-A'], { cwd: seed, env })
   execFileSync('git', ['commit', '-qm', 'start'], { cwd: seed, env })
@@ -51,16 +51,16 @@ describe('build computer API', () => {
     await new Promise<void>((r) => srv.server.listen(0, r))
     const port = (srv.server.address() as any).port
     const call = async (method: string, p: string, body?: unknown, secret = 's3cret') => {
-      const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'x-tekcor-secret': secret, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+      const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'x-rocket-secret': secret, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
       return { status: r.status, body: await r.json() }
     }
     expect((await call('GET', '/status', undefined, 'wrong')).status).toBe(401)
 
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/events`, { headers: { 'x-tekcor-secret': 's3cret' } })
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/events`, { headers: { 'x-rocket-secret': 's3cret' } })
     await new Promise((r) => ws.on('open', r))
     ws.on('message', (m) => events.push(JSON.parse(String(m))))
 
-    expect((await call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-p-demo', slug: 'demo' })).status).toBe(200)
+    expect((await call('POST', '/projects/open', { owner: 'me', repo: 'rocket-p-demo', slug: 'demo' })).status).toBe(200)
     // No monthly cap: the OneProvider balance is the limit.
     const started = await call('POST', '/quick-build', { slug: 'demo', message: 'Make the heading bigger', model: { id: 'fake' } })
     expect(started.status).toBe(202)
@@ -93,11 +93,11 @@ describe('claiming the connection secret', () => {
     const port = (srv.server.address() as any).port
     const base = `http://127.0.0.1:${port}`
     const good = 'a'.repeat(40)
-    expect((await fetch(`${base}/x`, { headers: { 'x-tekcor-secret': good } })).status).toBe(401)
-    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-tekcor-secret': 'short' } })).status).toBe(400)
-    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-tekcor-secret': good } })).status).toBe(200)
-    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-tekcor-secret': 'b'.repeat(40) } })).status).toBe(409)
-    expect((await fetch(`${base}/x`, { headers: { 'x-tekcor-secret': good } })).status).toBe(200)
+    expect((await fetch(`${base}/x`, { headers: { 'x-rocket-secret': good } })).status).toBe(401)
+    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-rocket-secret': 'short' } })).status).toBe(400)
+    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-rocket-secret': good } })).status).toBe(200)
+    expect((await fetch(`${base}/claim`, { method: 'POST', headers: { 'x-rocket-secret': 'b'.repeat(40) } })).status).toBe(409)
+    expect((await fetch(`${base}/x`, { headers: { 'x-rocket-secret': good } })).status).toBe(200)
     srv.server.close()
   })
 })

@@ -1,15 +1,14 @@
-# grok-build: what's here and how to try it
+# Rocket: what's here and how to try it
 
-This branch is an independent build of `docs/PLAN.md` (tekcor.new v14), personal-use scope only. The app is called Rocket (bundle id `com.tekcor.app` and the TEKCOR_* build names stay as they are).
+The working branch is `rocket` (it carries on from `grok-build`). It is an independent build of `docs/PLAN.md` (Rocket v14), personal-use scope only.
+
+Everything is named Rocket: the GitHub repo (`2c2bhdhw9z-cell/Rocket`), the app (`Rocket.app`, bundle id `com.rocket.app`), the data repo (`rocket-data`), the E2B templates (`rocket-worker`, `rocket-preview`, `rocket-inspector`) and the build settings (`ROCKET_*`). The only trace of the old name is `OldName.swift`, which removes the old version's leftovers from E2B once.
 
 ## Try it on your iPhone (no Mac needed)
 
-1. Open this link on the iPhone in Safari, signed in to nothing:
-   https://nightly.link/2c2bhdhw9z-cell/Tekcor.new/workflows/build-ios.yml/grok-build/tekcor-ipa.zip
-2. Tap the zip in Files to unzip it. You get `tekcor-…-unsigned.ipa`.
-3. Open the .ipa in your signing app, sign it with your CertDrop certificate, install.
-4. Screenshots of every screen (light and dark) are in the `screenshots` artifact of the same workflow:
-   https://nightly.link/2c2bhdhw9z-cell/Tekcor.new/workflows/build-ios.yml/grok-build/screenshots.zip
+1. Every push to `rocket` that touches `ios/` builds a new app. The .ipa itself (not a zip) is always here:
+   https://github.com/2c2bhdhw9z-cell/Rocket/releases/download/ipa-latest/Rocket.ipa
+2. Open it in your signer (the Signer app), sign it, install.
 
 ## First run
 
@@ -22,12 +21,12 @@ This branch is an independent build of `docs/PLAN.md` (tekcor.new v14), personal
 
 ## AI building (build computer)
 
-The build computer is an E2B sandbox made from the `tekcor-worker` template. **There is nothing to set up.**
+The build computer is an E2B sandbox made from the `rocket-worker` template. **There is nothing to set up.**
 The phone builds the template itself through E2B's API with the saved E2B key the first time you send a
-request (and again after each tekcor update): `POST /v3/templates` + `POST /v2/templates/{id}/builds/{build}`
+request (and again after each Rocket update): `POST /v3/templates` + `POST /v2/templates/{id}/builds/{build}`
 with a recipe that starts from the public `node:24` image and fetches the worker from the exact commit the
 app was built from (public repo, pinned). Progress lines show in the chat; E2B's own error text is shown if
-it refuses. `tekcor-preview` and `tekcor-inspector` are then built quietly in the background (with the
+it refuses. `rocket-preview` and `rocket-inspector` are then built quietly in the background (with the
 sandboxes key if you added one). No GitHub workflow or repository secret is involved.
 (`worker/scripts/templates.ts` and the "E2B templates" workflow remain only as a developer tool.)
 
@@ -51,9 +50,9 @@ Set the app's **Repository permissions** to:
 | Pages | Read-only |
 | Actions | Read-only |
 | Metadata | Read-only (always on) |
-| Administration | **No access** (tekcor never hands an admin-capable sign-in to the build computer) |
+| Administration | **No access** (Rocket never hands an admin-capable sign-in to the build computer) |
 
-No private key and no client secret are needed: tekcor uses device flow only.
+No private key and no client secret are needed: Rocket uses device flow only.
 
 If you already made the app:
 
@@ -61,23 +60,23 @@ If you already made the app:
    set **Repository creation** to Read and write → **Save changes**.
 2. github.com → Settings → Applications → **Installed GitHub Apps** → your app → **Configure** →
    **Review request** → **Accept new permissions**.
-3. In tekcor: Settings → Sign out of GitHub, then sign in again (the new sign-in carries the permission).
+3. In Rocket: Settings → Sign out of GitHub, then sign in again (the new sign-in carries the permission).
 
-Fallback if GitHub still refuses: create a private repository named exactly `tekcor-data` at
-https://github.com/new?name=tekcor-data&visibility=private (leave it empty), add it under Installed
-GitHub Apps → Configure → Only select repositories, then tap **Try again** in tekcor. tekcor fills an empty
-tekcor-data by itself. The in-app "GitHub said no" sheet shows GitHub's own status and message and links
+Fallback if GitHub still refuses: create a private repository named exactly `rocket-data` at
+https://github.com/new?name=rocket-data&visibility=private (leave it empty), add it under Installed
+GitHub Apps → Configure → Only select repositories, then tap **Try again** in Rocket. Rocket fills an empty
+rocket-data by itself. The in-app "GitHub said no" sheet shows GitHub's own status and message and links
 to each of these pages.
 
 ### Update: no more manual GitHub steps for projects
 
-- `tekcor-data` was created for you (private, `2c2bhdhw9z-cell/tekcor-data`). tekcor fills it on first sign-in.
-- The Client ID of tekcor-tterb is built in, so sign-in is one tap.
-- If GitHub won't let tekcor create a project repo, the project lives on its own branch of tekcor-data
+- `rocket-data` (private, `2c2bhdhw9z-cell/rocket-data`) holds everything Rocket saves. Rocket makes it on first sign-in, or fills an empty one you made at https://github.com/new?name=rocket-data&visibility=private.
+- The Client ID of rocket-tterb is built in, so sign-in is one tap.
+- If GitHub won't let Rocket create a project repo, the project lives on its own branch of rocket-data
   (`project/<slug>`, no shared history). That needs only Contents access. Deleting such a project hides it
-  and never archives tekcor-data.
-- The one thing the GitHub App installation must allow: access to `tekcor-data` (Installed GitHub Apps →
-  tekcor-tterb → Configure → tick tekcor-data, or "All repositories"), and accepting any pending permission request.
+  and never archives rocket-data.
+- The one thing the GitHub App installation must allow: access to `rocket-data` (Installed GitHub Apps →
+  rocket-tterb → Configure → tick rocket-data, or "All repositories"), and accepting any pending permission request.
 
 ### Update: Connectors (grok-build-79)
 

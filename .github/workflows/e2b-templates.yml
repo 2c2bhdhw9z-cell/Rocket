@@ -1,6 +1,6 @@
 name: E2B templates
 
-# Builds tekcor's E2B templates from this exact commit (rule 2: pinned).
+# Builds Rocket's E2B templates from this exact commit (rule 2: pinned).
 # Needs one repository secret: E2B_API_KEY (from your E2B "keys" project).
 # Runs by hand, and monthly so security fixes (e.g. Vite) are picked up (rule 3).
 on:

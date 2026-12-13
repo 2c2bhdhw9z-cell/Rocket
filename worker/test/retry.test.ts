@@ -68,7 +68,7 @@ describe('OneProvider hiccups', () => {
   })
 
   it('a job that hits a lasting 503 fails with the plain message, not "Service temporarily unavailable"', async () => {
-    const err = Object.assign(new Error('Service temporarily unavailable; retry later'), { statusCode: 503, tekcorTries: 5 })
+    const err = Object.assign(new Error('Service temporarily unavailable; retry later'), { statusCode: 503, rocketTries: 5 })
     const t = await startApp({ model: () => ({ id: 'claude-haiku-5-5', price, async step() { throw err } }) as any })
     const r = await t.call('POST', '/quick-build', { slug: 'demo', message: 'Clone my Continuum- repo.', model: { id: 'claude-haiku-5-5', effort: 'max' }, ...money })
     const done = await t.waitFor(r.body.jobId)
@@ -81,7 +81,7 @@ describe('OneProvider hiccups', () => {
 
 describe('cloning "Continuum-"', () => {
   it('finds the repo from a name with a trailing dash and copies it', async () => {
-    const t = await startApp({ repoListWaitMs: 50, listRepos: async () => ['me/tekcor-data', 'me/tekcor-p-demo', 'me/Continuum-', 'me/ContinuumSym', 'me/MAIPA-G'], model: () => scripted([
+    const t = await startApp({ repoListWaitMs: 50, listRepos: async () => ['me/rocket-data', 'me/rocket-p-demo', 'me/Continuum-', 'me/ContinuumSym', 'me/MAIPA-G'], model: () => scripted([
       () => ({ calls: [{ name: 'clone_repo', input: { repo: 'Continuum-' } }] }),
       () => ({ text: 'Copied.' }),
     ]) })

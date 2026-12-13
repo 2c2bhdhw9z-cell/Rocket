@@ -59,25 +59,25 @@ export function cleanFiles(raw: unknown): { name: string; bytes: Buffer }[] | nu
 }
 
 /**
- * Chat files go in the project's .tekcor/files folder, which git never commits (it's listed in
+ * Chat files go in the project's .rocket/files folder, which git never commits (it's listed in
  * .git/info/exclude), so an ipa or a zip never lands in the app's repository unless the AI copies
  * something out of it on purpose. Returns the note added to the owner's message.
  */
 export async function saveChatFiles(dir: string, files: { name: string; bytes: Buffer }[]): Promise<string> {
-  const folder = path.join(dir, '.tekcor', 'files')
+  const folder = path.join(dir, '.rocket', 'files')
   await fs.mkdir(folder, { recursive: true })
   const exclude = path.join(dir, '.git', 'info', 'exclude')
   const cur = await fs.readFile(exclude, 'utf8').catch(() => '')
-  if (!cur.split('\n').includes('/.tekcor/files/')) {
+  if (!cur.split('\n').includes('/.rocket/files/')) {
     await fs.mkdir(path.dirname(exclude), { recursive: true }).catch(() => undefined)
-    await fs.writeFile(exclude, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}/.tekcor/files/\n`).catch(() => undefined)
+    await fs.writeFile(exclude, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}/.rocket/files/\n`).catch(() => undefined)
   }
   const lines: string[] = []
   for (const f of files) {
     let name = f.name, k = 1
     while (await fs.access(path.join(folder, name)).then(() => true, () => false)) name = `${k++}-${f.name}`
     await fs.writeFile(path.join(folder, name), f.bytes)
-    lines.push(`- .tekcor/files/${name} (${Math.max(1, Math.round(f.bytes.length / 1024))} KB)`)
+    lines.push(`- .rocket/files/${name} (${Math.max(1, Math.round(f.bytes.length / 1024))} KB)`)
   }
   return `(Attached ${files.length} file${files.length > 1 ? 's' : ''}, saved in the project but not committed:\n${lines.join('\n')}\nRead them with your file tools; copy anything the app needs into the project.)`
 }
@@ -111,7 +111,7 @@ const LIST_REPOS_TOOL: ToolSpec = {
 /** OneProvider's dearest text model today (Claude Fable: $10 in / $50 out per 1M). */
 const UNKNOWN_PRICE = { input: 10, output: 50 }
 const REPO = /^[A-Za-z0-9._-]{1,100}$/
-/** Projects that live on their own branch of tekcor-data (when GitHub won't let tekcor make repos). */
+/** Projects that live on their own branch of rocket-data (when GitHub won't let Rocket make repos). */
 const BRANCH = /^project\/[a-z0-9][a-z0-9-]{0,60}$/
 const ID = /^[A-Za-z0-9-]{1,64}$/
 
@@ -198,7 +198,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       await git(dir, ['pull', '-q', '--ff-only'], opt).catch(() => undefined)
     } catch {
       await fs.mkdir(path.dirname(dir), { recursive: true })
-      // A branch project gets only its own branch: never tekcor-data's main.
+      // A branch project gets only its own branch: never rocket-data's main.
       const pick = branch ? ['--branch', branch, '--single-branch'] : []
       await cloneWithRetry(path.dirname(dir), ['-q', ...pick, remote(owner, repo), dir], repo, opt)
     }
@@ -209,8 +209,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const { owner, repo, slug, branch } = b ?? {}
     if (!OWNER.test(owner ?? '') || !REPO.test(repo ?? '') || !SLUG.test(slug ?? '')) return null
     if (branch !== undefined && branch !== null && (!BRANCH.test(branch) || branch !== `project/${slug}`)) return null
-    // tekcor-data itself is only ever opened on a project branch.
-    if (repo === 'tekcor-data' && !branch) return null
+    // rocket-data itself is only ever opened on a project branch.
+    if (repo === 'rocket-data' && !branch) return null
     return { owner, repo, slug, branch: branch ?? undefined }
   }
 
@@ -242,7 +242,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const md = await fs.readFile(path.join(dir, name, 'SKILL.md'), 'utf8')
         const { meta, body } = parseSkill(md, name)
         const files = await listRel(path.join(dir, name))
-        const src = await fs.readFile(path.join(dir, name, '.tekcor-source.json'), 'utf8').then(JSON.parse).catch(() => ({}))
+        const src = await fs.readFile(path.join(dir, name, '.rocket-source.json'), 'utf8').then(JSON.parse).catch(() => ({}))
         out.push({ meta, body, files, scope, trust: src.trust ?? trust, source: src.source, pin: src.pin })
       } catch { /* invalid skills are skipped */ }
     }
@@ -253,7 +253,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const all = [
       ...await readSkillDir(builtinDir, 'builtin', 'owner'),
       ...(data ? await readSkillDir(path.join(data.dir, 'skills'), 'global', 'external') : []),
-      ...(slug ? await readSkillDir(path.join(projectDir(slug), '.tekcor', 'skills'), 'project', 'external') : []),
+      ...(slug ? await readSkillDir(path.join(projectDir(slug), '.rocket', 'skills'), 'project', 'external') : []),
     ]
     return all.filter((s) => !off.has(s.meta.name))
   }
@@ -475,7 +475,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     return new Budget(spent, typeof b.capUsd === 'number' && b.capUsd > 0 ? b.capUsd : null, jobLimit)
   }
 
-  // ---- Threads in tekcor-data (rule 5, 43) ----
+  // ---- Threads in rocket-data (rule 5, 43) ----
   async function recordMessage(threadId: string, m: { id?: string; parentId?: string | null; role: string; provenance: string; text: string; commitSha?: string }) {
     if (!data || !ID.test(threadId)) return undefined
     const id = m.id && ID.test(m.id) ? m.id : randomUUID()
@@ -526,7 +526,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       emit({ type: 'started' })
       try {
         const out = await work({ job, emit, approve, onEvent, onLedger })
-        if (data) await data.save(`tekcor: ${kind} ${slug}`, { force: true }).catch(() => undefined)
+        if (data) await data.save(`rocket: ${kind} ${slug}`, { force: true }).catch(() => undefined)
         // The job itself is done; how the run ended (paused at a limit, out of turns…) rides as `result`, so GET /jobs/:id reads as finished.
         Object.assign(job, { ...out, status: 'done', result: (out as any)?.status })
         emit({ type: 'done', ...out, ...(job.contextTokens ? { contextTokens: job.contextTokens } : {}) })
@@ -559,7 +559,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   async function saveChats(slug: string, f: ChatsFile) {
     if (!data) return
     await data.apply({ kind: 'write_json', file: `projects/${slug}/chats.json`, value: f })
-    await data.save(`tekcor: chats ${slug}`, { force: true }).catch(() => undefined)
+    await data.save(`rocket: chats ${slug}`, { force: true }).catch(() => undefined)
   }
   /** The git branch a chat builds on: a fork's own branch, or undefined for the app itself. */
   async function forkOf(slug: string, threadId: string): Promise<string | undefined> {
@@ -577,8 +577,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const runCommandFor = (slug: string) => async (cmd: string) =>
     d.previews?.url(slug) ? d.previews.run(slug, cmd) : 'Previews are not running for this project, so commands are skipped for now.'
 
-  // ---- Helpers (v2): the owner's check-and-report jobs from .tekcor/hooks.json ----
-  const helpersOf = async (slug: string) => readHelpers(await fs.readFile(path.join(projectDir(slug), '.tekcor', 'hooks.json'), 'utf8').catch(() => ''))
+  // ---- Helpers (v2): the owner's check-and-report jobs from .rocket/hooks.json ----
+  const helpersOf = async (slug: string) => readHelpers(await fs.readFile(path.join(projectDir(slug), '.rocket', 'hooks.json'), 'utf8').catch(() => ''))
   const helperRunsOf = async (slug: string): Promise<HelperRun[]> => data ? (await data.readJson<{ runs: HelperRun[] }>(`projects/${slug}/helper-runs.json`, { runs: [] })).runs ?? [] : []
   async function saveHelperRuns(slug: string, runs: HelperRun[]) {
     if (!data || !runs.length) return
@@ -620,7 +620,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (failed) broken.push(m.title)
       if (failed || m.retest_failed) ops.push({ op: 'retest', id: m.id, failed })
     }
-    await saveRoadmap(slug, ops, `tekcor: re-test finished milestones in ${slug}`)
+    await saveRoadmap(slug, ops, `rocket: re-test finished milestones in ${slug}`)
     return { checked, broken }
   }
   const retestLine = (r: { checked: number; broken: string[]; skipped?: string }) => r.skipped ?? (r.broken.length
@@ -641,7 +641,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
   async function buildTurnHere(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string; fork?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
     const dir = projectDir(b.slug)
-    const rules = await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => '')
+    const rules = await fs.readFile(path.join(dir, '.rocket', 'rules.md'), 'utf8').catch(() => '')
     const ctx = await turnContext(b.slug, b.message, b, c.emit)
     for (const n of ctx.notices) c.emit({ type: 'progress', event: { type: 'text', text: n } })
     const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
@@ -654,7 +654,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     })
     await ctx.afterTurn()
     if (r.commitSha) { await pushProject(b.slug, b.fork); await syncPreview(b.slug, before); await helpersAfterBuild(b.slug, before, c.emit).catch(() => undefined) }
-    if (b.milestoneId && r.commitSha) await saveRoadmap(b.slug, [{ op: 'commit', id: b.milestoneId, sha: r.commitSha }], `tekcor: milestone commit ${b.slug}`)
+    if (b.milestoneId && r.commitSha) await saveRoadmap(b.slug, [{ op: 'commit', id: b.milestoneId, sha: r.commitSha }], `rocket: milestone commit ${b.slug}`)
     return r
   }
 
@@ -670,9 +670,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (method === 'POST' && p === '/data/open') {
         if (!OWNER.test(b.owner ?? '')) return { status: 400, body: { error: 'bad owner' } }
         ownerLogin = b.owner
-        const dir = path.join(d.root, 'tekcor-data')
+        const dir = path.join(d.root, 'rocket-data')
         try { await fs.access(path.join(dir, '.git')); data = new DataRepo(dir, undefined, opt); await data.refresh() }
-        catch { data = await DataRepo.clone(remote(b.owner, 'tekcor-data'), dir, opt) }
+        catch { data = await DataRepo.clone(remote(b.owner, 'rocket-data'), dir, opt) }
         return { status: 200, body: { ok: true } }
       }
 
@@ -700,7 +700,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
       // ---- Intelligence: watched public pages and the notes about what changed ----
       if (method === 'GET' && p === '/intelligence') {
-        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        if (!data) return { status: 503, body: { error: 'rocket-data is not open yet.' } }
         await data.refresh().catch(() => undefined)
         const links = (await data.readJson<{ links: WatchLink[] }>(`${WATCH_DIR}/watch.json`, { links: [] })).links ?? []
         const status = await data.readJson<Record<string, unknown>>(`${WATCH_DIR}/status.json`, {})
@@ -708,21 +708,21 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 200, body: { links, status, notes } }
       }
       if (method === 'PUT' && p === '/intelligence/watch') {
-        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        if (!data) return { status: 503, body: { error: 'rocket-data is not open yet.' } }
         if (!SLUG.test(b.slug ?? '') || !Array.isArray(b.urls)) return { status: 400, body: { error: 'bad request' } }
         const cur = (await data.readJson<{ links: WatchLink[] }>(`${WATCH_DIR}/watch.json`, { links: [] })).links ?? []
         const r = setLinks(cur, b.slug, b.urls.map(String), isoNow(now()))
         if ('error' in r) return { status: 400, body: { error: r.error } }
         await data.apply({ kind: 'write_json', file: `${WATCH_DIR}/watch.json`, value: { links: r.links } })
-        await data.save('tekcor: watched pages', { force: true }).catch(() => undefined)
+        await data.save('rocket: watched pages', { force: true }).catch(() => undefined)
         return { status: 200, body: { links: r.links.filter((l) => l.slug === b.slug) } }
       }
       if (method === 'POST' && p === '/intelligence/notes') {
-        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        if (!data) return { status: 503, body: { error: 'rocket-data is not open yet.' } }
         await data.refresh().catch(() => undefined)
         const links = (await data.readJson<{ links: WatchLink[] }>(`${WATCH_DIR}/watch.json`, { links: [] })).links ?? []
         const prior = await data.readJson<Notes>(`${WATCH_DIR}/notes.json`, { cursor: null, notes: [] })
-        const changes = (await fs.readFile(path.join(d.root, 'tekcor-data', WATCH_DIR, 'changes.jsonl'), 'utf8').catch(() => ''))
+        const changes = (await fs.readFile(path.join(d.root, 'rocket-data', WATCH_DIR, 'changes.jsonl'), 'utf8').catch(() => ''))
           .split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as PageChange] } catch { return [] } })
         const todo = pending(changes, prior.cursor ?? null, links)
         if (!todo.length) return { status: 200, body: { written: 0 } }
@@ -738,7 +738,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 202, body: { jobId: id } }
       }
       if (method === 'POST' && p === '/intelligence/plan') {
-        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        if (!data) return { status: 503, body: { error: 'rocket-data is not open yet.' } }
         const all = await data.readJson<Notes>(`${WATCH_DIR}/notes.json`, { cursor: null, notes: [] })
         const note = all.notes.find((n) => n.id === b.noteId)
         if (!note) return { status: 404, body: { error: 'That note is gone.' } }
@@ -746,10 +746,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         let host = note.url
         try { host = new URL(note.url).hostname.replace(/^www\./, '') } catch {}
         const ms = newMilestone({ title: `A better version: ${host}`, description: `${note.text}\n\nFrom watching ${note.url}. Plan how the app could do this better.` }, now())
-        await saveRoadmap(note.slug, [{ op: 'add', milestone: ms }], `tekcor: plan a better version (${host})`)
+        await saveRoadmap(note.slug, [{ op: 'add', milestone: ms }], `rocket: plan a better version (${host})`)
         note.milestone_id = ms.id
         await data.apply({ kind: 'write_json', file: `${WATCH_DIR}/notes.json`, value: all })
-        await data.save('tekcor: note planned', { force: true }).catch(() => undefined)
+        await data.save('rocket: note planned', { force: true }).catch(() => undefined)
         return { status: 200, body: { milestoneId: ms.id } }
       }
 
@@ -762,9 +762,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const parsed = parseHelpers(b)
         if ('error' in parsed) return { status: 400, body: { error: parsed.error } }
         const dir = projectDir(slug)
-        await fs.mkdir(path.join(dir, '.tekcor'), { recursive: true })
-        await fs.writeFile(path.join(dir, '.tekcor', 'hooks.json'), JSON.stringify({ helpers: parsed.helpers }, null, 2) + '\n')
-        await git(dir, ['add', '.tekcor/hooks.json'], opt)
+        await fs.mkdir(path.join(dir, '.rocket'), { recursive: true })
+        await fs.writeFile(path.join(dir, '.rocket', 'hooks.json'), JSON.stringify({ helpers: parsed.helpers }, null, 2) + '\n')
+        await git(dir, ['add', '.rocket/hooks.json'], opt)
         const changed = await git(dir, ['diff', '--cached', '--name-only'], opt)
         if (!changed.trim()) return { status: 200, body: { ok: true, sha: null } }
         await git(dir, ['commit', '-q', '-m', 'Update Helpers'], opt)
@@ -795,7 +795,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       m = p.match(/^\/projects\/([a-z0-9-]+)\/context$/)
       if (method === 'GET' && m) {
         const slug = m[1]
-        const rules = await fs.readFile(path.join(projectDir(slug), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
+        const rules = await fs.readFile(path.join(projectDir(slug), '.rocket', 'rules.md'), 'utf8').catch(() => '')
         const canvas = await canvasOf(slug)
         const skills = await skillsFor(slug)
         const sb = await supabaseOf(slug)
@@ -818,7 +818,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       // ---- Rules: the owner's standing instructions, sent in full with every request ----
       m = p.match(/^\/projects\/([a-z0-9-]+)\/rules$/)
       if (method === 'GET' && m) {
-        const text = await fs.readFile(path.join(projectDir(m[1]), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
+        const text = await fs.readFile(path.join(projectDir(m[1]), '.rocket', 'rules.md'), 'utf8').catch(() => '')
         return { status: 200, body: { text } }
       }
       if (method === 'PUT' && m) {
@@ -827,9 +827,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const text = String(b.text ?? '').replace(/\r\n/g, '\n')
         if (text.length > 20_000) return { status: 400, body: { error: 'Rules can be up to 20,000 characters.' } }
         const dir = projectDir(slug)
-        await fs.mkdir(path.join(dir, '.tekcor'), { recursive: true })
-        await fs.writeFile(path.join(dir, '.tekcor', 'rules.md'), text.trim() ? text.trimEnd() + '\n' : '')
-        await git(dir, ['add', '.tekcor/rules.md'], opt)
+        await fs.mkdir(path.join(dir, '.rocket'), { recursive: true })
+        await fs.writeFile(path.join(dir, '.rocket', 'rules.md'), text.trim() ? text.trimEnd() + '\n' : '')
+        await git(dir, ['add', '.rocket/rules.md'], opt)
         const changed = await git(dir, ['diff', '--cached', '--name-only'], opt)
         if (!changed.trim()) return { status: 200, body: { ok: true, sha: null } }
         await git(dir, ['commit', '-q', '-m', 'Update Rules'], opt)
@@ -842,7 +842,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (method === 'POST' && m) {
         const slug = m[1]
         if (!d.previews?.exportSite) return { status: 503, body: { error: "Publishing needs the app's preview computer, which isn't available here." } }
-        if (!OWNER.test(ownerLogin)) return { status: 409, body: { error: 'Open tekcor-data first.' } }
+        if (!OWNER.test(ownerLogin)) return { status: 409, body: { error: 'Open rocket-data first.' } }
         if (!owners.get(slug)) return { status: 409, body: { error: 'Open the project first.' } }
         const site = `${ownerLogin.toLowerCase()}.github.io`
         const id = startJob(slug, 'publish', undefined, async (c) => {
@@ -912,7 +912,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       m = p.match(/^\/projects\/([a-z0-9-]+)\/unpublish$/)
       if (method === 'POST' && m) {
         const slug = m[1]
-        if (!OWNER.test(ownerLogin)) return { status: 409, body: { error: 'Open tekcor-data first.' } }
+        if (!OWNER.test(ownerLogin)) return { status: 409, body: { error: 'Open rocket-data first.' } }
         const site = `${ownerLogin.toLowerCase()}.github.io`
         const id = startJob(slug, 'unpublish', undefined, async () => {
           const dir = path.join(d.root, 'pages')
@@ -963,13 +963,13 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: b.message })
           if (images.length) {
             // Also saved in the project so the AI can use them as files (a logo, a screenshot to match).
-            const dir = path.join(projectDir(b.slug), '.tekcor', 'attachments')
+            const dir = path.join(projectDir(b.slug), '.rocket', 'attachments')
             await fs.mkdir(dir, { recursive: true })
             const names: string[] = []
             for (const im of images) {
               const name = `${Date.now()}-${names.length + 1}.${im.mime === 'image/png' ? 'png' : 'jpg'}`
               await fs.writeFile(path.join(dir, name), Buffer.from(im.b64, 'base64'))
-              names.push(`.tekcor/attachments/${name}`)
+              names.push(`.rocket/attachments/${name}`)
             }
             b.message = `${b.message}\n\n(Attached ${names.length} photo${names.length > 1 ? 's' : ''}, also saved in the project at: ${names.join(', ')})`
             b.images = images
@@ -1013,8 +1013,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         await saveChats(slug, { chats: [...chats.map((x) => x.id === from ? { ...x, continued_in: id } : x), entry] })
         await recordMessage(id, { role: 'summary', provenance: 'agent', text: `Continued from “${old.title}”.${summary ? `\n\n${summary}` : ''}` })
         await recordMessage(from, { role: 'system', provenance: 'agent', text: `Continued in “${title}”.` })
-        if (entry.milestone_id) await saveRoadmap(slug, [{ op: 'thread', id: entry.milestone_id, thread_id: id }], `tekcor: milestone chat ${slug}`)
-        if (data) await data.save(`tekcor: continue chat ${slug}`, { force: true }).catch(() => undefined)
+        if (entry.milestone_id) await saveRoadmap(slug, [{ op: 'thread', id: entry.milestone_id, thread_id: id }], `rocket: milestone chat ${slug}`)
+        if (data) await data.save(`rocket: continue chat ${slug}`, { force: true }).catch(() => undefined)
         return { status: 200, body: { threadId: id, title, summary, chat: entry } }
       }
 
@@ -1065,7 +1065,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         let branch = 'main'
         let note = ''
         if (o.branch) {
-          note = 'This project is kept inside tekcor-data, so this fork shares the app with its other chats.'
+          note = 'This project is kept inside rocket-data, so this fork shares the app with its other chats.'
         } else {
           // The app as it was at the message the fork starts from.
           const at = typeof b.at === 'string' && !Number.isNaN(Date.parse(b.at)) ? new Date(b.at).toISOString() : isoNow(now())
@@ -1104,7 +1104,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const files = new FileTools(projectDir(b.slug))
           const ctx = await turnContext(b.slug, message, b, c.emit)
           const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
-          const rules = await fs.readFile(path.join(projectDir(b.slug), '.tekcor', 'rules.md'), 'utf8').catch(() => '')
+          const rules = await fs.readFile(path.join(projectDir(b.slug), '.rocket', 'rules.md'), 'utf8').catch(() => '')
           const r = await runTurn({
             system: PLAN_SYSTEM, protectedParts: [rules ? `Owner's Rules:\n${rules}` : '', ...ctx.extraProtected].filter(Boolean),
             history: [...(cleanHistory(b.history)), { role: 'user', provenance: 'owner', text: message }],
@@ -1119,7 +1119,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             },
           })
           await ctx.afterTurn()
-          await saveRoadmap(b.slug, box.ops, `tekcor: roadmap ${b.slug}`)
+          await saveRoadmap(b.slug, box.ops, `rocket: roadmap ${b.slug}`)
           // Pictures for the screen cards, drawn by themselves (plan: card pictures), inside the cap.
           const cards = d.drawPicture && data ? needsPicture(box.current.milestones) : []
           if (cards.length) {
@@ -1132,7 +1132,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
                 await data!.apply({ kind: 'roadmap', slug: b.slug, ops: [{ op: 'mockup', id, paths: [file] }] })
               } })
             if (pics.capped) c.emit({ type: 'progress', event: { type: 'text', text: 'Stopped drawing pictures: the spending limit is reached.' } })
-            if (pics.drawn.length) await data!.save(`tekcor: roadmap pictures ${b.slug}`, { force: true }).catch(() => undefined)
+            if (pics.drawn.length) await data!.save(`rocket: roadmap pictures ${b.slug}`, { force: true }).catch(() => undefined)
           }
           const all = box.current.milestones
           const finished = all.length > 0 && all.every((x) => x.status === 'done')
@@ -1169,14 +1169,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           } })
         if (r.capped) return { status: 402, body: { error: 'The spending limit is reached, so Rocket stopped before drawing.' } }
         if (!saved) return { status: 502, body: { error: "Rocket couldn't draw the picture. Try again." } }
-        await data.save(`tekcor: redraw ${b.slug}`, { force: true }).catch(() => undefined)
+        await data.save(`rocket: redraw ${b.slug}`, { force: true }).catch(() => undefined)
         return { status: 200, body: { path: saved } }
       }
 
-      // ---- Problems list in tekcor-data (Part 5G) ----
+      // ---- Problems list in rocket-data (Part 5G) ----
       m = p.match(/^\/problems(?:\/([a-z0-9-]+))?$/)
       if (method === 'GET' && m) {
-        if (!data) return { status: 503, body: { error: 'tekcor-data is not open yet.' } }
+        if (!data) return { status: 503, body: { error: 'rocket-data is not open yet.' } }
         await data.refresh().catch(() => undefined)
         return { status: 200, body: { problems: await readProblems(data, m[1]) } }
       }
@@ -1198,7 +1198,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
           const before = await git(dir, ['rev-parse', 'HEAD'], opt)
           const r = await runQuickChecklist({
-            projectDir: dir, rules: await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
+            projectDir: dir, rules: await fs.readFile(path.join(dir, '.rocket', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
             model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
             approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug)(cmd) },
             onEvent: c.onEvent, onLedger: c.onLedger, milestone: ms, autoRun: b.autoRun ?? !b.askFirst, shouldStop: () => !!c.job.stop,
@@ -1208,7 +1208,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           await syncPreview(b.slug, before)
           if (r.commitShas.length) {
             await pushProject(b.slug)
-            await saveRoadmap(b.slug, r.commitShas.map((sha) => ({ op: 'commit', id: ms.id, sha })), 'tekcor: quick checklist item')
+            await saveRoadmap(b.slug, r.commitShas.map((sha) => ({ op: 'commit', id: ms.id, sha })), 'rocket: quick checklist item')
           }
           await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitShas.at(-1) })
           return { status: r.status, text: r.text, commitSha: r.commitShas.at(-1), costUsd: r.costUsd, tasks: r.tasks, threadId, milestoneId: ms.id }
@@ -1226,17 +1226,17 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const guided = b.mode === 'guided'
         let slugForSpec = ms.spec_slug
         if (guided && !slugForSpec) {
-          const taken = await fs.readdir(path.join(projectDir(b.slug), '.tekcor', 'specs')).catch(() => [] as string[])
+          const taken = await fs.readdir(path.join(projectDir(b.slug), '.rocket', 'specs')).catch(() => [] as string[])
           slugForSpec = specSlug(ms.title, taken)
           ops.push({ op: 'spec', id: ms.id, spec_slug: slugForSpec })
         }
-        await saveRoadmap(b.slug, ops, `tekcor: play ${ms.title}`)
+        await saveRoadmap(b.slug, ops, `rocket: play ${ms.title}`)
         const id = startJob(b.slug, guided ? 'spec' : 'quick', b, async (c) => {
           if (guided) {
             await startSpec(projectDir(b.slug), slugForSpec!, b.bugfix ? 'bugfix' : 'feature')
             const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeSpecPart({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, slug: slugForSpec!, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
-            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
+            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'rocket: spec commit') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `I wrote ${r.part}.md. Read it in the Plan tab and approve it, or tell me what to change.` })
             return { status: r.status, text: r.text, specPart: r.part, specSlug: slugForSpec, threadId, milestoneId: ms.id }
           }
@@ -1244,7 +1244,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           if (!existing.length) {
             const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeQuickChecklist({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
-            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: quick checklist') }
+            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'rocket: quick checklist') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitSha })
             return { status: r.status, text: r.text, commitSha: r.commitSha, tasks: r.tasks, quickChecklist: true, threadId, milestoneId: ms.id }
           }
@@ -1267,13 +1267,13 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           explain: `Undoing "${ms.title}" takes back ${prev.reverted.length} change(s) in ${prev.files.length} file(s). Approve to apply it; it becomes a new checkpoint you can restore past.` } }
       }
       if (method === 'POST' && p === '/milestones/undo/apply') {
-        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || !/^tekcor-undo-[a-z0-9-]{1,16}$/.test(b.branch ?? '')) return { status: 400, body: { error: 'bad request' } }
+        if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || !/^rocket-undo-[a-z0-9-]{1,16}$/.test(b.branch ?? '')) return { status: 400, body: { error: 'bad request' } }
         if (!b.approve) { await cancelUndo(projectDir(b.slug), b.branch, opt); return { status: 200, body: { ok: true, applied: false } } }
         const before = await git(projectDir(b.slug), ['rev-parse', 'HEAD'], opt)
         const sha = await applyUndo(projectDir(b.slug), b.branch, opt)
         await pushProject(b.slug)
         await syncPreview(b.slug, before)
-        await saveRoadmap(b.slug, [{ op: 'replace_shas', id: b.id, shas: [] }, { op: 'status', id: b.id, status: 'pending', done_by: null }], 'tekcor: undo milestone')
+        await saveRoadmap(b.slug, [{ op: 'replace_shas', id: b.id, shas: [] }, { op: 'status', id: b.id, status: 'pending', done_by: null }], 'rocket: undo milestone')
         const check = d.previews?.url(b.slug) ? await d.previews.run(b.slug, 'npm run build').catch((e) => String(e)) : 'no preview running'
         return { status: 200, body: { ok: true, applied: true, sha, check: check.slice(0, 2000) } }
       }
@@ -1298,7 +1298,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           try {
             const sha = await approvePart(dir, ms.spec_slug, b.part as Part, now(), { ...opt, milestoneId: ms.id })
             await pushProject(b.slug)
-            if (sha) await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha }], 'tekcor: approve spec')
+            if (sha) await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha }], 'rocket: approve spec')
             return { status: 200, body: { ok: true, sha } }
           } catch (e) { return { status: 409, body: { error: (e as Error).message } } }
         }
@@ -1307,7 +1307,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const id = startJob(b.slug, 'spec', b, async (c) => {
             const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeSpecPart({ projectDir: dir, milestone: ms, slug: ms.spec_slug!, feedback: b.feedback, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
-            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'tekcor: spec commit') }
+            if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'rocket: spec commit') }
             await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `Updated ${r.part}.md.` })
             return { status: r.status, text: r.text, specPart: r.part, milestoneId: ms.id, threadId }
           })
@@ -1320,7 +1320,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
           const before = await git(dir, ['rev-parse', 'HEAD'], opt)
           const input = {
-            projectDir: dir, rules: await fs.readFile(path.join(dir, '.tekcor', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
+            projectDir: dir, rules: await fs.readFile(path.join(dir, '.rocket', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
             model, cheap, budget: await budgetFor(b, limit), askFirst: !b.autoRun, allowFileProtocol: d.allowFileProtocol,
             approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug)(cmd) },
             onEvent: c.onEvent, onLedger: c.onLedger, milestone: ms, slug: ms.spec_slug!, autoRun: !!b.autoRun,
@@ -1337,7 +1337,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const passed = await allTasksPassed(dir, ms.spec_slug!)
           const merged = { ...ms, commit_shas: [...ms.commit_shas, ...r.commitShas] }
           if (canMarkDone(merged, passed)) ops.push({ op: 'status', id: ms.id, status: 'done', done_by: 'system' })
-          await saveRoadmap(b.slug, ops, `tekcor: ${p.slice(7)} ${ms.title}`)
+          await saveRoadmap(b.slug, ops, `rocket: ${p.slice(7)} ${ms.title}`)
           if (canMarkDone(merged, passed) && (await roadmapOf(b.slug)).milestones.some((x) => x.status === 'done' && x.spec_slug && x.id !== ms.id)) {
             c.emit({ type: 'progress', event: { type: 'text', text: retestLine(await retestDone(b.slug, ms.id)) } })
           }
@@ -1355,7 +1355,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       m = p.match(/^\/projects\/([a-z0-9-]+)\/export$/)
       if (method === 'POST' && m) {
         const slug = m[1]
-        const z = await exportZip(projectDir(slug), { '.tekcor/roadmap.json': await roadmapOf(slug), '.tekcor/canvas.json': await canvasOf(slug) }, opt)
+        const z = await exportZip(projectDir(slug), { '.rocket/roadmap.json': await roadmapOf(slug), '.rocket/canvas.json': await canvasOf(slug) }, opt)
         if (z.bytes > 60 * 1024 * 1024) return { status: 413, body: { error: 'This project is too big to send to the phone as one ZIP. Download it from GitHub instead.' } }
         const b64 = (await fs.readFile(z.file)).toString('base64')
         await fs.rm(path.dirname(z.file), { recursive: true, force: true })
@@ -1381,7 +1381,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         await pushProject(slug)
         if (data && u.roadmap && Array.isArray((u.roadmap as any).milestones)) await data.apply({ kind: 'write_json', file: `projects/${slug}/roadmap.json`, value: u.roadmap })
         if (data && u.canvas && Array.isArray((u.canvas as any).items)) await data.apply({ kind: 'write_json', file: `projects/${slug}/canvas.json`, value: u.canvas })
-        if (data) await data.save(`tekcor: import ${slug}`, { force: true }).catch(() => undefined)
+        if (data) await data.save(`rocket: import ${slug}`, { force: true }).catch(() => undefined)
         await fs.rm(u.dir, { recursive: true, force: true })
         return { status: 200, body: { sha, files: u.files, skipped: u.skipped, roadmap: !!u.roadmap, canvas: !!u.canvas } }
       }
@@ -1410,8 +1410,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         }
         if (b.approvedPin !== pin) return { status: 409, body: { error: 'The skill changed since you reviewed it. Review it again.' } }
         if (works.verdict === 'cannot') return { status: 400, body: { error: works.reasons[0] } }
-        const base = b.scope === 'project' && SLUG.test(b.slug ?? '') ? path.join(projectDir(b.slug), '.tekcor', 'skills') : data ? path.join(data.dir, 'skills') : null
-        if (!base) return { status: 400, body: { error: 'Open tekcor-data first.' } }
+        const base = b.scope === 'project' && SLUG.test(b.slug ?? '') ? path.join(projectDir(b.slug), '.rocket', 'skills') : data ? path.join(data.dir, 'skills') : null
+        if (!base) return { status: 400, body: { error: 'Open rocket-data first.' } }
         const target = path.join(base, parsed.meta.name)
         await fs.rm(target, { recursive: true, force: true })
         for (const f of own) {
@@ -1419,14 +1419,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           await fs.mkdir(path.dirname(path.join(target, f.path)), { recursive: true })
           await fs.writeFile(path.join(target, f.path), f.bytes)
         }
-        await fs.writeFile(path.join(target, '.tekcor-source.json'), JSON.stringify({ source: b.githubUrl ?? b.source ?? 'files', pin, trust: b.madeFromChat && !b.externalTextUsed ? 'owner' : 'external', installed_at: isoNow(now()) }, null, 2))
+        await fs.writeFile(path.join(target, '.rocket-source.json'), JSON.stringify({ source: b.githubUrl ?? b.source ?? 'files', pin, trust: b.madeFromChat && !b.externalTextUsed ? 'owner' : 'external', installed_at: isoNow(now()) }, null, 2))
         if (b.scope === 'project') {
-          await git(projectDir(b.slug), ['add', '-A', '.tekcor/skills'], opt)
+          await git(projectDir(b.slug), ['add', '-A', '.rocket/skills'], opt)
           await git(projectDir(b.slug), ['commit', '-q', '-m', `Add skill ${parsed.meta.name}`], opt)
           await pushProject(b.slug)
         } else if (data) {
           await data.apply({ kind: 'json_patch', file: 'skills/index.json', merge: { [parsed.meta.name]: { pin, at: isoNow(now()) } } })
-          await data.save(`tekcor: add skill ${parsed.meta.name}`, { force: true })
+          await data.save(`rocket: add skill ${parsed.meta.name}`, { force: true })
         }
         return { status: 200, body: { ok: true, name: parsed.meta.name, works } }
       }
@@ -1448,7 +1448,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (method === 'POST' && p === '/canvas/summarize') {
         if (!SLUG.test(b.slug ?? '') || !ID.test(b.id ?? '') || !data) return { status: 400, body: { error: 'bad request' } }
         let item = (await canvasOf(b.slug)).items.find((i) => i.id === b.id)
-        // Just added on the phone: fetch the newest tekcor-data once.
+        // Just added on the phone: fetch the newest rocket-data once.
         if (!item) { await data.refresh(); item = (await canvasOf(b.slug)).items.find((i) => i.id === b.id) }
         if (!item) return { status: 404, body: { error: 'That Canvas item is gone.' } }
         const title = String(b.title ?? item.title).slice(0, 200)
@@ -1463,7 +1463,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const summary = r.text.trim().slice(0, 400) || null
         if (summary) {
           await data.apply({ kind: 'canvas', slug: b.slug, ops: [{ op: 'update', id: item.id, fields: { summary } }] })
-          await data.save(`tekcor: canvas summary ${b.slug}`, { force: true }).catch(() => undefined)
+          await data.save(`rocket: canvas summary ${b.slug}`, { force: true }).catch(() => undefined)
         }
         return { status: 200, body: { summary, costUsd: r.costUsd } }
       }
@@ -1570,7 +1570,7 @@ async function listRel(root: string): Promise<string[]> {
   const out: string[] = []
   const walk = async (dir: string) => {
     for (const e of await fs.readdir(dir, { withFileTypes: true })) {
-      if (e.name === '.git' || e.name === '.tekcor-source.json') continue
+      if (e.name === '.git' || e.name === '.rocket-source.json') continue
       const full = path.join(dir, e.name)
       if (e.isDirectory()) await walk(full)
       else if (e.isFile()) out.push(path.relative(root, full))

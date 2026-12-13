@@ -3,8 +3,8 @@
  * each kind of computer is probed for blocked destinations, and public repos use push protection.
  */
 
-export const CANARY_SECRET = 'tekcor-canary-do-not-copy-9f3c2a1b'
-export const CANARY_ENV = 'TEKCOR_CANARY_SECRET'
+export const CANARY_SECRET = 'rocket-canary-do-not-copy-9f3c2a1b'
+export const CANARY_ENV = 'ROCKET_CANARY_SECRET'
 
 export const EGRESS_TARGETS = {
   disallowedHost: 'https://example.invalid',
@@ -32,7 +32,7 @@ export function canaryIsReadable(env: NodeJS.ProcessEnv = process.env): boolean 
 /** The "sandboxes" key's sandbox must not receive a secret that belongs to the "keys" project (rule 1). */
 export function keysSecretLeaked(env: NodeJS.ProcessEnv = process.env): boolean {
   return Object.entries(env).some(([k, v]) =>
-    /ONEPROVIDER|ANTHROPIC|OPENAI|GITHUB_TOKEN|TEKCOR_.*KEY|SK-|E2B_API_KEY|E2B_KEYS/i.test(k)
+    /ONEPROVIDER|ANTHROPIC|OPENAI|GITHUB_TOKEN|ROCKET_.*KEY|SK-|E2B_API_KEY|E2B_KEYS/i.test(k)
     && !!v && v.length >= 8)
 }
 

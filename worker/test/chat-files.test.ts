@@ -13,13 +13,13 @@ describe('chat files', () => {
     expect(cleanFiles(new Array(11).fill({ name: 'a', b64: 'aGk=' }))).toBeNull()
   })
 
-  it('saves them in .tekcor/files, which git never commits', async () => {
+  it('saves them in .rocket/files, which git never commits', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cf-'))
     execFileSync('git', ['init', '-q', dir])
     const note = await saveChatFiles(dir, [{ name: 'App.ipa', bytes: Buffer.from('PK') }, { name: 'App.ipa', bytes: Buffer.from('PK2') }])
-    expect(note).toContain('.tekcor/files/App.ipa')
-    expect(note).toContain('.tekcor/files/1-App.ipa')
+    expect(note).toContain('.rocket/files/App.ipa')
+    expect(note).toContain('.rocket/files/1-App.ipa')
     const status = execFileSync('git', ['-C', dir, 'status', '--porcelain', '--untracked-files=all']).toString()
-    expect(status).not.toContain('.tekcor/files')
+    expect(status).not.toContain('.rocket/files')
   })
 })

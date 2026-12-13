@@ -272,7 +272,7 @@ export async function fetchPublicPage(url: string, get: typeof fetch = fetch): P
   const ac = new AbortController()
   const t = setTimeout(() => ac.abort(), 12_000)
   try {
-    const r = await get(url, { redirect: 'manual', signal: ac.signal, headers: { 'user-agent': 'tekcor-canvas/1' } })
+    const r = await get(url, { redirect: 'manual', signal: ac.signal, headers: { 'user-agent': 'rocket-canvas/1' } })
     if (r.status >= 300 && r.status < 400) {
       const loc = r.headers.get('location') ?? ''
       const next = loc.startsWith('https://') ? loc : new URL(loc, url).toString()

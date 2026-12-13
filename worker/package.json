@@ -1,7 +1,7 @@
 {
-  "name": "tekcor-worker",
+  "name": "rocket-worker",
   "version": "1.0.0",
-  "description": "tekcor build computer: runs on E2B, talks to the AI, saves to GitHub.",
+  "description": "Rocket build computer: runs on E2B, talks to the AI, saves to GitHub.",
   "scripts": {
     "build": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",

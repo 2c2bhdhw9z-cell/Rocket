@@ -71,7 +71,7 @@ export async function exportSite(appDir: string, base: string): Promise<{ built:
       for (const e of await fsp.readdir(d, { withFileTypes: true })) {
         const full = path.join(d, e.name)
         const rel = path.relative(root, full)
-        if (skip.test(rel) || rel.startsWith('.tekcor') || /(^|\/)\.env/.test(rel)) continue
+        if (skip.test(rel) || rel.startsWith('.rocket') || /(^|\/)\.env/.test(rel)) continue
         if (e.isDirectory()) await walk(full)
         else if (e.isFile()) {
           const buf = await fsp.readFile(full)
@@ -124,8 +124,8 @@ export async function listFiles(root: string): Promise<string[]> {
 
 // Entry point inside the preview template.
 if (process.argv[1] && process.argv[1].endsWith('previewAgent.js')) {
-  const appDir = process.env.TEKCOR_APP_DIR ?? '/home/user/app'
-  const secretFile = '/home/user/.tekcor-preview-secret'
+  const appDir = process.env.ROCKET_APP_DIR ?? '/home/user/app'
+  const secretFile = '/home/user/.rocket-preview-secret'
   let secret: string | null = null
   try { secret = fs.readFileSync(secretFile, 'utf8').trim() || null } catch { /* unclaimed */ }
   const srv = createPreviewAgent(appDir, {

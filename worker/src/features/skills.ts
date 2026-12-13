@@ -62,7 +62,7 @@ export function scanSkill(files: { path: string; text: string }[]): Finding[] {
 
 export interface WorksResult { verdict: 'works' | 'partly' | 'cannot'; reasons: string[] }
 
-/** Rule 74, the static part: what tekcor can't do (Linux E2B sandboxes, a web preview, no Mac/Xcode, no GPU). */
+/** Rule 74, the static part: what Rocket can't do (Linux E2B sandboxes, a web preview, no Mac/Xcode, no GPU). */
 export const CANNOT = [
   { re: /\bxcodebuild\b|\bxcrun\b|\bswift build\b|\bXcode\b/i, why: 'needs a Mac with Xcode, and Rocket builds on Linux' },
   { re: /\bosascript\b|\bAppleScript\b|\bbrew install\b/i, why: 'uses macOS-only tools' },

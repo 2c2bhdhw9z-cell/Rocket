@@ -23,7 +23,7 @@ export const PREVIEW_VITE_CONFIG = `import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// tekcor preview settings (rule 3): only answer for E2B addresses, strict file serving.
+// Rocket preview settings (rule 3): only answer for E2B addresses, strict file serving.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: './',

@@ -1,6 +1,6 @@
 ---
 name: web-react-vite-tailwind
-description: How tekcor builds web apps with React, Vite, TypeScript and Tailwind in the starter project. Use for any screen, component or styling work.
+description: How Rocket builds web apps with React, Vite, TypeScript and Tailwind in the starter project. Use for any screen, component or styling work.
 license: MIT
 ---
 # Web apps with React, Vite and Tailwind

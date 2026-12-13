@@ -4,7 +4,7 @@ import { inspectorCreateBody, HookInspector, E2BInspector, startSealedInspector,
 describe('sealed inspector (rule 35)', () => {
   it('creates a sandbox with no outbound network or DNS, and inspects through that computer', async () => {
     const body = inspectorCreateBody()
-    expect(body.templateID).toBe('tekcor-inspector')
+    expect(body.templateID).toBe('rocket-inspector')
     expect(body.network.allowPublicTraffic).toBe(false)
     expect(body.network.allowOut).toEqual([])
     expect(body.network.dnsServers).toEqual([])
@@ -46,7 +46,7 @@ describe('sealed inspector (rule 35)', () => {
           },
           commands: {
             run: async (command) => {
-              expect(command).toContain('python3 /tmp/tekcor-inspect.py')
+              expect(command).toContain('python3 /tmp/rocket-inspect.py')
               expect(INSPECT_SCRIPT).toContain('pdftoppm')
               return { stdout: 'ok', stderr: '', exitCode: 0 }
             },

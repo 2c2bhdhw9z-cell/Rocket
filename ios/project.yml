@@ -1,6 +1,6 @@
-name: Tekcor
+name: Rocket
 options:
-  bundleIdPrefix: com.tekcor
+  bundleIdPrefix: com.rocket
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
@@ -14,25 +14,25 @@ settings:
     CODE_SIGN_STYLE: Manual
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 packages:
-  TekcorCore:
-    path: TekcorCore
+  RocketCore:
+    path: RocketCore
 targets:
-  Tekcor:
+  Rocket:
     type: application
     platform: iOS
     sources:
-      - path: Tekcor
+      - path: Rocket
       - path: Shared
     dependencies:
-      - package: TekcorCore
-      - target: TekcorWidgets
+      - package: RocketCore
+      - target: RocketWidgets
     info:
-      path: Tekcor/Resources/Info.plist
+      path: Rocket/Resources/Info.plist
       properties:
         CFBundleDisplayName: Rocket
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        TekcorCommit: $(TEKCOR_COMMIT)
+        RocketCommit: $(ROCKET_COMMIT)
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSupportsIndirectInputEvents: true
@@ -61,25 +61,25 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         CFBundleURLTypes:
-          - CFBundleURLName: com.tekcor.app
-            CFBundleURLSchemes: [tekcor]
+          - CFBundleURLName: com.rocket.app
+            CFBundleURLSchemes: [rocket]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app
-        PRODUCT_NAME: Tekcor
-        TEKCOR_COMMIT: grok-build
+        PRODUCT_BUNDLE_IDENTIFIER: com.rocket.app
+        PRODUCT_NAME: Rocket
+        ROCKET_COMMIT: rocket
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_STRICT_CONCURRENCY: minimal
-  TekcorWidgets:
+  RocketWidgets:
     type: app-extension
     platform: iOS
     sources:
-      - path: TekcorWidgets
+      - path: RocketWidgets
       - path: Shared
     info:
-      path: TekcorWidgets/Info.plist
+      path: RocketWidgets/Info.plist
       properties:
         CFBundleDisplayName: Rocket
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -88,31 +88,31 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app.widgets
-        PRODUCT_NAME: TekcorWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.rocket.app.widgets
+        PRODUCT_NAME: RocketWidgets
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_STRICT_CONCURRENCY: minimal
         SKIP_INSTALL: YES
-  TekcorUITests:
+  RocketUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
-      - path: TekcorUITests
+      - path: RocketUITests
     dependencies:
-      - target: Tekcor
+      - target: Rocket
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tekcor.app.uitests
-        TEST_TARGET_NAME: Tekcor
+        PRODUCT_BUNDLE_IDENTIFIER: com.rocket.app.uitests
+        TEST_TARGET_NAME: Rocket
         GENERATE_INFOPLIST_FILE: YES
 schemes:
-  Tekcor:
+  Rocket:
     build:
       targets:
-        Tekcor: all
-        TekcorWidgets: all
-        TekcorUITests: [test]
+        Rocket: all
+        RocketWidgets: all
+        RocketUITests: [test]
     test:
       targets:
-        - TekcorUITests
+        - RocketUITests
       gatherCoverageData: false

@@ -16,7 +16,7 @@ describe('Quick Build checklist', () => {
 describe('Problems list', () => {
   it('GET /problems returns recorded failures, newest first, and can filter by project', async () => {
     const t = await startApp({ model: () => scripted([() => ({ text: 'hi' })]) })
-    const dataDir = path.join(t.root, 'bc', 'tekcor-data')
+    const dataDir = path.join(t.root, 'bc', 'rocket-data')
     const { execFileSync } = await import('node:child_process')
     fs.mkdirSync(path.join(dataDir, 'errors'), { recursive: true })
     fs.writeFileSync(path.join(dataDir, 'errors', '1.jsonl'), [

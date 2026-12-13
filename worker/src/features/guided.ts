@@ -8,7 +8,7 @@ import type { Budget } from '../ai/spending.js'
 import type { Milestone } from './roadmap.js'
 
 /**
- * Guided Build (step 5): per-milestone specs in .tekcor/specs/<spec_slug>/ —
+ * Guided Build (step 5): per-milestone specs in .rocket/specs/<spec_slug>/ —
  * requirements.md, approve, design.md, approve, tasks.md, approve — then Run Next Step / Build All.
  * Approvals live in status.json, which the AI's file tools can never write (rule 51).
  */
@@ -25,7 +25,7 @@ export function specSlug(title: string, taken: string[] = []): string {
   return s
 }
 
-export const specDir = (projectDir: string, slug: string) => path.join(projectDir, '.tekcor', 'specs', slug)
+export const specDir = (projectDir: string, slug: string) => path.join(projectDir, '.rocket', 'specs', slug)
 
 export async function readStatus(projectDir: string, slug: string): Promise<SpecStatus> {
   try { return JSON.parse(await fs.readFile(path.join(specDir(projectDir, slug), 'status.json'), 'utf8')) } catch { return { approved: {}, kind: 'feature' } }

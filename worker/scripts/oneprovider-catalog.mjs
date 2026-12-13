@@ -1,4 +1,4 @@
-// Writes ios/TekcorCore/Sources/TekcorCore/OneProviderCatalog.swift from OneProvider's published catalog
+// Writes ios/RocketCore/Sources/RocketCore/OneProviderCatalog.swift from OneProvider's published catalog
 // (https://oneprovider.dev/docs/llms.txt §3). GET /v1/models lists ids only, so prices and context come from here.
 // Run from worker/: node scripts/oneprovider-catalog.mjs
 import { writeFileSync } from 'node:fs'
@@ -13,7 +13,7 @@ for (const line of text.split('\n')) {
   rows.push(`        "${id}": .init(name: "${name}", kind: "${c[3]}", context: ${ctx ?? 'nil'}, input: ${input ?? 'nil'}, output: ${output ?? 'nil'}),`)
 }
 if (rows.length < 50) throw new Error(`only ${rows.length} rows; the catalog format changed`)
-writeFileSync('../ios/TekcorCore/Sources/TekcorCore/OneProviderCatalog.swift', `// Generated ${new Date().toISOString().slice(0, 10)} from https://oneprovider.dev/docs/llms.txt (the model catalog).
+writeFileSync('../ios/RocketCore/Sources/RocketCore/OneProviderCatalog.swift', `// Generated ${new Date().toISOString().slice(0, 10)} from https://oneprovider.dev/docs/llms.txt (the model catalog).
 // GET /v1/models gives ids only, so names, prices (USD per 1M tokens) and context windows come from here.
 // Regenerate with worker/scripts/oneprovider-catalog.mjs.
 public enum OneProviderCatalog {

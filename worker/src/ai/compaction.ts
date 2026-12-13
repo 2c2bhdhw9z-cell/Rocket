@@ -1,4 +1,4 @@
-/** Rule 46: the same maths as the phone (TekcorCore/Compaction.swift). */
+/** Rule 46: the same maths as the phone (RocketCore/Compaction.swift). */
 export const DEFAULT_CONTEXT = 128_000
 export const MIN_CONTEXT_TO_BUILD = 64_000
 

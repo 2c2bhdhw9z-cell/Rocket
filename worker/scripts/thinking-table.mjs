@@ -1,4 +1,4 @@
-// Writes ios/TekcorCore/Sources/TekcorCore/ThinkingTable.swift from @ai-sdk/openai's per-model reasoning table.
+// Writes ios/RocketCore/Sources/RocketCore/ThinkingTable.swift from @ai-sdk/openai's per-model reasoning table.
 // Run from worker/: node scripts/thinking-table.mjs
 import { readFileSync, writeFileSync } from 'node:fs'
 const src = readFileSync('node_modules/@ai-sdk/openai/dist/index.js', 'utf8')
@@ -16,7 +16,7 @@ for (const [id, r] of Object.entries(rows)) {
   if (e.length >= 2) lines.push(`        "${id}": [${e.map((x) => `"${x}"`).join(', ')}],`)
 }
 const v = JSON.parse(readFileSync('node_modules/@ai-sdk/openai/package.json', 'utf8')).version
-writeFileSync('../ios/TekcorCore/Sources/TekcorCore/ThinkingTable.swift', `// Generated from @ai-sdk/openai ${v} (its per-model reasoning table, Chat Completions only).
+writeFileSync('../ios/RocketCore/Sources/RocketCore/ThinkingTable.swift', `// Generated from @ai-sdk/openai ${v} (its per-model reasoning table, Chat Completions only).
 // Regenerate with worker/scripts/thinking-table.mjs when the SDK is updated.
 extension Thinking {
     /// OpenAI models that take \`reasoning_effort\` on /v1/chat/completions, and the levels each accepts.

@@ -8,7 +8,7 @@ import type { ImageInput } from '../ai/harness.js'
 import { inspectFile, fetchPublicPage, metaFor, compareMeta, type InspectImage } from './canvasFiles.js'
 
 /**
- * The Canvas (rules 30-35): one per project. Layout, notes and summaries live in tekcor-data
+ * The Canvas (rules 30-35): one per project. Layout, notes and summaries live in rocket-data
  * (projects/<slug>/canvas.json); files are release assets on the project repo's "canvas" release.
  */
 export type Kind = 'file' | 'picture' | 'pdf' | 'ipa' | 'apk' | 'zip' | 'video' | 'link' | 'note' | 'project_notes'

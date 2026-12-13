@@ -3,7 +3,7 @@ import { asData } from '../ai/harness.js'
 
 /**
  * On this iPhone (rule 73): tools the phone runs with Apple's frameworks. The build computer sends
- * the call to the app; the app asks the owner, runs it and answers. They only work while tekcor
+ * the call to the app; the app asks the owner, runs it and answers. They only work while Rocket
  * is open on the phone; otherwise the step says why. Reads are blocked once the task has read
  * outside content (rule 52), and the fewest fields come back.
  */

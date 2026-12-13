@@ -121,7 +121,7 @@ describe('harness (rule 14)', () => {
 describe('Quick Build makes one commit per changing reply (step 3)', () => {
   it('commits with the milestone trailer, lists history, restores', async () => {
     const dir = tmpRepo()
-    process.env.GIT_AUTHOR_NAME = 'tekcor'
+    process.env.GIT_AUTHOR_NAME = 'rocket'
     const model = scripted([
       { toolCalls: [{ id: '1', name: 'write_file', input: { path: 'index.html', content: '<h1>Big button</h1>\n' } }] },
       { text: 'Made the heading say Big button.' },

@@ -46,7 +46,7 @@ describe('Helpers', () => {
     ]
     const put = await t.call('PUT', '/projects/demo/helpers', { helpers })
     expect(put.status).toBe(200)
-    expect(JSON.parse(show(t.projBare, 'main:.tekcor/hooks.json')).helpers).toHaveLength(3)
+    expect(JSON.parse(show(t.projBare, 'main:.rocket/hooks.json')).helpers).toHaveLength(3)
     const q = await t.call('POST', '/quick-build', { slug: 'demo', message: 'change the screen', ...money })
     const done = await t.waitFor(q.body.jobId)
     expect(done.type).toBe('done')
@@ -67,7 +67,7 @@ describe('Intelligence', () => {
     const os = await import('node:os')
     const path = await import('node:path')
     const http = await import('node:http')
-    const swift = fsm.readFileSync(path.resolve(__dirname, '../../ios/TekcorCore/Sources/TekcorCore/Intelligence.swift'), 'utf8')
+    const swift = fsm.readFileSync(path.resolve(__dirname, '../../ios/RocketCore/Sources/RocketCore/Intelligence.swift'), 'utf8')
     const script = swift.split('##"""\n')[1].split('\n"""##')[0]
     let price = '$5'
     const srv = http.createServer((q, r) => {
@@ -82,7 +82,7 @@ describe('Intelligence', () => {
       { id: 'a', url: `http://127.0.0.1:${port}/page` }, { id: 'b', url: `http://127.0.0.1:${port}/private/x` }] }))
     fsm.writeFileSync(path.join(dir, 'fetch.mjs'), script)
     const run = (local: boolean) => new Promise<void>((res, rej) => {
-      import('node:child_process').then(({ execFile }) => execFile('node', ['fetch.mjs'], { cwd: dir, env: { ...process.env, TEKCOR_WATCH_ALLOW_LOCAL: local ? '1' : '' } }, (e) => (e ? rej(e) : res())))
+      import('node:child_process').then(({ execFile }) => execFile('node', ['fetch.mjs'], { cwd: dir, env: { ...process.env, ROCKET_WATCH_ALLOW_LOCAL: local ? '1' : '' } }, (e) => (e ? rej(e) : res())))
     })
     await run(true)
     price = '$7'

@@ -5,7 +5,7 @@ import { oneProviderDrawer } from '../src/features/pictures.js'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 
 describe('roadmap card pictures', () => {
-  it('draws pictures for screen cards after planning, stores them in tekcor-data and links them on the card', async () => {
+  it('draws pictures for screen cards after planning, stores them in rocket-data and links them on the card', async () => {
     const prompts: string[] = []
     const t = await startApp({
       model: () => scripted([

@@ -48,8 +48,8 @@ export function scripted(turns: Turn[], seen: string[] = []): ModelClient {
 
 export async function startApp(extra: Partial<AppDeps> & { model: () => ModelClient }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'feat-'))
-  const dataBare = bareRepo(root, 'me', 'tekcor-data', { 'settings.json': '{}\n' })
-  const projBare = bareRepo(root, 'me', 'tekcor-p-demo', { 'index.html': '<h1>Hi</h1>\n', 'package.json': '{"name":"demo"}\n' })
+  const dataBare = bareRepo(root, 'me', 'rocket-data', { 'settings.json': '{}\n' })
+  const projBare = bareRepo(root, 'me', 'rocket-p-demo', { 'index.html': '<h1>Hi</h1>\n', 'package.json': '{"name":"demo"}\n' })
   const events: any[] = []
   let broadcast: (e: unknown) => void = () => {}
   const app = createApp({ root: path.join(root, 'bc'), broadcast: (e) => broadcast(e), remote: (o, r) => 'file://' + path.join(root, o, `${r}.git`),
@@ -59,7 +59,7 @@ export async function startApp(extra: Partial<AppDeps> & { model: () => ModelCli
   await new Promise<void>((r) => srv.server.listen(0, r))
   const port = (srv.server.address() as any).port
   const call = async (method: string, p: string, body?: unknown) => {
-    const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'x-tekcor-secret': 's3cret', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+    const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'x-rocket-secret': 's3cret', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
     return { status: r.status, body: await r.json() as any }
   }
   const waitFor = async (jobId: string) => {
@@ -71,7 +71,7 @@ export async function startApp(extra: Partial<AppDeps> & { model: () => ModelCli
     throw new Error('job never finished')
   }
   await call('POST', '/data/open', { owner: 'me' })
-  await call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-p-demo', slug: 'demo' })
+  await call('POST', '/projects/open', { owner: 'me', repo: 'rocket-p-demo', slug: 'demo' })
   const close = () => srv.server.close()
   return { root, dataBare, projBare, events, call, waitFor, close, port, WebSocket }
 }

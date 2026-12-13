@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { DataRepo } from './store/dataRepo.js'
 
 /**
- * Rules 4 and 41: every job is a file in tekcor-data with an owner sandbox and an epoch.
+ * Rules 4 and 41: every job is a file in rocket-data with an owner sandbox and an epoch.
  * Steps are saved before the next one starts, so a restarted computer resumes from the last saved step.
  */
 export type JobStatus = 'queued' | 'running' | 'waiting_approval' | 'paused' | 'done' | 'failed' | 'stopped'

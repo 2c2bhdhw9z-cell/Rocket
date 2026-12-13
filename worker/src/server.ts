@@ -32,7 +32,7 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers) 
     const send = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
     if (url.pathname === '/health') return send(200, { ok: true, version: VERSION, claimed: store.get() !== null })
     if (url.pathname === '/claim' && req.method === 'POST') {
-      const offered = req.headers['x-tekcor-secret']
+      const offered = req.headers['x-rocket-secret']
       const current = store.get()
       if (current !== null) return secretMatches(offered, current) ? send(200, { claimed: true }) : send(409, { error: 'already claimed' })
       if (typeof offered !== 'string' || offered.length < 32) return send(400, { error: 'secret too short' })
@@ -40,7 +40,7 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers) 
       return send(200, { claimed: true })
     }
     const secret = store.get()
-    if (secret === null || !secretMatches(req.headers['x-tekcor-secret'], secret)) {
+    if (secret === null || !secretMatches(req.headers['x-rocket-secret'], secret)) {
       res.writeHead(401, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: 'not allowed' }))
       return
@@ -68,7 +68,7 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers) 
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (req, socket, head) => {
     const secret = store.get()
-    if (secret === null || !secretMatches(req.headers['x-tekcor-secret'], secret)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return }
+    if (secret === null || !secretMatches(req.headers['x-rocket-secret'], secret)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return }
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.add(ws)
       ws.on('close', () => sockets.delete(ws))

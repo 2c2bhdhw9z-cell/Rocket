@@ -79,7 +79,7 @@ describe('Rules', () => {
     expect((await t.call('GET', '/projects/demo/rules')).body.text).toBe('')
     const r = await t.call('PUT', '/projects/demo/rules', { text: 'Big readable buttons.' })
     expect(r.body.sha).toBeTruthy()
-    expect(show(t.projBare, 'main:.tekcor/rules.md')).toBe('Big readable buttons.\n')
+    expect(show(t.projBare, 'main:.rocket/rules.md')).toBe('Big readable buttons.\n')
     const q = await t.call('POST', '/quick-build', { slug: 'demo', message: 'hi', ...money })
     await t.waitFor(q.body.jobId)
     expect(seen.join('\n')).toContain('Big readable buttons.')
@@ -103,11 +103,11 @@ describe('re-testing finished milestones', () => {
       { ...base, id: 'm2', title: 'Scores', status: 'done', spec_slug: 'scores' },
       { ...base, id: 'm3', title: 'By hand', status: 'done', spec_slug: null },
     ] }
-    fsm.mkdirSync(`${t.root}/bc/tekcor-data/projects/demo`, { recursive: true })
-    fsm.writeFileSync(`${t.root}/bc/tekcor-data/projects/demo/roadmap.json`, JSON.stringify(rm))
+    fsm.mkdirSync(`${t.root}/bc/rocket-data/projects/demo`, { recursive: true })
+    fsm.writeFileSync(`${t.root}/bc/rocket-data/projects/demo/roadmap.json`, JSON.stringify(rm))
     for (const [slug, check] of [['log-in', 'npm test'], ['scores', 'npm run build']]) {
-      fsm.mkdirSync(`${t.root}/bc/projects/demo/.tekcor/specs/${slug}`, { recursive: true })
-      fsm.writeFileSync(`${t.root}/bc/projects/demo/.tekcor/specs/${slug}/tasks.md`, `- [x] 1. Do it\n  - Check: ${check}\n`)
+      fsm.mkdirSync(`${t.root}/bc/projects/demo/.rocket/specs/${slug}`, { recursive: true })
+      fsm.writeFileSync(`${t.root}/bc/projects/demo/.rocket/specs/${slug}/tasks.md`, `- [x] 1. Do it\n  - Check: ${check}\n`)
     }
     const r = await t.call('POST', '/milestones/retest', { slug: 'demo' })
     const done = await t.waitFor(r.body.jobId)

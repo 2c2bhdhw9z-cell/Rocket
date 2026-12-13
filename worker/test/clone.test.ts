@@ -7,15 +7,15 @@ import { matchRepos, parseRepoList } from '../src/features/repos.js'
 describe('getting repos from GitHub', () => {
   it('opening a missing project says why instead of a bare 500, with the real error as detail', async () => {
     const t = await startApp({ model: () => scripted([]) })
-    const r = await t.call('POST', '/projects/open', { owner: 'me', repo: 'tekcor-p-nope', slug: 'nope' })
+    const r = await t.call('POST', '/projects/open', { owner: 'me', repo: 'rocket-p-nope', slug: 'nope' })
     expect(r.status).toBe(404)
-    expect(r.body.error).toMatch(/GitHub didn't let Rocket open tekcor-p-nope/)
+    expect(r.body.error).toMatch(/GitHub didn't let Rocket open rocket-p-nope/)
     expect(String(r.body.detail)).toMatch(/does not exist|not found|not appear to be a git repository/i)
     t.close()
   })
 
   it('explains DNS failures as GitHub being unreachable', () => {
-    const e = explainGitFailure("fatal: unable to access 'https://github.com/me/tekcor-data.git/': Could not resolve host: github.com", 'x')
+    const e = explainGitFailure("fatal: unable to access 'https://github.com/me/rocket-data.git/': Could not resolve host: github.com", 'x')
     expect(e.httpStatus).toBe(502)
     expect(e.friendly).toMatch(/couldn't reach GitHub/)
   })
@@ -54,7 +54,7 @@ describe('photos in a message', () => {
     expect(done.type).toBe('done')
     const last = seen[0].find((m: any) => m.role === 'user')
     expect(last.images?.length ?? last.content?.length).toBeTruthy()
-    expect(JSON.stringify(last)).toContain('.tekcor/attachments/')
+    expect(JSON.stringify(last)).toContain('.rocket/attachments/')
     const bad = await t.call('POST', '/quick-build', { slug: 'demo', message: 'x', images: [{ mime: 'text/html', b64: 'aGk=' }], ...money })
     expect(bad.status).toBe(400)
     t.close()
@@ -63,10 +63,10 @@ describe('photos in a message', () => {
 
 describe('finding the repo the owner means', () => {
   it('matches any case and close names, exact name first', () => {
-    const all = ['me/vellum', 'me/vellum-app', 'me/tekcor-data', 'acme/Vellum-Docs', 'me/velum2']
+    const all = ['me/vellum', 'me/vellum-app', 'me/rocket-data', 'acme/Vellum-Docs', 'me/velum2']
     expect(matchRepos('Vellum', all)).toEqual(['me/vellum'])
     expect(matchRepos('vellum app', all)).toEqual(['me/vellum-app'])
-    expect(matchRepos('velum', ['me/vellum-app', 'me/tekcor-data'])).toEqual(['me/vellum-app'])
+    expect(matchRepos('velum', ['me/vellum-app', 'me/rocket-data'])).toEqual(['me/vellum-app'])
     expect(matchRepos('Vellum', ['me/vellum-app', 'acme/Vellum-Docs'])).toEqual(['me/vellum-app', 'acme/Vellum-Docs'])
     expect(matchRepos('acme/vellum docs', all)).toEqual(['acme/Vellum-Docs'])
     expect(matchRepos('https://github.com/me/VELLUM.git', all)).toEqual(['me/vellum'])
@@ -76,7 +76,7 @@ describe('finding the repo the owner means', () => {
   })
 
   it('"Clone my Vellum repo" clones me/vellum even though the owner typed it with a capital', async () => {
-    const t = await startApp({ listRepos: async () => ['me/vellum', 'me/tekcor-data'], model: () => scripted([
+    const t = await startApp({ listRepos: async () => ['me/vellum', 'me/rocket-data'], model: () => scripted([
       () => ({ calls: [{ name: 'clone_repo', input: { repo: 'Vellum' } }] }),
       () => ({ text: 'Copied it.' }),
     ]) })
@@ -102,7 +102,7 @@ describe('finding the repo the owner means', () => {
 
   it('a follow-up turn with the phone\'s chat history ({role, content}) works, and "look for it" can list repos', async () => {
     let listed = ''
-    const t = await startApp({ listRepos: async () => ['me/vellum', 'me/tekcor-data'], model: () => scripted([
+    const t = await startApp({ listRepos: async () => ['me/vellum', 'me/rocket-data'], model: () => scripted([
       () => ({ calls: [{ name: 'list_repos', input: { query: 'vellum' } }] }),
       (i) => { listed = JSON.stringify(i.messages.at(-1)); return { text: 'Found me/vellum.' } },
     ]) })

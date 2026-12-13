@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 
-// Filled in by tekcor when the app first needs logins (rule 20): only the tekcor-apps URL,
+// Filled in by Rocket when the app first needs logins (rule 20): only the rocket-apps URL,
 // the publishable key and this app's schema. Unused until then.
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? ''
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? ''

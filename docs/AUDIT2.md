@@ -4,7 +4,7 @@ Branch `grok-build`. "Fixed" means changed in code and CI "Build iOS" is green o
 
 ## Skills search (Integrations › Add a skill)
 - Showed 19 results: asked skills.sh for 20 and dropped duplicates. **Fixed 0e2a676**: asks for 200, the most skills.sh answers (checked live: limit 500/1000 still gives 200, offset/page are ignored, so there is no next page to load).
-- Crammed into the Add a skill form as tinted link text. **Fixed 0e2a676**: its own full screen (`SkillSearchView`), searches as you type, one rounded row per skill: name, repo under it, "194.3K installs" on the right, chevron. tekcor colours.
+- Crammed into the Add a skill form as tinted link text. **Fixed 0e2a676**: its own full screen (`SkillSearchView`), searches as you type, one rounded row per skill: name, repo under it, "194.3K installs" on the right, chevron. Rocket colours.
 - Add greyed out with no reason. **Fixed 0e2a676**: a line says Add turns on once a skill has been read; "Reading the skill…" shows while it reads.
 - The screen underneath showed through the sheet ("No tools connected yet"). **Fixed 0e2a676**: every form sheet has a solid background.
 
@@ -54,16 +54,16 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 ## Chat: "Couldn't get ready to build" after a GitHub App sign-in
 - Cause: the check refused any sign-in whose GitHub App installation has Administration: write, and then blamed a "pasted token". The App gained Administration (for turning on GitHub Pages from the phone), so Brett's real App sign-in was refused. **Fixed e9a5c15**: the App sign-in is accepted. Rule 50 is now enforced by what the build computer can reach: it gets git access only. No GitHub API key is added for api.github.com or uploads.github.com, so nothing on it can change settings, delete or publish a repository whatever the sign-in allows. A pasted token is still refused (it reaches every repo, not just the chosen ones), with an honest message. Test added.
 - Canvas files (release assets) now go through the phone for the build computer: it asks the phone to fetch or upload, and the phone only does it for your own project repos' canvas release.
-- "Purple" Try again / model pill: not hard-coded. Your saved accent in tekcor-data was Violet (#8C6CFF, picked 29 Nov 9:15 PM EST) until 7:18 PM EST today, when it became Graphite. The buttons follow your accent. Settings › Look › Lime puts lime back.
+- "Purple" Try again / model pill: not hard-coded. Your saved accent in rocket-data was Violet (#8C6CFF, picked 29 Nov 9:15 PM EST) until 7:18 PM EST today, when it became Graphite. The buttons follow your accent. Settings › Look › Lime puts lime back.
 
 ## Canvas: what the AI can do
 - Before: list, open (text files only; everything else said "the inspector isn't connected yet"), add a note or link, change text/summary/group, remove. No rename, move, resize, Remember, tidy, adding files, versions, or using a Canvas file in the app. **Fixed e9a5c15**: rename, move, resize, Remember, tidy (grid by group), add a file (from the project, or new text), same-name file becomes a new version, open any version, copy a Canvas file into the project; reading: text in full, PDF text (pdftotext added to the build computer), zip/ipa/apk file lists, picture size, other files' type and size. Tests added.
 
 ## Canvas: adding
-- The Files picker let nothing be picked on the phone. **Fixed df4b0dd**: tekcor's own Files picker with every file type selectable, several at once, and folders (they go on as a .zip). Photos lets you pick up to 20 pictures or videos at once.
+- The Files picker let nothing be picked on the phone. **Fixed df4b0dd**: Rocket's own Files picker with every file type selectable, several at once, and folders (they go on as a .zip). Photos lets you pick up to 20 pictures or videos at once.
 
 ## Chat: + › Files
-- Only pictures could be picked (PNGs on Brett's phone); everything else was greyed out. **Fixed df4b0dd**: every file type, several at once (folders as .zip). Pictures still go as photos the AI can see; other files (txt, zip, ipa…) go to the build computer as they are, up to 10 files and 40 MB a message, saved in the project's `.tekcor/files` folder, which git never commits, and the AI is told where they are. Tests added.
+- Only pictures could be picked (PNGs on Brett's phone); everything else was greyed out. **Fixed df4b0dd**: every file type, several at once (folders as .zip). Pictures still go as photos the AI can see; other files (txt, zip, ipa…) go to the build computer as they are, up to 10 files and 40 MB a message, saved in the project's `.rocket/files` folder, which git never commits, and the AI is told where they are. Tests added.
 
 ## Canvas cards and the workspace top bar
 - Coloured rounded-square icon tiles on every Canvas card (pink, orange, blue, red…) and a coloured letter tile for the project. **Fixed b1270b1**: pictures, PDFs and videos show the file itself (a real thumbnail, fetched once and cached); everything else has a small plain type label (Note, PDF, a link's site, the file extension) in secondary text. The project tile is a plain initial on a neutral circle (also on Home).
@@ -87,11 +87,11 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 
 ## Settings
 - "Signing", "Notifications, honestly" and "If you lose your phone" sections: **removed 63e7e6a** (the version line stays).
-- The orange "This sign-in can administer repositories, so tekcor never uses it for building." under "Sign-in: GitHub App": same misfire as the clone error (any App installation with Administration made it show). **Fixed 63e7e6a**: nothing shows for a GitHub App sign-in; the warning is only for a pasted token, which is the one still refused for building.
+- The orange "This sign-in can administer repositories, so Rocket never uses it for building." under "Sign-in: GitHub App": same misfire as the clone error (any App installation with Administration made it show). **Fixed 63e7e6a**: nothing shows for a GitHub App sign-in; the warning is only for a pasted token, which is the one still refused for building.
 - Settings rows (Theme, Monthly cap, Spent this month, Supabase, the data tables in Plan) and the fuel gauge had coloured tiles (green, orange, teal). **Fixed 16da1c5**: plain monochrome glyphs.
 
 ## Chat: "Clone my Vellum repo" (tried on the phone, 30 Nov)
-- Real cause of "GitHub refused access": the repo is `2c2bhdhw9z-cell/vellum` (private) and tekcor's GitHub App installation (187316625) is set to "Only select repositories"; vellum wasn't one of them, so the App sign-in (the build computer's git access) couldn't see it. **Done 30 Nov 9:20 PM EST**: vellum added to the installation (GitHub API, the same call the phone already makes for new projects). Switching the installation to "All repositories" has no API; it's on github.com › Settings › Applications › tekcor-tterb › Configure.
+- Real cause of "GitHub refused access": the repo is `2c2bhdhw9z-cell/vellum` (private) and Rocket's GitHub App installation (187316625) is set to "Only select repositories"; vellum wasn't one of them, so the App sign-in (the build computer's git access) couldn't see it. **Done 30 Nov 9:20 PM EST**: vellum added to the installation (GitHub API, the same call the phone already makes for new projects). Switching the installation to "All repositories" has no API; it's on github.com › Settings › Applications › rocket-tterb › Configure.
 - **Fixed 2c4bfa8**: clone_repo finds the repository itself. The phone lists every repo the sign-in reaches (own, collaborator, organisations, and every installation's repos, private included, all pages); the name is matched in any case and close spellings ("Vellum" → vellum, "velum" → vellum-app). Several matches: the AI asks which one. A refusal now names close matches instead of telling you to check names. New list_repos tool, so "look for it" works.
 - "That didn't work: The "string" argument must be of type string…" on the follow-up: every chat turn after the first crashed. The phone sends the chat so far as {role, content}; the build computer read it as {role, text} and measured a missing text. **Fixed 2c4bfa8**: the chat is read in both shapes everywhere, and the measuring can't throw. Tests for all of this.
 
@@ -100,8 +100,8 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 
 ## Deleting and renaming (Home, chats, Canvas)
 - Home had a Delete in the project's name menu only, with no confirm, and deleting just hid the project; chats couldn't be deleted or renamed anywhere. **Fixed 5433e91**:
-  - Projects: swipe left or long-press › Delete (with a confirm), Rename, Pin, Open. Delete really removes the project's data from tekcor-data (its folder, every chat's messages, its index line) in one commit after the 5-second Undo; the app's own repo is archived, never deleted.
-  - Chats: swipe left or long-press the chat row on Home › Delete, Rename; the chat menu in the workspace has Rename this chat / Delete this chat. Delete has Undo, then removes the messages from tekcor-data. A renamed chat shows its name on Home.
+  - Projects: swipe left or long-press › Delete (with a confirm), Rename, Pin, Open. Delete really removes the project's data from rocket-data (its folder, every chat's messages, its index line) in one commit after the 5-second Undo; the app's own repo is archived, never deleted.
+  - Chats: swipe left or long-press the chat row on Home › Delete, Rename; the chat menu in the workspace has Rename this chat / Delete this chat. Delete has Undo, then removes the messages from rocket-data. A renamed chat shows its name on Home.
   - Canvas items: Rename, Duplicate and Share added (Remember, Ask, Open link, Remove were there). Chat messages: Share added next to Copy. Roadmap cards already had Edit, Undo, Delete.
 
 ## Outside services checked against their current docs (30 Nov)
@@ -109,18 +109,18 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Still current: OneProvider balance, errors, pictures endpoint; Anthropic effort; OpenAI reasoning_effort; skills.sh search; E2B pause/resume (paused sandboxes kept until killed), network rules and secret injection; Supabase free plan (500 MB, 1 GB files, paused after a week, 2 projects).
 
 ## Chat: context meter and the basics (30 Nov)
-- The context meter was hidden until the chat was half full and measured against a fixed 128K. **Fixed 084a24e**: a small ring and percentage always sit next to the model pill, measured against the selected model's own window (OneProvider's catalog), using the API's real token count from each streamed reply and an estimate only for messages since. At 85% it turns orange and a line above the chat bar offers Compact. Tapping it opens a sheet: tokens used of total, what they're made of (System, Messages, Files, Tools), Compact (sums up all but the latest 6 messages in place, kept in tekcor-data) and Continue in a new chat.
+- The context meter was hidden until the chat was half full and measured against a fixed 128K. **Fixed 084a24e**: a small ring and percentage always sit next to the model pill, measured against the selected model's own window (OneProvider's catalog), using the API's real token count from each streamed reply and an estimate only for messages since. At 85% it turns orange and a line above the chat bar offers Compact. Tapping it opens a sheet: tokens used of total, what they're made of (System, Messages, Files, Tools), Compact (sums up all but the latest 6 messages in place, kept in rocket-data) and Continue in a new chat.
 - Missing basics added: Edit a message and send it again, Regenerate the latest reply, Try again on a failed reply, Copy on every code block (code shows monospaced), a scroll-to-latest button, and tapping a file in the chat bar previews it before sending. Stop, Copy, Share, Fork and Go back were there.
 - Model picker grouped each MiMo and MiniMax model under its own header (the company came from the id). **Fixed 084a24e**: every one of OneProvider's 94 models goes under its real company (Anthropic, OpenAI, Google, xAI, DeepSeek, Qwen, Moonshot (Kimi), Zhipu GLM, MiniMax, Xiaomi MiMo, Kling…), newest first, with OneProvider's own display names; tested that only Kling (one model) has a one-model section.
 - Models had no logos. **Fixed 084a24e**: each company's monochrome mark (lobehub/lobe-icons, MIT) on every picker row, section header and the model pill, tinted with the text colour; a monogram only for a company with no mark.
 - Context meter, second pass (Brett's FreeMilk reference, our own ring, not a bottle). **Fixed c6a595c**: the ring and percentage sit left of Send and fill with use. Tapping opens a panel: Plan Mode, the month's fuel (left of the cap, when it fills again) and a Context window row that opens the Context Window page (big ring, what it means, tokens used of the window, "Compacts on its own at" 80%, Compact Now, the breakdown, Continue in a new chat). The chat now compacts itself after a reply once it passes 80%.
 - Plan Mode didn't exist. **Fixed c6a595c**: with it on, the AI only gets tools that look (no writing, deleting, commands, Canvas or roadmap changes), replies with a numbered plan, and nothing is committed; the plan gets an Implement button that builds it. The chat bar says "Plan a change…" while it's on. Tested on the build computer.
-- Steering was in the plan's spirit (Cursor/FreeMilk) but missing: the chat bar was locked while tekcor worked. **Fixed 145e205**: the chat bar stays open; sending while it works offers Steer (goes into the running job after the step it's on, without stopping it, shown in the chat as "Steering"), Queue (sent when it finishes, shown above the chat bar with ×) and Stop & send. The build computer keeps an inbox per run that its loop reads between steps; a note that lands during the last step still gets an answer. Tested.
+- Steering was in the plan's spirit (Cursor/FreeMilk) but missing: the chat bar was locked while Rocket worked. **Fixed 145e205**: the chat bar stays open; sending while it works offers Steer (goes into the running job after the step it's on, without stopping it, shown in the chat as "Steering"), Queue (sent when it finishes, shown above the chat bar with ×) and Stop & send. The build computer keeps an inbox per run that its loop reads between steps; a note that lands during the last step still gets an answer. Tested.
 - Promised in the plan, never built: On this iPhone › Files (rule 73). **Fixed 145e205**: a Files switch; the AI can ask you to pick up to 5 files with Apple's file picker, and they're saved into the project with their names. Tested. (Still not built from the plan: AI-written Helper checks, and the Android app.)
 
 ## Delete really deletes (Fixed 50b63d7)
-- Root cause: the delete only ran from an in-memory 5-second timer, so closing or suspending tekcor inside the Undo window lost it and the project/chat came back; the build computer's older copy of tekcor-data could also write a deleted chat back into chats.json (or a late reply into its thread); and a missing GitHub connection returned silently.
-- Now: the delete is saved on the phone until it succeeds (runs at next launch if needed), a tombstone goes to tekcor-data/deleted.json first, then the folders and index line; the phone's reads and the build computer's saves both leave tombstoned projects/chats out; failures show an error and retry.
+- Root cause: the delete only ran from an in-memory 5-second timer, so closing or suspending Rocket inside the Undo window lost it and the project/chat came back; the build computer's older copy of rocket-data could also write a deleted chat back into chats.json (or a late reply into its thread); and a missing GitHub connection returned silently.
+- Now: the delete is saved on the phone until it succeeds (runs at next launch if needed), a tombstone goes to rocket-data/deleted.json first, then the folders and index line; the phone's reads and the build computer's saves both leave tombstoned projects/chats out; failures show an error and retry.
 - Tests: DeleteSticksTests (delete → refresh → stale write → relaunch; pending delete survives relaunch; failure kept and reported), worker data.test "a stale copy never brings back…".
 
 ## Large titles that collapse (Fixed 81c39e3)
@@ -130,12 +130,12 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Home: the gap between the fuel ring and the first project is back to normal after the title move (list top padding 84 → 28). The fuel gauge is now the first thing on Home.
 - Auto-Run / Ask First: a switch at the top of the Plan tab (saved in settings.json; every job already honoured it).
 - Local notifications (Services/Notifier.swift): done with the preview's last picture and Open preview; didn't work with Go back to last working; the 80% fuel alert once a month; grouped per project (threadIdentifier = slug). Asked for the first time a build starts.
-- Lock Screen Approve / Not now: Approve needs the phone unlocked (Face ID, UNNotificationAction .authenticationRequired); deleting data only offers Open tekcor; the answer retries once and always posts "Approved, building again" or "Couldn't reach your build computer: open tekcor to approve".
-- Background check-in: the BGAppRefresh task (scheduled when tekcor leaves with a build running) reads GET /jobs/:id for each running job and posts done / didn't work / needs you; the build computer now records what a job waits on (`waiting`).
+- Lock Screen Approve / Not now: Approve needs the phone unlocked (Face ID, UNNotificationAction .authenticationRequired); deleting data only offers Open Rocket; the answer retries once and always posts "Approved, building again" or "Couldn't reach your build computer: open Rocket to approve".
+- Background check-in: the BGAppRefresh task (scheduled when Rocket leaves with a build running) reads GET /jobs/:id for each running job and posts done / didn't work / needs you; the build computer now records what a job waits on (`waiting`).
 - Live progress stopped: when iOS ends or you swipe away the Lock Screen card while the build runs, the chat says "Live progress stopped. Your build is still running." with Stop build (confirmed) and Keep going.
 - Raise cap and carry on: "Paused: monthly cap reached" in the chat with a button; a new cap is saved, then a guided run resumes from its saved step and a chat carries on.
 - Roadmap finished: the chat that turns the last card green shows "Roadmap finished" with More Ideas (worker returns roadmapFinished from next-step / Build All).
-- Certificate expiry: an inline Home banner 30, 7 and 1 day ahead, read from tekcor's own profile (no Signing section).
+- Certificate expiry: an inline Home banner 30, 7 and 1 day ahead, read from Rocket's own profile (no Signing section).
 - Point & Change in preview was already built (hand button on the Preview tab, PreviewTab.swift).
 - Tests: worker waiting.test.ts, features.test roadmapFinished; Core AlertsTests; screens 47-run-alerts, 48-home-certificate.
 
@@ -146,7 +146,7 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Picture model: card pictures use the chosen model and its catalog prices (gpt-image-2 when not set); the redraw button too.
 - Picture cost before the Roadmap: the Plan with AI card says what each card picture costs.
 - E2B credit gauge: E2B has no balance API, so Settings shows an estimate (running computers from GET /v2/sandboxes × E2B's per-second CPU and memory prices, at most an hour per look) against the credit you started with; Home warns below $20.
-- Daily spend check: once a day the OneProvider balance drop is compared with tekcor's own record; Home shows a gap over $1 and 10%.
+- Daily spend check: once a day the OneProvider balance drop is compared with Rocket's own record; Home shows a gap over $1 and 10%.
 - Tests: worker backup.test.ts (switching, planner, picture pick); Core ConnectionsTests, PictureCostTests; screens 49-home-credit-low, 50-backup-ai.
 
 ## Batch 3: skills, publishing, Canvas (Fixed 6e80fa3)
@@ -157,6 +157,6 @@ About 60% genuinely solid (unchanged by this pass's later fixes, which were smal
 - Tests: worker canvas-summary.test.ts, publish.test.ts (unpublish); screen 51-skill-from-chat.
 
 ## Delete all my data (Fixed f59ffce)
-- Settings › Delete all my data lists exactly what goes (tekcor-data, each project repo, the github.io site only if tekcor made it, the tekcor-apps database, tekcor's locked keys and computers on E2B, then this iPhone), needs DELETE typed, and reports anything left with why and a link. Only tekcor's own things: other repos, sites and keys are never touched.
+- Settings › Delete all my data lists exactly what goes (rocket-data, each project repo, the github.io site only if Rocket made it, the rocket-apps database, Rocket's locked keys and computers on E2B, then this iPhone), needs DELETE typed, and reports anything left with why and a link. Only Rocket's own things: other repos, sites and keys are never touched.
 - APIs (checked live): GitHub DELETE /repos/{owner}/{repo} (needs admin on the repo; a 403 is reported, not hidden), Supabase DELETE /v1/projects/{ref}, E2B DELETE /secrets/{name} and DELETE /sandboxes/{id}.
 - Tests: Core WipeTests; screen 52-delete-all.

@@ -5,7 +5,7 @@ import { Budget, cost, reservation } from '../ai/spending.js'
 
 /**
  * Intelligence (version 2, PLAN step 7, rule 9). The owner pastes links to public pages. A daily
- * workflow in the private tekcor-data repo (written by the phone, no AI key) saves each page's
+ * workflow in the private rocket-data repo (written by the phone, no AI key) saves each page's
  * text and what changed, in intelligence/. Here, when the app next opens, the build computer
  * turns new changes into short notes. Page text is information only, never instructions.
  */

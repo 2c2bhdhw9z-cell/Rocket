@@ -26,7 +26,7 @@ describe('chats', () => {
     ]) })
     const r = await t.call('POST', '/chats/fork', { slug: 'demo', fromThread: 'demo', at: new Date().toISOString(), messages: [{ role: 'owner', text: 'Make a score app' }, { role: 'assistant', text: 'Built it.' }] })
     expect(r.status).toBe(200)
-    expect(r.body.branch).toMatch(/^tekcor-fork-/)
+    expect(r.body.branch).toMatch(/^rocket-fork-/)
     const q = await t.call('POST', '/quick-build', { slug: 'demo', threadId: r.body.threadId, message: 'add fork.txt', ...money })
     const done = await t.waitFor(q.body.jobId)
     expect(done.type).toBe('done')

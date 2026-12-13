@@ -1,11 +1,11 @@
 # Stress test changes applied
 
-Source: STRESS_TEST_REPORT.md. Applied to docs/PLAN.md (version 14). tekcor is personal use for the owner only, so release-only items were skipped. Merged IDs are listed together because one edit covers them. "Rule N" means a numbered rule in the 10.1 Foundation brief.
+Source: STRESS_TEST_REPORT.md. Applied to docs/PLAN.md (version 14). Rocket is personal use for the owner only, so release-only items were skipped. Merged IDs are listed together because one edit covers them. "Rule N" means a numbered rule in the 10.1 Foundation brief.
 
 ## Applied
 
 - S1 - Keys moved to a separate E2B "keys" project only the phone can use; the build computer gets a "sandboxes" project with no secrets. Part 4.4, Part 5B, rule 1, step 2 prompt.
-- S3 - Supabase access token kept on the phone; the "Supabase" built-in means tekcor's own migration tools only. Part 4.6, Part 5H, rule 17, step 6 prompt.
+- S3 - Supabase access token kept on the phone; the "Supabase" built-in means Rocket's own migration tools only. Part 4.6, Part 5H, rule 17, step 6 prompt.
 - S7/G4/R6 - Exact GitHub App permission list, Administration kept off the build computer, "All repositories" dropped. Part 4.3, rule 50, step 1 prompt.
 - S4 - Approval rule for anything public or external after outside content was read; Publish is an owner-only button. Part 5B, rule 52, VERSION 2 publish line.
 - S5 - Outbound allow-list for preview computers (npm open only during installs); skill scripts run with no internet. Part 5B, Part 5L, 10.1 rules.
@@ -25,14 +25,14 @@ Source: STRESS_TEST_REPORT.md. Applied to docs/PLAN.md (version 14). tekcor is p
 - E1 - Track E2B credit left and warn before it runs out. Part 5C, Part 6.
 - E7 - Previews killed when idle, auto-wake off, so none runs all month. Part 4.4, Part 6.
 - E3/E8/E13 - "$1 to $10" and "close to nothing" replaced with modelled ranges until measured. Part 6, My choices.
-- R2/S18 - Tekcor's own security test suite, threat model, canary secrets, egress probes, injection test set at named steps. Part 5F, rule 57, step 2 and 3 prompts.
+- R2/S18 - Rocket's own security test suite, threat model, canary secrets, egress probes, injection test set at named steps. Part 5F, rule 57, step 2 and 3 prompts.
 - AN1/AN2 - One release key signs every Android build; Phase C setup creates key, registers the package, authorizes the phone. Phase C, 10.3 Android prompt.
 - A4 - "Welcome back: enter your keys again" restore flow after re-signing with a different team; re-sign test added. Part 3 Step 1, rule 60, Still to prove.
 - A1/A2/A17 - Progress ticks on every small step; banner starts only from a tap in the open app; iOS ending the task stops the progress display, not the build; Camera test. Part 5D, rule 29, step 3 prompt, Still to prove.
 - A10/A13 - Read the signing profile at step 1; match bundle ID and background-task names; show entitlements in Settings. Part 3 Step 1, step 1 prompt.
 - A11 - UI test target with demo-data mode and a Light/Dark switch. Part 5F, step 1 prompt.
 - G3 - Phone writes send the file's sha, one at a time, re-apply on 409; Git Data API for multi-file changes. Part 5A.
-- G18/E11/G12 - Usage ledger rolls daily or at 512 KB, sandbox time logged per step, old jobs archived, partial clone of tekcor-data. Part 5C, Part 5D.
+- G18/E11/G12 - Usage ledger rolls daily or at 512 KB, sandbox time logged per step, old jobs archived, partial clone of rocket-data. Part 5C, Part 5D.
 - G11 - Phone bypasses the 60-second cache and reads by commit sha after writes and during handover. Part 5A.
 - G15 - Scheduled workflows write only to their own paths, at an odd minute. Part 5D.
 - G10 - Release ids stored for Canvas and attachment drafts; roll attachments over at 900. Part 3 Step 8, Part 5J.
@@ -53,12 +53,12 @@ Source: STRESS_TEST_REPORT.md. Applied to docs/PLAN.md (version 14). tekcor is p
 - E4 - Plan for prompt caching lapsing during approvals and pauses; 1-hour cache for the stable prefix. Part 5E, Part 6.
 - E2 - "E2B credit left" gauge and the monthly cost once credit runs out. Part 4.4, Part 6.
 - E9/E10 - Wake action and the over-quota-for-the-month behaviour of the shared Supabase project. Part 5H, step 6 prompt.
-- E12 - Time and money budget for building tekcor itself. Part 6, Part 8.
+- E12 - Time and money budget for building Rocket itself. Part 6, Part 8.
 - AN3 - Android registration treated as a launch requirement; rollout starts January 2027. Part 4.2, Fact check.
 - AN4/AN5 - Android versions of progress, notification, approval, Point & Change, phone-tool and share-in rules. Part 4.2, 10.3 Android prompt.
 - AN6 - Keystore-wrapped AES-GCM keys with DataStore, secrets excluded from Auto Backup. Part 4.2, 10.3 Android prompt.
-- A3 - Swiping tekcor away ends the banner; Settings says so; progress resumes from the job file on next launch. Part 4.1, Part 5D.
-- A8 - Follow-up "approved" or "couldn't send, open tekcor" notification after a Lock Screen Approve. Part 5D, Part 5B.
+- A3 - Swiping Rocket away ends the banner; Settings says so; progress resumes from the job file on next launch. Part 4.1, Part 5D.
+- A8 - Follow-up "approved" or "couldn't send, open Rocket" notification after a Lock Screen Approve. Part 5D, Part 5B.
 - A9 - When re-signing is needed, warning before the 360-day expiry, recovery if Apple revokes it. Part 4.1, Part 5B.
 - A7 - Real-push path marked test-only because the profile may not sign extensions. Part 4.1, Part 5B.
 - A6 - Alerts arrive late without a push key; a free push app listed as an option only (owner declined extra push services). Part 4.1, Decisions made in version 11.

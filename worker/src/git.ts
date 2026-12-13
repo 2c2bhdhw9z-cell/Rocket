@@ -17,7 +17,7 @@ export async function git(cwd: string, args: string[], opts: { allowFileProtocol
   const { stdout } = await run('git', [...finalFlags, ...stall, ...args.slice(0, 1), ...noSub, ...args.slice(1)], {
     timeout: 20 * 60_000,
     cwd,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'tekcor', GIT_AUTHOR_EMAIL: 'tekcor@users.noreply.github.com', GIT_COMMITTER_NAME: 'tekcor', GIT_COMMITTER_EMAIL: 'tekcor@users.noreply.github.com' },
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'rocket', GIT_AUTHOR_EMAIL: 'rocket@users.noreply.github.com', GIT_COMMITTER_NAME: 'rocket', GIT_COMMITTER_EMAIL: 'rocket@users.noreply.github.com' },
     maxBuffer: 32 * 1024 * 1024,
   })
   return stdout.trim()

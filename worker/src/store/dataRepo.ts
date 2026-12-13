@@ -7,7 +7,7 @@ import { applyRoadmapOps, type RoadmapOp } from '../features/roadmap.js'
 import { applyCanvasOps, type CanvasOp } from '../features/canvas.js'
 
 /**
- * tekcor-data on the build computer (rule 43): append-only files saved with the git CLI.
+ * rocket-data on the build computer (rule 43): append-only files saved with the git CLI.
  * Changes are recorded as operations; after a rejected push the copy is reset to the remote
  * and the operations re-applied. Never a text rebase of JSON, never a force-push.
  */
@@ -39,7 +39,7 @@ export class DataRepo {
   /** Fresh build computers clone shallow and blob-less (rule 43). */
   static async clone(remote: string, dir: string, opts: { allowFileProtocol?: boolean } = {}) {
     await fs.mkdir(path.dirname(dir), { recursive: true })
-    await cloneWithRetry(path.dirname(dir), ['--filter=blob:none', '--depth=1', remote, dir], 'your tekcor-data repository', opts)
+    await cloneWithRetry(path.dirname(dir), ['--filter=blob:none', '--depth=1', remote, dir], 'your rocket-data repository', opts)
     return new DataRepo(dir, new WriteQueue(), opts)
   }
 
@@ -78,6 +78,9 @@ export class DataRepo {
     }
     switch (op.kind) {
       case 'add_message': {
+        // "Try again" sends the same message (same id) again: it goes into the chat's log once.
+        const id = (op.message as { id?: unknown }).id
+        if (typeof id === 'string' && id && (await this.hasMessage(op.threadId, id))) break
         const safe = JSON.parse(scrub(JSON.stringify(op.message)))
         await this.appendRolling(`threads/${op.threadId}`, safe)
         break
@@ -118,6 +121,21 @@ export class DataRepo {
         break
       }
     }
+  }
+
+  /** True when the chat's log already holds a message with this id (a bad line is skipped, not fatal). */
+  private async hasMessage(threadId: string, id: string): Promise<boolean> {
+    const dir = path.join(this.dir, `threads/${threadId}`)
+    let files: string[] = []
+    try { files = (await fs.readdir(dir)).filter((f) => f.endsWith('.jsonl')) } catch { return false }
+    for (const f of files) {
+      const text = await fs.readFile(path.join(dir, f), 'utf8').catch(() => '')
+      for (const l of text.split('\n')) {
+        if (!l.includes(id)) continue
+        try { if (JSON.parse(l)?.id === id) return true } catch { /* a bad line is not this message */ }
+      }
+    }
+    return false
   }
 
   /** <dir>/<seq>.jsonl, starting a new file at about 512 KB. */
@@ -191,7 +209,7 @@ export class DataRepo {
           for (const op of this.pending) await this.applyToDisk(op)
         }
       }
-      throw new Error('could not save to tekcor-data after 5 tries')
+      throw new Error('could not save to rocket-data after 5 tries')
     })
   }
 

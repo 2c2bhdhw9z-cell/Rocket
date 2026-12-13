@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 /**
- * The Roadmap (rules 21-28). Stored per project in tekcor-data at projects/<slug>/roadmap.json,
+ * The Roadmap (rules 21-28). Stored per project in rocket-data at projects/<slug>/roadmap.json,
  * in the same snake_case shape the iPhone app reads. The agent reaches it only through milestone
  * tools and can never set done; the owner can set any status by hand (on the phone).
  */

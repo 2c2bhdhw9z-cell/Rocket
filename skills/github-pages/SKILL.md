@@ -8,4 +8,4 @@ license: MIT
 - Keep `base: './'` in `vite.config.ts` and use hash routes (`#/settings`), never history routes.
 - Reference assets with relative paths or imports, never `/absolute` paths.
 - `npm run build` must pass and `dist/` must open from a sub-folder.
-- Publishing replaces the whole site each time; tekcor shows the owner what goes public first.
+- Publishing replaces the whole site each time; Rocket shows the owner what goes public first.

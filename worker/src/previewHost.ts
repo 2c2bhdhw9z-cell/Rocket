@@ -34,7 +34,7 @@ export abstract class AgentPreviewHost implements PreviewHost {
   protected async agent(slug: string, p: string, body?: unknown): Promise<any> {
     const e = this.entries.get(slug)
     if (!e) throw new Error('no preview computer for this project yet')
-    const headers: Record<string, string> = { 'content-type': 'application/json', 'x-tekcor-secret': e.agentSecret }
+    const headers: Record<string, string> = { 'content-type': 'application/json', 'x-rocket-secret': e.agentSecret }
     if (e.traffic) headers['e2b-traffic-access-token'] = e.traffic
     const r = await fetch(this.agentBase(e) + p, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(10 * 60_000) })
     const j = await r.json().catch(() => ({}))
@@ -54,7 +54,7 @@ export abstract class AgentPreviewHost implements PreviewHost {
       await new Promise((r) => setTimeout(r, 1000))
     }
     if (!healthy) throw new NeedsNetwork(new URL(this.agentBase(e)).host)
-    const r = await fetch(this.agentBase(e) + '/claim', { method: 'POST', headers: { 'x-tekcor-secret': e.agentSecret }, signal: AbortSignal.timeout(30_000) })
+    const r = await fetch(this.agentBase(e) + '/claim', { method: 'POST', headers: { 'x-rocket-secret': e.agentSecret }, signal: AbortSignal.timeout(30_000) })
     if (!r.ok) throw new Error('the preview computer is locked to someone else')
     e.claimed = true
   }
@@ -67,7 +67,7 @@ export abstract class AgentPreviewHost implements PreviewHost {
     const deletes: string[] = []
     let bytes = 0
     for (const rel of want) {
-      if (rel.startsWith('.tekcor/') || /(^|\/)\.env/.test(rel)) continue
+      if (rel.startsWith('.rocket/') || /(^|\/)\.env/.test(rel)) continue
       try {
         const buf = await fs.readFile(path.join(projectDir, rel))
         bytes += buf.length
@@ -131,8 +131,8 @@ export class E2BPreviewHost extends AgentPreviewHost {
       return { url: this.url(slug)!, created: false }
     }
     const s = await this.call('POST', '/sandboxes', {
-      templateID: 'tekcor-preview', timeout: 900, autoPause: true,
-      metadata: { app: 'tekcor', kind: 'preview', slug },
+      templateID: 'rocket-preview', timeout: 900, autoPause: true,
+      metadata: { app: 'rocket', kind: 'preview', slug },
       network: { allowPublicTraffic: true, allowOut: previewAllowOut(false), denyOut: ['0.0.0.0/0'], dnsServers: ['8.8.8.8'] },
     })
     this.entries.set(slug, { sandboxId: s.sandboxID, domain: s.domain ?? 'e2b.app', agentSecret: randomBytes(32).toString('base64url') })

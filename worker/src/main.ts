@@ -16,9 +16,9 @@ keepTrustFresh()
  */
 // The template snapshot starts this process before any phone exists, so the connection secret
 // arrives later: the phone claims it once (POST /claim) and it is kept in a 0600 file.
-const home = process.env.TEKCOR_HOME ?? '/home/user/tekcor'
-const secretFile = path.join(path.dirname(home), '.tekcor-secret')
-let secret: string | null = process.env.TEKCOR_WORKER_SECRET ?? null
+const home = process.env.ROCKET_HOME ?? '/home/user/rocket'
+const secretFile = path.join(path.dirname(home), '.rocket-secret')
+let secret: string | null = process.env.ROCKET_WORKER_SECRET ?? null
 try { secret ??= fs.readFileSync(secretFile, 'utf8').trim() || null } catch { /* not claimed yet */ }
 const secrets: SecretStore = {
   get: () => secret,
@@ -28,9 +28,9 @@ const port = Number(process.env.PORT ?? 8080)
 let broadcast: (e: unknown) => void = () => {}
 const app = createApp({
   root: home,
-  previews: new E2BPreviewHost(path.join(path.dirname(home), '.tekcor-previews.json')),
+  previews: new E2BPreviewHost(path.join(path.dirname(home), '.rocket-previews.json')),
   inspector: new E2BInspector(),
-  builtinSkillsDir: '/opt/tekcor/skills',
+  builtinSkillsDir: '/opt/rocket/skills',
   drawPicture: oneProviderDrawer(),
   broadcast: (e) => broadcast(e),
   fetchModels: async () => {

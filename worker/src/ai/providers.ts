@@ -24,7 +24,7 @@ export const ONEPROVIDER_OPENAI: Connection = { id: 'oneprovider-openai', preset
  */
 const PLACEHOLDER_KEY = 'injected-by-e2b-egress-proxy'
 
-export function languageModel(c: Connection, modelId: string, apiKey = process.env.TEKCOR_DEV_AI_KEY ?? PLACEHOLDER_KEY, fetch?: typeof globalThis.fetch): LanguageModel {
+export function languageModel(c: Connection, modelId: string, apiKey = process.env.ROCKET_DEV_AI_KEY ?? PLACEHOLDER_KEY, fetch?: typeof globalThis.fetch): LanguageModel {
   const bad = checkPublicHttps(c.baseURL)
   if (bad) throw new Error(`connection ${c.id}: ${bad}`)
   switch (c.protocol) {
@@ -113,7 +113,7 @@ function retryAfterMs(e: any): number | undefined {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 /**
- * How long a streamed answer may stay silent before tekcor gives up on that try (and tries again):
+ * How long a streamed answer may stay silent before Rocket gives up on that try (and tries again):
  * generous, since a model may think for minutes before its first visible word.
  */
 export const STREAM_LIMITS = { firstMs: 10 * 60_000, gapMs: 5 * 60_000 }
@@ -132,7 +132,7 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
         try { return await attempt(input) }
         catch (e: any) {
           if (input.signal?.aborted || !isTransientError(e) || tries > RETRY_WAITS_MS.length) {
-            if (e && typeof e === 'object') try { e.tekcorTries = tries } catch { /* frozen */ }
+            if (e && typeof e === 'object') try { e.rocketTries = tries } catch { /* frozen */ }
             throw e
           }
           await wait(retryAfterMs(e) ?? RETRY_WAITS_MS[tries - 1] + Math.floor(Math.random() * 250))
@@ -227,7 +227,7 @@ export function describeServiceFailure(e: any, modelId?: string): string | undef
   const status = Number(e?.statusCode ?? e?.status ?? 0)
   if (!(status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) === 'unavailable' : /temporarily unavailable|timed out; retry later|overloaded/i.test(String(e?.message ?? '')))) return undefined
   const said = String(e?.data?.error?.message ?? e?.message ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
-  const tries = Number(e?.tekcorTries) > 1 ? ` after ${e.tekcorTries} tries` : ''
+  const tries = Number(e?.rocketTries) > 1 ? ` after ${e.rocketTries} tries` : ''
   return `OneProvider couldn't run ${modelId ?? 'the model'}${tries}: ${status ? `error ${status}` : 'the connection dropped'}${said ? ` (“${said}”)` : ''}. Your key and this chat are fine. Tap Try again in a minute, or pick another model.`
 }
 

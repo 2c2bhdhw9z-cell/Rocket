@@ -7,7 +7,7 @@ import { quickBuild, type QuickBuildInput } from '../runner.js'
 import type { Budget } from '../ai/spending.js'
 import type { Milestone } from './roadmap.js'
 
-export const quickDir = (projectDir: string, milestoneId: string) => path.join(projectDir, '.tekcor', 'quick', milestoneId)
+export const quickDir = (projectDir: string, milestoneId: string) => path.join(projectDir, '.rocket', 'quick', milestoneId)
 export const quickFile = (projectDir: string, milestoneId: string) => path.join(quickDir(projectDir, milestoneId), 'tasks.md')
 
 export async function readQuickChecklist(projectDir: string, milestoneId: string): Promise<Task[]> {

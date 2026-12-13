@@ -19,7 +19,7 @@ function bareRemote() {
   return { root, bare: 'file://' + bare }
 }
 
-describe('tekcor-data (rule 43)', () => {
+describe('rocket-data (rule 43)', () => {
   it('appends, saves, and re-applies operations after someone else saved first', async () => {
     const { root, bare } = bareRemote()
     const a = await DataRepo.clone(bare, path.join(root, 'a'), { allowFileProtocol: true })

@@ -1,4 +1,4 @@
-# tekcor.new Master Plan, version 14 (final)
+# Rocket Master Plan, version 14 (final)
 
 Checked against each company's own pages on 29 November 2026. Nothing has been built or set up yet.
 
@@ -13,12 +13,12 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 
 ## What changed since version 13
 
-- **Only things that work with tekcor:** every skill and integration is checked against what tekcor can actually do. Each one shows **Works**, **Works partly** (with what won't work) or **Can't be used** (with the reason, and no Add button) (Part 3, Step 9).
+- **Only things that work with Rocket:** every skill and integration is checked against what Rocket can actually do. Each one shows **Works**, **Works partly** (with what won't work) or **Can't be used** (with the reason, and no Add button) (Part 3, Step 9).
 
 ## What changed since version 12
 
 - **The Integrations screen is laid out like FreeMilk's,** as its own tab: built-in connections, MCP servers, web APIs, skills (with built-in skills), and things on your iPhone like Calendar and Photos (Part 3, Step 9).
-- **Built-in skills** come with tekcor, grouped by the kind of project they're for, and are on in every project unless you switch them off.
+- **Built-in skills** come with Rocket, grouped by the kind of project they're for, and are on in every project unless you switch them off.
 - **On this iPhone:** the AI can use your calendar, photos and other things on the phone when you switch them on.
 
 ## What changed since version 11
@@ -32,10 +32,10 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 - **Two security holes closed:**
   - The preview's dev server must run a patched Vite (a critical bug published on 10 Nov 2026 let attackers run their own code on it), and it only answers for E2B addresses. Canvas files now open on a separate, sealed inspector computer.
   - Each app's AI-written database changes now run as that app's own database login, so they can't break out and touch other apps.
-- **Keys are stored as locked E2B Secrets** (the free plan includes 10). E2B adds them to tekcor's requests on the way out, so they're never inside a computer, even while it sleeps, and builds can carry on by themselves.
-- **The AI can't change tekcor's own machinery.** It can't write the save history's settings, GitHub's workflow files or your Rules. Everything it writes is labelled as its own, so an instruction planted in a file can't become an order.
+- **Keys are stored as locked E2B Secrets** (the free plan includes 10). E2B adds them to Rocket's requests on the way out, so they're never inside a computer, even while it sleeps, and builds can carry on by themselves.
+- **The AI can't change Rocket's own machinery.** It can't write the save history's settings, GitHub's workflow files or your Rules. Everything it writes is labelled as its own, so an instruction planted in a file can't become an order.
 - **Lock Screen approvals ask for Face ID**, and each one works only once.
-- **OneProvider now matches its own docs:** keys last up to 90 days (tekcor warns a week ahead), the right address for tekcor's AI library, and its two kinds of "429" error are told apart.
+- **OneProvider now matches its own docs:** keys last up to 90 days (Rocket warns a week ahead), the right address for Rocket's AI library, and its two kinds of "429" error are told apart.
 - **Saving to GitHub reworked** so it stays fast as chats grow, and only one build computer can save at a time.
 - **Real tests:** every checklist item has a test you see before building, and Quick Build gets a short checklist too.
 - **Hard spending limits** are set at OneProvider and E2B themselves.
@@ -45,20 +45,20 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 
 ## What changed since version 9 (fixes from the stress test)
 
-- **Long builds and keys:** when a build computer hands over after an hour, it passes your keys straight to the new one. If one ever crashes while your phone is locked, the build pauses and tekcor tells you to open it.
+- **Long builds and keys:** when a build computer hands over after an hour, it passes your keys straight to the new one. If one ever crashes while your phone is locked, the build pauses and Rocket tells you to open it.
 - **GitHub sign-in:** only your phone renews the GitHub sign-in, so the phone and the build computer can never log each other out.
-- **Saving to GitHub:** one writer at a time, saves bundled together, and separate files, so changes are never lost and GitHub doesn't slow tekcor down.
+- **Saving to GitHub:** one writer at a time, saves bundled together, and separate files, so changes are never lost and GitHub doesn't slow Rocket down.
 - **Canvas files:** every version gets its own stored name, a new storage batch starts every 900 files, and downloads work on iPhone.
-- **Sharing in:** "Copy to tekcor" from the share sheet replaces the separate Share extension, which your certificate may not be able to sign.
+- **Sharing in:** "Copy to Rocket" from the share sheet replaces the separate Share extension, which your certificate may not be able to sign.
 - **Long chats:** summing up happens at 120,000 tokens at most, so chats with big models never get slow or expensive. The context meter fills to that point.
 - **Apps with logins:** fixed how their database permissions work.
 - **Build details:** previews, published apps, the Canvas tools and the iPhone build machine are set up the way those tools actually need.
 
 ## What changed since version 8
 
-- **The Canvas** (new): an endless board in every project where you put anything (files, .ipa, .apk, PDFs, pictures, notes, links). The AI can look inside all of it and use it, and it keeps the project's extra memory there. It's tekcor's own design, going further than MAIPA-G's Workstation (Part 3, Step 8).
-- **Notifications:** built tekcor's own way, going further than MAIPA-G: real checklist progress in the Dynamic Island, answers and approvals straight from the notification, a check-in when iOS stops the banner early, and real push if you ever get an Apple push key (Part 4, piece 1).
-- **Long chats** (was missing): when a chat gets long, tekcor sums up the older part by itself and keeps going, without losing decisions or instructions (Part 3, Step 4, and Part 5K).
+- **The Canvas** (new): an endless board in every project where you put anything (files, .ipa, .apk, PDFs, pictures, notes, links). The AI can look inside all of it and use it, and it keeps the project's extra memory there. It's Rocket's own design, going further than MAIPA-G's Workstation (Part 3, Step 8).
+- **Notifications:** built Rocket's own way, going further than MAIPA-G: real checklist progress in the Dynamic Island, answers and approvals straight from the notification, a check-in when iOS stops the banner early, and real push if you ever get an Apple push key (Part 4, piece 1).
+- **Long chats** (was missing): when a chat gets long, Rocket sums up the older part by itself and keeps going, without losing decisions or instructions (Part 3, Step 4, and Part 5K).
 - **Context meter** (was missing): a small meter in every chat that shows how full the AI's memory is, matched to FreeMilk's (Part 3, Step 4).
 - **Continue in a new chat:** one tap starts a fresh, short chat that carries on from a long one (Part 3, Step 4).
 
@@ -69,14 +69,14 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 
 ## What changed in version 7
 
-- **No website, ever.** tekcor is a real iPhone app, written fresh in Apple's own SwiftUI. A real Android app comes after the iPhone app works.
+- **No website, ever.** Rocket is a real iPhone app, written fresh in Apple's own SwiftUI. A real Android app comes after the iPhone app works.
 - **A separate project.** Nothing is copied from MAIPA-G, and MAIPA-G stays exactly as it is.
-- **Netlify and Supabase are gone** for tekcor itself, and so is the Netlify credit problem. tekcor needs only three things, and you already have all three:
+- **Netlify and Supabase are gone** for Rocket itself, and so is the Netlify credit problem. Rocket needs only three things, and you already have all three:
   1. GitHub
   2. your OneProvider key
   3. E2B
 - **Your stuff** lives on your phone and in private GitHub repositories. Your keys stay in the phone's Keychain.
-- **Your own build computer.** A small computer at E2B runs tekcor's brain: it talks to the AI and does the building. Builds keep going when the phone is locked, and the Android app will use the same build computer.
+- **Your own build computer.** A small computer at E2B runs Rocket's brain: it talks to the AI and does the building. Builds keep going when the phone is locked, and the Android app will use the same build computer.
 - **Published apps** go on GitHub Pages, which is free.
 - **Friends** each use their own GitHub, AI key and E2B account. Without a server there's no safe way to share your balance, so they can never spend yours.
 
@@ -85,13 +85,13 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 ## Your choices (29 Nov 2026)
 
 1. Custom AI connections: **only you**. This now happens on its own, because each phone holds only its owner's keys.
-2. Repository: **public for now**. It goes private if tekcor is ever released (Part 9).
-3. Web address: **none**. tekcor isn't a website.
+2. Repository: **public for now**. It goes private if Rocket is ever released (Part 9).
+3. Web address: **none**. Rocket isn't a website.
 4. Supabase sleeping: **a tiny check-in every few hours**. It now only matters for apps that have their own logins (Step 5).
 5. Spending cap: **any amount you set**, changeable any time.
-6. tekcor builds **apps with their own logins and saved data** too.
+6. Rocket builds **apps with their own logins and saved data** too.
 7. **No other Supabase projects**, so the free places are available.
-8. Your apps' data: **one shared free "tekcor-apps" project**, set up only when the first app that needs it is built.
+8. Your apps' data: **one shared free "rocket-apps" project**, set up only when the first app that needs it is built.
 9. **FreeMilk's Roadmap** is in (Part 3, Step 2).
 10. Roadmap look: **exactly like FreeMilk's**, in your chosen colour (choice 15).
 11. The Roadmap lives **like FreeMilk's**, as a panel that slides up over the chat.
@@ -99,7 +99,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 13. **No website, ever: an iPhone app and an Android app only.**
 14. **A fresh, separate project: a native SwiftUI app on iPhone, and a native Android app later.**
 15. Colour: **any colour you like**, picked in Settings separately from the theme, **in a clean picker like FreeMilk's.**
-16. Notifications: **they work on your phone**, built tekcor's own way. They're as reliable as iOS allows, so some can arrive late.
+16. Notifications: **they work on your phone**, built Rocket's own way. They're as reliable as iOS allows, so some can arrive late.
 17. **The Canvas is in:** an endless workspace per project for any file, which the AI can see and use, and which holds extra project memory.
 18. Keys at E2B: **stored as locked E2B Secrets**, so builds carry on by themselves.
 19. Notifications: **no extra push service**, because you didn't want more services.
@@ -110,7 +110,7 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 
 ## Part 0. Who it's for
 
-- tekcor is mainly your own tool. A few friends may use it on their own phones, with their own accounts. No public launch is planned.
+- Rocket is mainly your own tool. A few friends may use it on their own phones, with their own accounts. No public launch is planned.
 - AI use is the main cost: roughly $100-$250 a month while you build actively (less on a mid model, more on a top one), plus about $15-$20 a month of E2B once the $100 free credit is used up (about 6 months). GitHub and Supabase stay free at your size. These are modelled figures until build step 5 measures them.
 - It's still built so it could go public later without starting over (Part 9).
 
@@ -118,14 +118,14 @@ Give this whole file to the AI builder you use (Part 8 says how). Part 10 has th
 
 ## Part 1. The core idea
 
-Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk's calm look and Roadmap, as a real app on your phone.
+Kiro's step-by-step way of building, rocket.new's instant live preview, and FreeMilk's calm look and Roadmap, as a real app on your phone.
 
 - **Any AI key from anywhere**, starting with your OneProvider key. Safety rules are in Part 5E.
 - **The Roadmap from FreeMilk:** one board of cards per project, each card one piece of the app, built one at a time.
 - **Simple enough for anyone,** but for adults (18 and over), because several AI companies require it.
 - **Its own allowance meter:** a small fuel gauge, not a copy of FreeMilk's milk bottle.
 - **Auto-Run or Ask First,** like Kiro's Autopilot and Supervised modes.
-- **The names Kiro, Rocket and FreeMilk never appear inside the app.**
+- **The names Kiro, rocket.new and FreeMilk never appear inside the app.** Rocket is the app's own name.
 - **Every project is yours:** it lives in your own GitHub account, and you can download any project as a ZIP.
 
 ---
@@ -155,7 +155,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - The last circle is **Custom**. It opens Apple's own colour picker, so any colour works, including the exact pink you use in FreeMilk.
 - A small live preview at the top shows a Roadmap card, "Read more" and the Send button in that colour, so you see it before you leave.
 - The colour changes everywhere at once, with no restart.
-- tekcor makes the softer shade for the tinted card itself, and picks black or white text on top so it always stays readable.
+- Rocket makes the softer shade for the tinted card itself, and picks black or white text on top so it always stays readable.
 - At build step 1, the builder matches the picker to your screenshots of FreeMilk's theme picker.
 
 ---
@@ -167,10 +167,10 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - **First launch, once:**
   1. Sign in with GitHub.
   2. Paste your OneProvider key and your E2B key. Both go into the phone's Keychain.
-  3. Set your monthly spending cap. No AI runs until it's set. tekcor suggests $50 to start, and the builder role starts on a mid-priced model (a top model is opt-in per job).
-  4. Set two hard limits at the source, with tap-by-tap steps: a spend limit on your OneProvider key (it is a total for the key, not a monthly one, so tekcor's own monthly cap is the real monthly control), and a spending limit in E2B's console, set above tekcor's share for E2B so tekcor's own stop always fires first. Then even a bug in tekcor can't spend more.
-- **Coming back after a re-install:** if you sign in and tekcor-data already exists, tekcor shows "Welcome back: enter your OneProvider and E2B keys again". It never re-creates tekcor-data or resets your cap.
-- **OneProvider keys last up to 90 days**, and you can extend them in OneProvider's cabinet. tekcor warns you a week before yours runs out, and says so plainly if it has.
+  3. Set your monthly spending cap. No AI runs until it's set. Rocket suggests $50 to start, and the builder role starts on a mid-priced model (a top model is opt-in per job).
+  4. Set two hard limits at the source, with tap-by-tap steps: a spend limit on your OneProvider key (it is a total for the key, not a monthly one, so Rocket's own monthly cap is the real monthly control), and a spending limit in E2B's console, set above Rocket's share for E2B so Rocket's own stop always fires first. Then even a bug in Rocket can't spend more.
+- **Coming back after a re-install:** if you sign in and rocket-data already exists, Rocket shows "Welcome back: enter your OneProvider and E2B keys again". It never re-creates rocket-data or resets your cap.
+- **OneProvider keys last up to 90 days**, and you can extend them in OneProvider's cabinet. Rocket warns you a week before yours runs out, and says so plainly if it has.
 - **Home:** one prompt bar, "What do you want to make?", with buttons to attach a screenshot or import a ZIP or GitHub project.
 - A switch inside the bar: **Quick Build** just does it, for small things. **Guided Build** plans first, for real apps.
 - Fuel gauge at the top. Pinned and recent projects below.
@@ -196,7 +196,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - The card the open chat is working on is tinted with your colour.
 - A round **+** adds a card by hand.
 - With no cards yet, it says: "No milestones yet. Ask in Guided Build, or tap + to add one."
-- Everything pink or warm on your FreeMilk board is your colour setting there. In tekcor it's your tekcor colour. Text stays white and done stays green.
+- Everything pink or warm on your FreeMilk board is your colour setting there. In Rocket it's your Rocket colour. Text stays white and done stays green.
 
 **Opening it:** tap the word "roadmap" in a chat line, tap "Roadmap finished", or choose it from the project's menu.
 
@@ -209,17 +209,17 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 **Building a milestone**
 
-- Tap play on a card. tekcor opens a chat for just that milestone, and tapping play again later reopens the same chat.
+- Tap play on a card. Rocket opens a chat for just that milestone, and tapping play again later reopens the same chat.
   - Guided Build: that chat first writes the milestone's 3-part plan (Step 3), then builds it.
   - Quick Build: it shows a short checklist of 1 to 3 items, each with its test, then builds.
 - That chat shows a "ROADMAP MILESTONE" banner with the card's title, and a strip in your colour above the chat bar with its description.
 - **One milestone builds at a time in each project.** Another play waits its turn, and its chat says so.
-- **A card turns green only when it really works.** tekcor turns it green itself, after every checklist item passed its checks and the work is saved. The AI can't mark its own work done. Every checklist item has a real test that you see when you approve the plan. Older green cards are tested again after later milestones, and one that starts failing is flagged. A card only turns green for work on the main version of the app, not on a fork.
+- **A card turns green only when it really works.** Rocket turns it green itself, after every checklist item passed its checks and the work is saved. The AI can't mark its own work done. Every checklist item has a real test that you see when you approve the plan. Older green cards are tested again after later milestones, and one that starts failing is flagged. A card only turns green for work on the main version of the app, not on a fork.
 
 **Changing your mind**
 
 - **Tap a green tick:** the card goes back to not started. The code isn't touched, and Undo shows for 5 seconds.
-- **Undo a milestone's changes:** hold a green card and tap "Undo this milestone". Every save is labelled with its milestone, so this is a real undo. tekcor explains what will change, asks, does it, and checks the app still works.
+- **Undo a milestone's changes:** hold a green card and tap "Undo this milestone". Every save is labelled with its milestone, so this is a real undo. Rocket explains what will change, asks, does it, and checks the app still works.
 - **Pencil** opens a small "Milestone" panel: Title, Icon, Description and Status.
 - **Bin** removes the card, with a 5-second Undo. Its chat and code stay.
 - **Hold and drag** to change the order.
@@ -230,10 +230,10 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 - When the AI writes the Roadmap, it makes pictures by itself for the cards about how a screen looks, taped on with a paperclip. You don't tap anything, and not every card gets one.
 - The AI describes the screen, and an image-making AI draws it. Your OneProvider key includes image models, so nothing new is needed.
-- The picture model is fixed to one model and quality by default. At most one picture per screen card is drawn automatically, and a changed card shows "Redraw" instead of redrawing by itself. Before a Roadmap is written, tekcor shows the likely cost ("about $0.40 for pictures"). Each picture reserves a fixed maximum against your cap and settles from the real usage. The real cost is measured at build step 4 and shows on the fuel gauge.
+- The picture model is fixed to one model and quality by default. At most one picture per screen card is drawn automatically, and a changed card shows "Redraw" instead of redrawing by itself. Before a Roadmap is written, Rocket shows the likely cost ("about $0.40 for pictures"). Each picture reserves a fixed maximum against your cap and settles from the real usage. The real cost is measured at build step 4 and shows on the fuel gauge.
 - A picture is only a sketch: the description always wins. If the description changes, the picture is marked out of date.
 
-**Where it's kept:** in your private tekcor-data repository on GitHub, not inside the app's own code. The ZIP download includes a copy.
+**Where it's kept:** in your private rocket-data repository on GitHub, not inside the app's own code. The ZIP download includes a copy.
 
 **About FreeMilk's description:** the card fields, the three states, and the problems it found came from FreeMilk's own data. The sizes are guesses: at the Roadmap build step, the builder matches them to your FreeMilk screenshots.
 
@@ -241,14 +241,14 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 - When you tap play in Guided Build, that milestone gets three documents: What It Does, How It Looks & Works, and Build Checklist. You approve each one before the next is written.
 - **Fix-a-problem plans** use: What's wrong, What should happen instead, What must not change.
-- **Every checklist item says what it will change and how tekcor will check it worked.** It's ticked only when that check passes.
-- **Run Next Step** does one item. **Build All** does them all on your build computer, ticking boxes live. If an item fails, tekcor tries once more, then stops and explains.
+- **Every checklist item says what it will change and how Rocket will check it worked.** It's ticked only when that check passes.
+- **Run Next Step** does one item. **Build All** does them all on your build computer, ticking boxes live. If an item fails, Rocket tries once more, then stops and explains.
 - When the last item passes, the card turns green.
 
 ### Step 4: The workspace
 
 - Four tabs at the top: **Preview, Chat, Plan and Canvas** (Step 8).
-- **Preview** shows the app you're making, live, inside tekcor, with an "Open in Safari" button.
+- **Preview** shows the app you're making, live, inside Rocket, with an "Open in Safari" button.
 - **Plan** shows the open milestone's plan and checklist.
 - **Point & Change:** tap or circle anything in the preview and say what to change.
 - **Auto-Run or Ask First** switch.
@@ -256,7 +256,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - **Helpers** (version 2): small checks that run after each item or once a day. They report, but never delete or publish.
 - **Restore points and forks** work like save points in a game. Forking a chat also copies the app at that moment.
 - **Code view** stays hidden until you ask for it.
-- **Long chats never hit a wall.** Every AI can only keep so much of a chat in mind at once. When a chat gets close to that limit, tekcor sums up the older messages by itself and carries on, in the middle of a reply if needed, so a long build never stops for it:
+- **Long chats never hit a wall.** Every AI can only keep so much of a chat in mind at once. When a chat gets close to that limit, Rocket sums up the older messages by itself and carries on, in the middle of a reply if needed, so a long build never stops for it:
   - **What's kept word for word:** the newest messages, your Rules, the Project notes, anything marked "Remember", and the milestone the chat is working on.
   - **What goes into the summary:** what you asked for, every decision, what was built and changed, what failed and why, and anything still to do. Decisions are also written into the Project notes, so other chats know them too.
   - **You can see it:** a small line in the chat says "Earlier messages summed up". Tap it to read the summary.
@@ -275,13 +275,13 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 ### Step 5: Apps that remember things
 
-- When a milestone needs logins or saved data (a to-do list that keeps your tasks, a club app with members), tekcor says so and asks first.
-- The first time, it sets up a free Supabase project called **tekcor-apps**. This is only for the apps you build, never for tekcor itself.
+- When a milestone needs logins or saved data (a to-do list that keeps your tasks, a club app with members), Rocket says so and asks first.
+- The first time, it sets up a free Supabase project called **rocket-apps**. This is only for the apps you build, never for Rocket itself.
 - Each app gets two walled-off sections: **Test** for the preview, and **Live** for the published app. Only Test is created at first. Live is created when you first publish, and changes reach Live only when you publish, after a backup.
 - Anything that deletes or reshapes saved data always asks first, even in Auto-Run.
-- If an undo goes back past a database change, tekcor offers to reset the Test data to match the code. Live data only ever moves forward.
-- A tiny check-in every 6 hours (at an odd minute, with a few real database queries) keeps tekcor-apps from going to sleep (your choice 4). It runs as a scheduled job in your private tekcor-data repository. If two runs in a row fail, tekcor tells you. A **Wake tekcor-apps** button restores a sleeping project (Supabase keeps a paused project restorable for a year). It costs under $1 a month of GitHub's free allowance.
-- tekcor-apps lives in its own Supabase organization, so your other free project doesn't share its limits. A meter in the Plan tab shows its database size, file storage and traffic. It warns at 70% of the 500 MB and blocks new data-heavy features at 90%. If it goes over for the month, requests start failing after a grace period, and only Supabase's paid plan ($25 a month) lifts that at once.
+- If an undo goes back past a database change, Rocket offers to reset the Test data to match the code. Live data only ever moves forward.
+- A tiny check-in every 6 hours (at an odd minute, with a few real database queries) keeps rocket-apps from going to sleep (your choice 4). It runs as a scheduled job in your private rocket-data repository. If two runs in a row fail, Rocket tells you. A **Wake rocket-apps** button restores a sleeping project (Supabase keeps a paused project restorable for a year). It costs under $1 a month of GitHub's free allowance.
+- rocket-apps lives in its own Supabase organization, so your other free project doesn't share its limits. A meter in the Plan tab shows its database size, file storage and traffic. It warns at 70% of the 500 MB and blocks new data-heavy features at 90%. If it goes over for the month, requests start failing after a grace period, and only Supabase's paid plan ($25 a month) lifts that at once.
 
 ### Step 6: Publish and own
 
@@ -292,7 +292,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 ### Step 7: Intelligence (version 2)
 
-- Paste links to sites you want to watch. A daily job in your private tekcor-data repository saves what changed on those public pages. tekcor writes the short note on your build computer the next time you open the app, so your AI key never goes into GitHub.
+- Paste links to sites you want to watch. A daily job in your private rocket-data repository saves what changed on those public pages. Rocket writes the short note on your build computer the next time you open the app, so your AI key never goes into GitHub.
 - Text from those websites is treated as information, never as instructions to the AI.
 - Each note has a **Plan a Better Version** button, which adds a milestone card to the project's Roadmap.
 
@@ -306,7 +306,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 **Putting things on it**
 
 - The **+** button adds from Files, Photos, the camera or the clipboard.
-- **Copy to tekcor** from the share sheet in Files, Safari downloads or your signing app drops the file onto a project's Canvas. For photos, use the + button.
+- **Copy to Rocket** from the share sheet in Files, Safari downloads or your signing app drops the file onto a project's Canvas. For photos, use the + button.
 - Anything goes: .ipa and .apk files, PDFs, pictures, screenshots, videos, ZIPs, code, text files, links and your own notes.
 - Each thing shows as a tidy card with a preview. Drag cards around, group them into labelled areas, and tap one to open it full size.
 - The AI can put things on it too, like a finished build, a picture it made, or a note about what it found.
@@ -324,7 +324,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 **Going further than a plain board**
 
-- **Versions:** drop in a newer build of the same app (an .ipa or .apk with the same app ID; for other files tekcor asks first) and the card keeps the older ones underneath. Ask "what changed?" and the AI compares them: version number, permissions, and files added or removed.
+- **Versions:** drop in a newer build of the same app (an .ipa or .apk with the same app ID; for other files Rocket asks first) and the card keeps the older ones underneath. Ask "what changed?" and the AI compares them: version number, permissions, and files added or removed.
 - **Ask about this:** hold any card and tap "Ask about this" to start a chat about just that item.
 - **Use it in the app:** tell the AI to use a Canvas item, like a picture as the app icon or the text of a PDF, and it copies it into the project.
 - **Search:** a search box finds items by what's in them, not only their names ("the PDF about prices").
@@ -335,7 +335,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 - **Project notes:** one card the AI keeps up to date by itself: what's been decided, what's been tried, and where things are. Every new chat in the project starts by reading it.
 - **Remember:** mark any note or file "Remember", and the AI sees it in full in every chat of that project.
-- tekcor warns you if the remembered things get long enough to slow the AI down or cost more, the same as with Rules.
+- Rocket warns you if the remembered things get long enough to slow the AI down or cost more, the same as with Rules.
 
 **Safety**
 
@@ -346,7 +346,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 **Where it's kept**
 
 - The files are stored with the project's private GitHub repository as attached files (each can be up to 2 GB), kept apart from the app's code. Undo and forks never touch the Canvas.
-- The layout, notes and summaries live in your private tekcor-data repository.
+- The layout, notes and summaries live in your private rocket-data repository.
 - The ZIP download includes the Canvas.
 
 ### Step 9: Skills and integrations
@@ -354,7 +354,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 **Skills: know-how the AI can pick up**
 
 - A skill is a small pack of instructions, sometimes with helper files, for one kind of job. For example: "make App Store screenshots", "write good SwiftUI", or "my way of naming things".
-- tekcor uses the open skills format (a folder with a SKILL.md file) that Claude Code, Kiro and many other AI tools use, so skills made for them work in tekcor too.
+- Rocket uses the open skills format (a folder with a SKILL.md file) that Claude Code, Kiro and many other AI tools use, so skills made for them work in Rocket too.
 - **Adding skills:**
   - from Files (a folder or a ZIP)
   - from a GitHub link
@@ -362,7 +362,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
   - or tell the AI to **make a skill from this chat**, to keep something it worked out. You check it before it's saved.
 - Each skill is either for all your projects or for just one.
 - The AI only sees each skill's name and one-line description, and opens the full skill when a job matches. So having lots of skills costs almost nothing. You can also pick one yourself by typing "/" in the chat bar.
-- Before a skill is installed, tekcor shows you its full SKILL.md and every helper file, plus a plain-words summary and a warning if it finds hidden characters, encoded text, "ignore previous" lines or download-and-run commands. Helper programs only ever run on a separate sealed computer with no internet, never on the build computer.
+- Before a skill is installed, Rocket shows you its full SKILL.md and every helper file, plus a plain-words summary and a warning if it finds hidden characters, encoded text, "ignore previous" lines or download-and-run commands. Helper programs only ever run on a separate sealed computer with no internet, never on the build computer.
 - **Trust levels:** built-in skills count as your own instructions. Skills you wrote, or made from a chat, count as yours only if no outside text went into them. Skills from a public list, GitHub or Files count as outside information, like a web page: they can suggest things, but never give orders.
 
 **The Integrations screen (laid out like FreeMilk's)**
@@ -377,20 +377,20 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - **Add skill** opens a sheet with two choices:
   - **Search online:** find skills on skills.sh by name or by what they do, then open one to read it in full before you can add it. There's no add-with-a-tap.
   - **Add from Files:** a skill's folder, a folder of skills, a ZIP, or a single SKILL.md file, the same as Claude Code and Codex use.
-  - A note underneath says skills are written by their authors and not checked by tekcor, so read one before adding it. tekcor's plain-English summary helps with that.
-- **Built-in skills** come with tekcor, grouped by the kind of project they're for: for example web apps, apps with logins, games, and publishing. They're written for the way tekcor builds, and each project's **Project Details** has switches to turn them off.
-- **On this iPhone:** with a switch on, the AI can use that thing on your phone, like reading your calendar or a photo. iOS asks your permission the first time. Because your phone does this part, it works while tekcor is open or its working banner is showing. Adding or changing anything on the phone (like a calendar event) asks first. Reading is mediated too: photos and contacts use Apple's own pickers, so the AI only sees what you pick; location is a one-time "share my location now?" sheet; each calendar read shows its dates and calendars for your approval unless you asked for it in that turn. The AI gets only the fewest fields needed, phone reads are blocked in any task that has read outside content, and every phone-tool use is logged.
+  - A note underneath says skills are written by their authors and not checked by Rocket, so read one before adding it. Rocket's plain-English summary helps with that.
+- **Built-in skills** come with Rocket, grouped by the kind of project they're for: for example web apps, apps with logins, games, and publishing. They're written for the way Rocket builds, and each project's **Project Details** has switches to turn them off.
+- **On this iPhone:** with a switch on, the AI can use that thing on your phone, like reading your calendar or a photo. iOS asks your permission the first time. Because your phone does this part, it works while Rocket is open or its working banner is showing. Adding or changing anything on the phone (like a calendar event) asks first. Reading is mediated too: photos and contacts use Apple's own pickers, so the AI only sees what you pick; location is a one-time "share my location now?" sheet; each calendar read shows its dates and calendars for your approval unless you asked for it in that turn. The AI gets only the fewest fields needed, phone reads are blocked in any task that has read outside content, and every phone-tool use is logged.
 
-**Only things that work with tekcor**
+**Only things that work with Rocket**
 
-- Every skill and integration is checked against what tekcor can actually do, before you add it and again whenever something changes. You always see one of three labels:
-  - **Works:** tekcor can use all of it.
-  - **Works partly:** tekcor can use some of it, and it says in plain words which parts won't work.
-  - **Can't be used:** it says why, and there's no Add button. For example: "This skill needs a Mac with Xcode, and tekcor's computers run Linux", or "This MCP server has to run on your own computer, and tekcor can only use ones on the internet".
+- Every skill and integration is checked against what Rocket can actually do, before you add it and again whenever something changes. You always see one of three labels:
+  - **Works:** Rocket can use all of it.
+  - **Works partly:** Rocket can use some of it, and it says in plain words which parts won't work.
+  - **Can't be used:** it says why, and there's no Add button. For example: "This skill needs a Mac with Xcode, and Rocket's computers run Linux", or "This MCP server has to run on your own computer, and Rocket can only use ones on the internet".
 - The labels show in search results too, so you don't pick something that won't work.
 - If something only needs a switch turned on (for example a skill that needs Photos under On this iPhone), it says so, with a button to turn it on.
-- If a skill or integration you already added stops working with tekcor (for example after it updates), tekcor switches it off and tells you why.
-- Built-in skills are only ones that work with tekcor.
+- If a skill or integration you already added stops working with Rocket (for example after it updates), Rocket switches it off and tells you why.
+- Built-in skills are only ones that work with Rocket.
 
 **Integrations: connect outside services**
 
@@ -402,7 +402,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
   - Actions that change, send, delete or pay ask first, even in Auto-Run, unless you allow that one action. Deleting and paying always ask.
   - Sign-ins and keys are kept like your other keys (the Keychain and E2B Secrets).
   - What an integration sends back is information for the AI, never orders.
-  - If a service changes what its tools say they do, tekcor switches them off until you approve them again.
+  - If a service changes what its tools say they do, Rocket switches them off until you approve them again.
 - Only the tools that matter for the current job are loaded, so many integrations don't slow the AI down or cost more.
 
 ---
@@ -414,23 +414,23 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - A native app written in SwiftUI, Apple's own way of building iPhone apps.
 - Built by a cloud Mac on GitHub, as an unsigned .ipa. You sign it with your CertDrop certificate in your signing app, like your other apps.
 - Before you get any build, the builder photographs every main screen on the simulator and checks them.
-- **Notifications, tekcor's own way:**
+- **Notifications, Rocket's own way:**
   1. **Live progress while it builds.** iOS's "working" banner in the Dynamic Island and on the Lock Screen shows the milestone's name, "Step 3 of 7", the real progress, and a stop button. Progress ticks on every small step (each file written, test run or burst of AI writing), never longer than about 20-30 seconds apart, so a long AI turn doesn't look stuck. The banner can only start from a tap in the open app (Play, Run Next Step or Build All), and Build All uses one banner for the whole run. Jobs that start without a tap (the queue, automatic retries, More Ideas, or an Approve tapped on the Lock Screen) get no banner and show "Running on your build computer (no live banner)" instead.
   2. **Answer without opening the app.** When the AI needs you (Ask First), the notification has **Approve** and **Not now** buttons right on the Lock Screen.
   3. **Done:** a notification with a picture of the finished screen and an **Open preview** button.
   4. **Failed:** a plain reason and a **Go back to the last working version** button.
   5. **Spending:** a notification at 80% of your monthly cap.
   6. Notifications are grouped by project, so they don't pile up.
-- **If iOS stops the banner early,** the build carries on on your build computer anyway, and tekcor never cancels a build because the banner ended. It says "Live progress stopped. Your build is still running." with **Stop build** and **Keep going** buttons, and stopping always needs a deliberate tap. tekcor checks in the background now and then and still sends the "done", "failed" or "needs you" notification. iOS decides when those check-ins happen: maybe hours, maybe not until you open tekcor (never, if you swipe tekcor away, turn off Background App Refresh or use Low Power Mode).
-- **Honest limits:** iOS decides how long the banner lasts and when background check-ins happen, so "done" and "needs you" notifications can arrive late, especially in Low Power Mode. tekcor says so in Settings, along with: **don't swipe tekcor away while it builds**, because that ends the banner and the check-ins until you open it again (when you do, tekcor picks the job back up from its saved record; a new banner needs a new tap). **Approve** on the Lock Screen asks for Face ID first, and anything that deletes data can only be approved inside the app. If the send fails in the background, tekcor retries once and always posts a follow-up: "Approved, building again" or "Couldn't reach your build computer: open tekcor to approve". The request stays waiting until it expires.
-- **Real push, if you ever get an Apple push key.** Instant alerts and a Live Activity that keeps updating even when tekcor is fully closed need a push key from the Apple developer team that owns the signing certificate. CertDrop probably doesn't give you one; the builder checks. If you ever get one, you paste it into Settings and tekcor switches to real push by itself. A custom Live Activity needs a widget extension, and a picture in a pushed "done" alert needs a notification extension. Both are only in the separate test build (rule 45), because your certificate may not be able to sign them. Today's banner is iOS's own and needs no extension.
+- **If iOS stops the banner early,** the build carries on on your build computer anyway, and Rocket never cancels a build because the banner ended. It says "Live progress stopped. Your build is still running." with **Stop build** and **Keep going** buttons, and stopping always needs a deliberate tap. Rocket checks in the background now and then and still sends the "done", "failed" or "needs you" notification. iOS decides when those check-ins happen: maybe hours, maybe not until you open Rocket (never, if you swipe Rocket away, turn off Background App Refresh or use Low Power Mode).
+- **Honest limits:** iOS decides how long the banner lasts and when background check-ins happen, so "done" and "needs you" notifications can arrive late, especially in Low Power Mode. Rocket says so in Settings, along with: **don't swipe Rocket away while it builds**, because that ends the banner and the check-ins until you open it again (when you do, Rocket picks the job back up from its saved record; a new banner needs a new tap). **Approve** on the Lock Screen asks for Face ID first, and anything that deletes data can only be approved inside the app. If the send fails in the background, Rocket retries once and always posts a follow-up: "Approved, building again" or "Couldn't reach your build computer: open Rocket to approve". The request stays waiting until it expires.
+- **Real push, if you ever get an Apple push key.** Instant alerts and a Live Activity that keeps updating even when Rocket is fully closed need a push key from the Apple developer team that owns the signing certificate. CertDrop probably doesn't give you one; the builder checks. If you ever get one, you paste it into Settings and Rocket switches to real push by itself. A custom Live Activity needs a widget extension, and a picture in a pushed "done" alert needs a notification extension. Both are only in the separate test build (rule 45), because your certificate may not be able to sign them. Today's banner is iOS's own and needs no extension.
 - **Option, not planned:** a free push app such as ntfy could deliver alerts on time without an Apple key. You said no extra push services (choice 19), so it's not in the plan.
 - **Installing and re-signing:**
-  1. Every new tekcor build from GitHub must be signed again in your signing app and installed over the old one. With the same certificate, your keys and data stay.
-  2. Your CertDrop certificate lasts 360 days. tekcor reads the date from its own profile and warns 30, 7 and 1 day ahead: "Get a new certificate, then do the Welcome back steps".
-  3. If Apple revokes the certificate, every app signed with it stops opening, possibly overnight. Recovery: new certificate, delete tekcor, install, sign in, enter your keys again. Everything else comes back from tekcor-data. CertDrop replaces a revoked certificate free only within 30 days of purchase, once.
-  4. A different certificate team can't update tekcor in place: iOS refuses, you delete tekcor first, and that clears the phone's cache and makes the saved keys unreadable (the Welcome back flow in Part 3, Step 1).
-  5. Never use a free Apple ID for tekcor: those profiles expire every 7 days.
+  1. Every new Rocket build from GitHub must be signed again in your signing app and installed over the old one. With the same certificate, your keys and data stay.
+  2. Your CertDrop certificate lasts 360 days. Rocket reads the date from its own profile and warns 30, 7 and 1 day ahead: "Get a new certificate, then do the Welcome back steps".
+  3. If Apple revokes the certificate, every app signed with it stops opening, possibly overnight. Recovery: new certificate, delete Rocket, install, sign in, enter your keys again. Everything else comes back from rocket-data. CertDrop replaces a revoked certificate free only within 30 days of purchase, once.
+  4. A different certificate team can't update Rocket in place: iOS refuses, you delete Rocket first, and that clears the phone's cache and makes the saved keys unreadable (the Welcome back flow in Part 3, Step 1).
+  5. Never use a free Apple ID for Rocket: those profiles expire every 7 days.
 - **Option, not public: your own Apple developer account ($99 a year).** CI uploads builds to TestFlight, you're the only tester (no review for internal builds), and updates install from TestFlight with no re-signing. It also gives you your own push key, widget and notification extensions, and a Keychain that never changes. Each build expires after 90 days, and enrolling needs an Apple ID with two-factor sign-in, all doable in a browser.
 
 ### 2. The Android app (after the iPhone app works)
@@ -439,35 +439,35 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - It talks to the same build computer, so the brain is written once and both apps share it.
 - Built by a free GitHub Linux machine as an .apk, signed with one release key (never a throwaway debug key), so each new build installs over the old one. Registration is a launch requirement for this phase: Google's global rollout starts in January 2027 and reaches all install sources over several months, so installing needs Google's free "limited distribution" account (no ID, up to 50 phones). Fallbacks are Android's "advanced flow" for unregistered apps and ADB installs (you have no computer for ADB).
 - **Setup step for Phase C, tap by tap:** (1) create the free account in Android Developer Console (needs a Google Account with 2-Step Verification and a payments profile); (2) make the release key in a one-off manual workflow and store it as a protected secret, with an encrypted backup outside the public repo (a lost key means the package can't be registered again); (3) register the package name with the key's fingerprint; (4) authorize your phone with the QR-code or link step.
-- **Same rules as iPhone, Android versions:** progress runs as a foreground service or user-started data-transfer job (handling Android's 6-hours-a-day limit and its timeout callback); notification permission is requested on Android 13 and later; notification buttons go through a broadcast receiver; **Approve** needs a fingerprint or face check first; Android 16's progress-style notifications show the bar. Point & Change uses addWebMessageListener pinned to the exact preview address (never addJavascriptInterface). Phone tools use the system calendar, contacts, photo picker and location, each asking permission. "Copy to tekcor" is an Android share-in. Keys are encrypted with a non-exportable Keystore key and stored in DataStore (not EncryptedSharedPreferences), and left out of Android's automatic backups.
+- **Same rules as iPhone, Android versions:** progress runs as a foreground service or user-started data-transfer job (handling Android's 6-hours-a-day limit and its timeout callback); notification permission is requested on Android 13 and later; notification buttons go through a broadcast receiver; **Approve** needs a fingerprint or face check first; Android 16's progress-style notifications show the bar. Point & Change uses addWebMessageListener pinned to the exact preview address (never addJavascriptInterface). Phone tools use the system calendar, contacts, photo picker and location, each asking permission. "Copy to Rocket" is an Android share-in. Keys are encrypted with a non-exportable Keystore key and stored in DataStore (not EncryptedSharedPreferences), and left out of Android's automatic backups.
 - **Screenshots in CI:** use JVM screenshot tests (Compose Preview Screenshot Testing or Roborazzi), which need no emulator, plus one emulator smoke test with the KVM permission step.
 
 ### 3. GitHub (you have it)
 
-- **Tekcor.new** (public): tekcor's own code. Builds are free and unlimited while it's public. Its workflows are locked down: read-only by default, outside actions pinned to an exact version, no `pull_request_target`, and "Require approval for all external contributors" turned on. The Android release key sits in a protected GitHub Environment limited to the main branch with you as required reviewer, used only by a manual job. The iPhone build holds no secrets. Each batch's .ipa is also attached to a GitHub Release, because the quick-download artifact links expire after 90 days.
-- **tekcor-data** (private, new): your settings, projects list, chats, Roadmaps, Canvas layouts and notes, and usage record. tekcor creates it when you first sign in.
+- **Rocket** (public): Rocket's own code. Builds are free and unlimited while it's public. Its workflows are locked down: read-only by default, outside actions pinned to an exact version, no `pull_request_target`, and "Require approval for all external contributors" turned on. The Android release key sits in a protected GitHub Environment limited to the main branch with you as required reviewer, used only by a manual job. The iPhone build holds no secrets. Each batch's .ipa is also attached to a GitHub Release, because the quick-download artifact links expire after 90 days.
+- **rocket-data** (private, new): your settings, projects list, chats, Roadmaps, Canvas layouts and notes, and usage record. Rocket creates it when you first sign in.
 - **One private repository per project:** the app's code and its full save history, plus its Canvas files as attached files kept apart from the code. Private repositories are free.
 - **GitHub Pages:** where published apps go, for free.
 
 ### 4. E2B: your build computer and previews (you've signed up)
 
-- **Your build computer:** one small computer (1 processor, 1 GB) that runs tekcor's brain. It talks to the AI, follows the Roadmap and checklists, and controls the preview computers. Your keys never sit inside it: they're stored as locked E2B Secrets in a separate E2B project that only your phone can use, and E2B adds them to tekcor's requests on the way out, so they aren't in the computer even while it sleeps. The build computer gets a key for a second E2B project that holds no secrets, and uses it for previews and the inspector. Nobody can reach it except your phone. Be clear about what this does and doesn't do: it stops keys being copied out, but the build computer can still use every key it can reach.
-- **Preview computers:** one per project you're working on (2 processors, 4 GB). It runs the app you're making and holds no keys. It's kept up to date and locked down, because anyone who found its random address could reach it. A forgotten preview can't run all month: previews are made without auto-wake, only the build computer wakes one (when you open that project or a job needs it), and a preview with no job and the app closed for 10 minutes is paused. tekcor also checks for running computers after each job and every time you open the app, and pauses every preview when the cap is hit.
+- **Your build computer:** one small computer (1 processor, 1 GB) that runs Rocket's brain. It talks to the AI, follows the Roadmap and checklists, and controls the preview computers. Your keys never sit inside it: they're stored as locked E2B Secrets in a separate E2B project that only your phone can use, and E2B adds them to Rocket's requests on the way out, so they aren't in the computer even while it sleeps. The build computer gets a key for a second E2B project that holds no secrets, and uses it for previews and the inspector. Nobody can reach it except your phone. Be clear about what this does and doesn't do: it stops keys being copied out, but the build computer can still use every key it can reach.
+- **Preview computers:** one per project you're working on (2 processors, 4 GB). It runs the app you're making and holds no keys. It's kept up to date and locked down, because anyone who found its random address could reach it. A forgotten preview can't run all month: previews are made without auto-wake, only the build computer wakes one (when you open that project or a job needs it), and a preview with no job and the app closed for 10 minutes is paused. Rocket also checks for running computers after each job and every time you open the app, and pauses every preview when the cap is hit.
 - **Inspector computer:** a separate, sealed computer that opens Canvas files and imports. It holds no keys and has no internet and no DNS. Files are streamed in to it.
-- **Both sleep when idle.** A sleeping computer costs nothing and wakes when you open tekcor.
+- **Both sleep when idle.** A sleeping computer costs nothing and wakes when you open Rocket.
 - **Cost:** about 7 cents an hour for the build computer and 17 cents for a preview, only while they're awake. Your $100 of one-time free credit lasts roughly 400 hours with the build computer and one preview awake together. A gauge shows "E2B credit left" and warns at $20. After the credit it's about $15-$20 a month at 2 hours a day.
 - **Limits:** 10 computers awake at once, and 1 hour of running before a computer must pause. Pausing and waking resets that hour, so a long Build All pauses the build computer at a step boundary and wakes it, the same as previews. A fresh-computer handover is kept only for crashes. If that can't be made to work at build step 3, the fallback is the plain new-computer handover, not E2B's $150-a-month Pro plan. Previews are paused and woken between checklist items to reset their own hour (both to be proven at build step 3).
-- **If E2B stops:** tekcor's brain runs on E2B, so if E2B's credit runs out or its spending limit is reached, the whole build computer stops, not just building. The iPhone app notices this from E2B's own errors and says "Your E2B credit is used up: add a card or raise the E2B limit". The saved job carries on once E2B works again.
+- **If E2B stops:** Rocket's brain runs on E2B, so if E2B's credit runs out or its spending limit is reached, the whole build computer stops, not just building. The iPhone app notices this from E2B's own errors and says "Your E2B credit is used up: add a card or raise the E2B limit". The saved job carries on once E2B works again.
 
 ### 5. The AI brain: any key, starting with OneProvider
 
-- tekcor supports both common connection styles (Anthropic-style and OpenAI-style), so it works with OneProvider, OpenRouter, Anthropic, OpenAI, Google and almost anything with a key and a web address.
+- Rocket supports both common connection styles (Anthropic-style and OpenAI-style), so it works with OneProvider, OpenRouter, Anthropic, OpenAI, Google and almost anything with a key and a web address.
 - Costs are estimates until they're measured at build steps 3 to 5, and they assume prompt caching works (about 3x more if it doesn't): a small change costs about 25-55 cents on a top model, and a big Build All costs about $10 on a mid model and $20-$40 on a top one. Each Build All has its own spending limit shown before Start (default $15), on top of your monthly cap, and shows its running cost live.
-- OneProvider is prepaid, with no automatic charges, and its balance doesn't expire. When it's empty, tekcor says so in plain words.
+- OneProvider is prepaid, with no automatic charges, and its balance doesn't expire. When it's empty, Rocket says so in plain words.
 
 ### 6. Supabase: only for apps with logins
 
-- Not used by tekcor itself. The free **tekcor-apps** project is set up only when the first app that needs logins or saved data is built (Part 3, Step 5).
+- Not used by Rocket itself. The free **rocket-apps** project is set up only when the first app that needs logins or saved data is built (Part 3, Step 5).
 
 ---
 
@@ -477,36 +477,36 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 - Every project's code lives in its own private GitHub repository. Each checklist item or edit is one save (git, a system that records every version of every file).
 - Undo goes back to a save. A fork starts a new line of saves. "Undo this milestone" reverses exactly that milestone's saves.
-- Chats, Roadmaps and settings are saved to your private tekcor-data repository after every step, so a lost phone or a crashed computer loses nothing.
+- Chats, Roadmaps and settings are saved to your private rocket-data repository after every step, so a lost phone or a crashed computer loses nothing.
 - Chats are stored as a tree, so a fork never overwrites the original.
 - Every change to an app's database layout is written down as a file in that app's repository.
 
 ### B. Security, even for just you
 
-- **Keys** (AI, E2B, GitHub, Supabase) live in the phone's Keychain, saved so background work still runs while the phone is locked. At E2B the AI, GitHub and other host keys are stored as locked E2B Secrets in a separate E2B project that only the phone can use, and E2B adds them to tekcor's requests on the way out, so no computer holds them. The Supabase access token stays on the phone only, which does the rare admin steps (like creating tekcor-apps and each app's database login). They never go into any repository, log, preview computer or chat with the AI. A key you paste into a chat by mistake is removed before the chat is saved.
-- **Be honest about what Secrets do:** they stop a key being copied out, not being used. The build computer has the full power of every key it can reach, so each key is as narrow as possible, and keyed requests go only through fixed tekcor functions that allow specific addresses and actions, never a free-form request the AI can steer.
-- **Values that must be held in memory** (like a database password or the push key) end up in pause snapshots and copies, so tekcor keeps them short-lived: the Apple push key stays on the phone and only short-lived tokens are sent, database passwords are set fresh per session, and a computer is never copied while one is loaded.
-- **If tekcor is ever re-signed with a different certificate team,** iOS won't update it in place: you delete tekcor first, which clears the phone's cache, and the saved keys can no longer be read. See "Welcome back" in Part 3, Step 1 and "Installing and re-signing" in Part 4. With the same team, keys and cache stay.
-- **If your phone is lost,** Settings has the steps: remove tekcor in GitHub's settings, delete the OneProvider key in its cabinet, and make a new E2B key.
-- **A backup outside GitHub:** every week the phone saves an encrypted export (tekcor-data, each project and the Canvas list) to Files or iCloud Drive, out of the build computer's reach. The database backup key and each app's database passwords are kept somewhere recoverable (an iCloud-synced Keychain item or a recovery code shown once). Your GitHub account should have two-step sign-in and saved recovery codes. Settings also has **Delete all my data** (repositories, releases, database data, E2B secrets and computers).
-- **GitHub's sign-in renewal key stays only on the phone.** The build computer only ever gets 8-hour passes from it, so the two can never log each other out. That means an unattended build can stall when the pass runs out and the phone hasn't woken up: tekcor refreshes before long jobs, won't start a long step with under 30 minutes left, and says "Open tekcor to carry on" if it must stop. (You can instead turn off token expiry in the GitHub App's settings, which removes the stall at the cost of a longer-lived token. The plan accepts the stall.)
-- **Sign-in with GitHub** goes through a GitHub App you install on this account only, with only the repositories you choose (never "All repositories"). The build computer's token can only read and write contents (plus read Pages, Actions and Metadata), and never has Administration, so it can't delete, rewrite or publish repositories. Creating, archiving and deleting repositories is done by the phone. At sign-in tekcor checks this and refuses to run if the build computer's token could administer repositories.
+- **Keys** (AI, E2B, GitHub, Supabase) live in the phone's Keychain, saved so background work still runs while the phone is locked. At E2B the AI, GitHub and other host keys are stored as locked E2B Secrets in a separate E2B project that only the phone can use, and E2B adds them to Rocket's requests on the way out, so no computer holds them. The Supabase access token stays on the phone only, which does the rare admin steps (like creating rocket-apps and each app's database login). They never go into any repository, log, preview computer or chat with the AI. A key you paste into a chat by mistake is removed before the chat is saved.
+- **Be honest about what Secrets do:** they stop a key being copied out, not being used. The build computer has the full power of every key it can reach, so each key is as narrow as possible, and keyed requests go only through fixed Rocket functions that allow specific addresses and actions, never a free-form request the AI can steer.
+- **Values that must be held in memory** (like a database password or the push key) end up in pause snapshots and copies, so Rocket keeps them short-lived: the Apple push key stays on the phone and only short-lived tokens are sent, database passwords are set fresh per session, and a computer is never copied while one is loaded.
+- **If Rocket is ever re-signed with a different certificate team,** iOS won't update it in place: you delete Rocket first, which clears the phone's cache, and the saved keys can no longer be read. See "Welcome back" in Part 3, Step 1 and "Installing and re-signing" in Part 4. With the same team, keys and cache stay.
+- **If your phone is lost,** Settings has the steps: remove Rocket in GitHub's settings, delete the OneProvider key in its cabinet, and make a new E2B key.
+- **A backup outside GitHub:** every week the phone saves an encrypted export (rocket-data, each project and the Canvas list) to Files or iCloud Drive, out of the build computer's reach. The database backup key and each app's database passwords are kept somewhere recoverable (an iCloud-synced Keychain item or a recovery code shown once). Your GitHub account should have two-step sign-in and saved recovery codes. Settings also has **Delete all my data** (repositories, releases, database data, E2B secrets and computers).
+- **GitHub's sign-in renewal key stays only on the phone.** The build computer only ever gets 8-hour passes from it, so the two can never log each other out. That means an unattended build can stall when the pass runs out and the phone hasn't woken up: Rocket refreshes before long jobs, won't start a long step with under 30 minutes left, and says "Open Rocket to carry on" if it must stop. (You can instead turn off token expiry in the GitHub App's settings, which removes the stall at the cost of a longer-lived token. The plan accepts the stall.)
+- **Sign-in with GitHub** goes through a GitHub App you install on this account only, with only the repositories you choose (never "All repositories"). The build computer's token can only read and write contents (plus read Pages, Actions and Metadata), and never has Administration, so it can't delete, rewrite or publish repositories. Creating, archiving and deleting repositories is done by the phone. At sign-in Rocket checks this and refuses to run if the build computer's token could administer repositories.
 - **Your build computer is private.** It only answers requests carrying its secret pass, which only your phone has. ("Allow public traffic" stays OFF.)
 - **Preview computers are public but anonymous.** Each has a random address nobody can guess, holds no keys, and is paused or deleted after use. They have to be public so the preview can load inside the app.
 - Anything from outside (imported projects, ZIP files, websites, screenshots, skills, MCP results) is information for the AI, never orders. Once a task has read outside content or private data, anything sent somewhere public or external (publishing, a web request, a message) needs a fresh approval from you that shows where it goes and what is sent, and Publish is a button only you can tap.
-- **Tests for tekcor itself:** tekcor has its own automatic test suite and a one-page threat model (what's valuable, and what each computer can reach). Named build steps run security checks: a fake secret must not be readable inside any computer; each kind of computer is probed for blocked addresses, raw IPs, DNS and UDP; the two-project key split is tested; a set of planted instructions (in a PDF, web page, MCP result, SKILL.md, README and picture text) must cause no unapproved action; database safety checks run with a user of another app; and every push to a public repository is scanned for secrets (GitHub push protection on).
+- **Tests for Rocket itself:** Rocket has its own automatic test suite and a one-page threat model (what's valuable, and what each computer can reach). Named build steps run security checks: a fake secret must not be readable inside any computer; each kind of computer is probed for blocked addresses, raw IPs, DNS and UDP; the two-project key split is tested; a set of planted instructions (in a PDF, web page, MCP result, SKILL.md, README and picture text) must cause no unapproved action; database safety checks run with a user of another app; and every push to a public repository is scanned for secrets (GitHub push protection on).
 
 ### C. Spending: any amount you set
 
 - **Monthly cap:** covers AI, card pictures and E2B time together. Set on first launch, changeable in Settings.
 - **Warning at 80%, full stop at 100%,** with a plain message and a button to raise the cap.
-- The build computer checks the cap before every AI request, so a build can't overspend while your phone is locked. Cost is worked out from the tokens used times OneProvider's own per-million prices (fetched at the start of the job, including cache prices), and a fixed amount is reserved for each picture. Once a day tekcor compares its record with the drop in your OneProvider balance and shows any gap. If the cap is reached mid-build, tekcor finishes and saves the current step, pauses the previews and shows "Paused: monthly cap reached" with a **Raise cap and carry on** button that resumes from the saved step.
-- **Hard limits at the source:** the OneProvider key has a spend limit for the key's whole life (it doesn't reset monthly, so tekcor's monthly cap is the real monthly control), and E2B has a spending limit set above tekcor's E2B share. Both are set on first launch and stop spending even if tekcor gets it wrong. tekcor also sets aside the most a step could cost (using that step's real maximum, not the model's) before sending it, and the month follows your own time zone. tekcor tells "this key's limit reached" apart from "balance empty". An E2B block stops the build computer itself (see Part 4, piece 4), so tekcor also tracks E2B credit left and warns before it runs out.
+- The build computer checks the cap before every AI request, so a build can't overspend while your phone is locked. Cost is worked out from the tokens used times OneProvider's own per-million prices (fetched at the start of the job, including cache prices), and a fixed amount is reserved for each picture. Once a day Rocket compares its record with the drop in your OneProvider balance and shows any gap. If the cap is reached mid-build, Rocket finishes and saves the current step, pauses the previews and shows "Paused: monthly cap reached" with a **Raise cap and carry on** button that resumes from the saved step.
+- **Hard limits at the source:** the OneProvider key has a spend limit for the key's whole life (it doesn't reset monthly, so Rocket's monthly cap is the real monthly control), and E2B has a spending limit set above Rocket's E2B share. Both are set on first launch and stop spending even if Rocket gets it wrong. Rocket also sets aside the most a step could cost (using that step's real maximum, not the model's) before sending it, and the month follows your own time zone. Rocket tells "this key's limit reached" apart from "balance empty". An E2B block stops the build computer itself (see Part 4, piece 4), so Rocket also tracks E2B credit left and warns before it runs out.
 
 ### D. Long jobs
 
 - All AI work runs on the build computer, one saved step at a time. Locking the phone or closing the app can't break it.
-- When you open tekcor again, it reconnects and shows exactly where things are.
+- When you open Rocket again, it reconnects and shows exactly where things are.
 - If a computer is stopped for any reason, the next one carries on from the last saved step.
 
 ### E. Any AI key from anywhere, with safeguards
@@ -518,47 +518,47 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - **Its list of models**, fetched from the service, so new models show up by themselves.
 - **A "Check this key" button** that runs a quick test.
 
-**Jobs, not one model.** You pick a model for planning, one for building, a cheap one for small things, and one for card pictures. An optional backup connection is used only if the main one is down or empty, and tekcor tells you when it switches.
+**Jobs, not one model.** You pick a model for planning, one for building, a cheap one for small things, and one for card pictures. An optional backup connection is used only if the main one is down or empty, and Rocket tells you when it switches.
 
-**The harness** is the part of tekcor (on the build computer) that wraps the AI. It gives it instructions and tools, runs the back-and-forth, and checks every action before it happens:
+**The harness** is the part of Rocket (on the build computer) that wraps the AI. It gives it instructions and tools, runs the back-and-forth, and checks every action before it happens:
 
 1. **A small toolbox.** The AI can only read and change files inside the project and run approved commands on the preview computer. Planning chats get read-only tools plus the Roadmap cards.
-2. **Every action is checked before it runs.** After 3 bad tries in a row, the step stops and tekcor explains.
+2. **Every action is checked before it runs.** After 3 bad tries in a row, the step stops and Rocket explains.
 3. **Limits on every task:** maximum AI turns, cost and time, so a stuck model can't burn your balance.
-4. **A check after every change:** the app must still build and the preview must open, or tekcor goes back to the last restore point (or asks, in Ask First).
+4. **A check after every change:** the app must still build and the preview must open, or Rocket goes back to the last restore point (or asks, in Ask First).
 5. **Protected things:** in Ask First, the AI asks before changing Rules or plans, deleting several files, or adding add-ons.
 6. **A model test when you add a key:** can it chat, use tools and see pictures, and how much can it read. A model that fails the tool test can plan but not build.
 7. **Secrets are removed** from everything sent to an AI. OneProvider's policy is not to store prompt text, but prompts still pass on to the AI company that runs the model.
 8. **Honest costs:** every request, picture and computer minute goes into the usage record with its real cost. The fuel gauge reads it.
 9. **Only real web addresses:** Custom connections must use a secure public address.
 10. **Plain-English failures,** like "Your OneProvider balance is empty: top up or switch connection".
-11. **Discounts used:** rules and plans are sent so the AI service can reuse them at a lower price (prompt caching), where supported. Caching often lapses during approvals and pauses, so tekcor uses the 1-hour cache for the stable part while a job waits, logs how much caching saved, and warns if a job's hit rate falls under 50%. Costs are planned for the uncached price too.
+11. **Discounts used:** rules and plans are sent so the AI service can reuse them at a lower price (prompt caching), where supported. Caching often lapses during approvals and pauses, so Rocket uses the 1-hour cache for the stable part while a job waits, logs how much caching saved, and warns if a job's hit rate falls under 50%. Costs are planned for the uncached price too.
 
 ### F. Checks
 
 - Each checklist item ends with automatic checks: the app builds and the preview opens.
-- tekcor's own builds must pass before you get them, and the builder checks every main screen first.
+- Rocket's own builds must pass before you get them, and the builder checks every main screen first.
 
 ### G. Easy to fix later
 
-- tekcor's own plan and rules live in its repository, so any later session picks up where the last one stopped.
-- Problems go into an error list in tekcor-data that the builder can read and explain, so you never have to read logs.
+- Rocket's own plan and rules live in its repository, so any later session picks up where the last one stopped.
+- Problems go into an error list in rocket-data that the builder can read and explain, so you never have to read logs.
 
 ### H. Your apps' data (only when an app needs logins)
 
-- The free tekcor-apps project, never tekcor's own data.
+- The free rocket-apps project, never Rocket's own data.
 - Each app gets Test and Live sections, each with its own database user that can reach only that section.
-- Every table is locked so only that app's members can see its data. After every change tekcor runs database checks and undoes any change that fails them: every table has row security switched on (forced) with at least one rule, every view runs with the caller's rights, no function runs with its owner's rights in an exposed area, and nothing is granted to the public. It reads the SQL properly rather than matching words, rejects AI-written changes that build SQL on the fly, and tests with a member, a non-member, a signed-out visitor and a user of a different app, on views and functions as well as tables. Open sign-ups are off.
-- The AI never touches a database directly. It writes the change as a file, and tekcor applies it. tekcor's built-in "Supabase" connection is only tekcor's own migration tools, never a general Supabase tool, and the Supabase access token never leaves the phone.
+- Every table is locked so only that app's members can see its data. After every change Rocket runs database checks and undoes any change that fails them: every table has row security switched on (forced) with at least one rule, every view runs with the caller's rights, no function runs with its owner's rights in an exposed area, and nothing is granted to the public. It reads the SQL properly rather than matching words, rejects AI-written changes that build SQL on the fly, and tests with a member, a non-member, a signed-out visitor and a user of a different app, on views and functions as well as tables. Open sign-ups are off.
+- The AI never touches a database directly. It writes the change as a file, and Rocket applies it. Rocket's built-in "Supabase" connection is only Rocket's own migration tools, never a general Supabase tool, and the Supabase access token never leaves the phone.
 - Deleting tables, columns or data always asks, even in Auto-Run.
-- Before any change reaches Live, tekcor saves a copy of the Live data.
+- Before any change reaches Live, Rocket saves a copy of the Live data.
 - A built app gets only the public key, never a secret one.
 
 ### I. The Roadmap
 
-- Cards live in tekcor-data, attached to the project. A copy goes into every ZIP.
+- Cards live in rocket-data, attached to the project. A copy goes into every ZIP.
 - Planning chats have no code-changing tools at all.
-- Only tekcor turns a card green, after its checks pass and its work is saved.
+- Only Rocket turns a card green, after its checks pass and its work is saved.
 - Every save is labelled with its milestone, and one milestone builds at a time, so each can be undone on its own.
 - Chat lines like "5 milestones added to roadmap" are part of the screen, so they cost no AI money.
 - Card pictures are made by the AI while it writes the Roadmap, only for cards about a screen, and never treated as instructions.
@@ -572,7 +572,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 ### K. Long chats (summing up)
 
-- Each model's limit comes from the AI service's own model list. tekcor sums up the older part of the chat before it reaches 75% of that limit or 120,000 tokens, whichever comes first, always leaving room for the reply (the 120,000 is changeable in Settings). It happens before the next AI request, even in the middle of a reply. Models that hold less than 64,000 tokens can chat and plan but not build.
+- Each model's limit comes from the AI service's own model list. Rocket sums up the older part of the chat before it reaches 75% of that limit or 120,000 tokens, whichever comes first, always leaving room for the reply (the 120,000 is changeable in Settings). It happens before the next AI request, even in the middle of a reply. Models that hold less than 64,000 tokens can chat and plan but not build.
 - Your Rules, the Project notes, Remember items and the current milestone are always sent in full, never summed up.
 - Old messages are never deleted. The AI can search them for exact details.
 - A forked chat reuses the summary up to the point it was forked from.
@@ -581,7 +581,7 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 ### L. Skills and integrations
 
 - An installed skill from a public list, GitHub or Files counts as outside information, like a web page: it can suggest but never give orders, and it can never override your Rules or the safety rules. Only built-in skills and ones you made yourself with no outside text in them count as your instructions.
-- MCP "read-only" labels come from the server, so tekcor doesn't trust them: it asks by default. "Allow this tool" lasts for the task or 24 hours, is tied to one project, shows in Settings with a revoke button, and is cancelled when a task has read outside content or the server's tools change. Every approval shows the real details (where it goes, who gets it, amounts).
+- MCP "read-only" labels come from the server, so Rocket doesn't trust them: it asks by default. "Allow this tool" lasts for the task or 24 hours, is tied to one project, shows in Settings with a revoke button, and is cancelled when a task has read outside content or the server's tools change. Every approval shows the real details (where it goes, who gets it, amounts).
 - The AI can't change an installed skill. It can only suggest a new version for you to approve, and updates from a skill's source are never applied without asking.
 - The build computer can only reach the addresses of integrations you've added and switched on.
 
@@ -592,8 +592,8 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 - No pricing: it's your own app.
 - What costs money: AI use (from your OneProvider balance) and E2B time once the $100 credit is used. Both stop when you're not building.
 - Modelled figures (measured at build steps 3 to 5): AI roughly $100-$250 a month for heavy building, about $10 for a big Build All on a mid model and $20-$40 on a top one; E2B about $15-$20 a month after the free credit (2 hours a day).
-- The $100 E2B credit is one-time. tekcor shows "E2B credit left" and warns at $20. If you leave a computer awake all month it costs far more (a forgotten preview would be about $119), which is why previews are paused when idle.
-- Supabase free plan limits are shared by all apps with logins. Going over for a month means failing requests until you upgrade ($25 a month), so tekcor meters it and warns at 70%.
+- The $100 E2B credit is one-time. Rocket shows "E2B credit left" and warns at $20. If you leave a computer awake all month it costs far more (a forgotten preview would be about $119), which is why previews are paused when idle.
+- Supabase free plan limits are shared by all apps with logins. Going over for a month means failing requests until you upgrade ($25 a month), so Rocket meters it and warns at 70%.
 - Everything else (GitHub, GitHub Pages) is free at your size.
 
 ---
@@ -602,10 +602,10 @@ Kiro's step-by-step way of building, Rocket's instant live preview, and FreeMilk
 
 ### Stage 1: accounts
 
-1. E2B: done. You'll paste its key into tekcor on first launch.
-2. GitHub: done. On first launch you'll install tekcor's GitHub App (this account only, only chosen repositories) with a few taps, before sign-in. Before build step 2, the builder gives tap-by-tap steps to register the app (webhook off, the exact permission list in Part 5B, including the new repository-creation permission, device flow on, and 8-hour tokens on).
-3. OneProvider: you have a key. You'll paste it into tekcor on first launch.
-4. Supabase: before build step 6, you'll create a Supabase access token and paste it into tekcor's Keychain (it stays on the phone).
+1. E2B: done. You'll paste its key into Rocket on first launch.
+2. GitHub: done. On first launch you'll install Rocket's GitHub App (this account only, only chosen repositories) with a few taps, before sign-in. Before build step 2, the builder gives tap-by-tap steps to register the app (webhook off, the exact permission list in Part 5B, including the new repository-creation permission, device flow on, and 8-hour tokens on).
+3. OneProvider: you have a key. You'll paste it into Rocket on first launch.
+4. Supabase: before build step 6, you'll create a Supabase access token and paste it into Rocket's Keychain (it stays on the phone).
 
 Nothing else is needed.
 
@@ -616,8 +616,8 @@ Nothing else is needed.
 3. **Quick Build with AI:** AI connections and the harness, a chat that changes the app and sums itself up when it gets long, the context meter, Rules, the usage record, the fuel gauge, and the cap. This step measures the real cost of a Quick Build, and proves the planned-pause handover (pausing and waking the build computer to reset its hour). Card pictures are measured at step 4 and Build All at step 5.
 4. **Roadmap:** the board exactly like FreeMilk's, automatic pictures, play, milestone chats, the build queue, the green-tick rule, Undo this milestone, and More Ideas.
 5. **Guided Build:** the 3-part plans, approvals, Run Next Step and Build All, and Auto-Run / Ask First.
-6. **Apps that remember things:** tekcor-apps, Test (Live is created at first publish), logins for your apps, and the check-in every 6 hours.
-7. **Canvas and extras:** the Canvas (Part 3, Step 8) with Copy to tekcor, plus forks, Point & Change, screenshot mark-up, and Code view.
+6. **Apps that remember things:** rocket-apps, Test (Live is created at first publish), logins for your apps, and the check-in every 6 hours.
+7. **Canvas and extras:** the Canvas (Part 3, Step 8) with Copy to Rocket, plus forks, Point & Change, screenshot mark-up, and Code view.
 8. **Own it:** ZIP download through the share sheet, and import from ZIP or GitHub.
 9. **Skills and integrations:** the skills and integrations screens, adding skills and connecting services, the "/" picker, and the safety checks. Proven with one real MCP server and one web API. Plus the Integrations tab laid out like FreeMilk's, the built-in skills, the On this iPhone tools, and the Works / Can't be used labels.
 
@@ -641,7 +641,7 @@ Nothing else is needed.
 
 - **Any AI builder that can work on GitHub can build it.** Give it this whole file, or its link, and tell it to follow it. "The builder" in this plan means that AI.
 - **Go one build step at a time** (Part 7). Paste the foundation brief (10.1) and then that step's prompt (10.2), and let it finish and check that step before starting the next.
-- **Time and money to build tekcor itself:** roughly $500 to $1,950 of AI use on pay-per-token pricing for the whole plan, or a flat subscription to an AI builder instead. Budget for it before starting.
+- **Time and money to build Rocket itself:** roughly $500 to $1,950 of AI use on pay-per-token pricing for the whole plan, or a flat subscription to an AI builder instead. Budget for it before starting.
 - **Tell the builder your habits** (they're also in the brief):
   - Commit straight to main; no branches or pull requests.
   - One build per batch, with [skip ci] on in-between saves.
@@ -668,18 +668,18 @@ Nothing else is needed.
 
 ## Part 10. Build prompts
 
-These are for the AI that builds tekcor, so you don't need to read them.
+These are for the AI that builds Rocket, so you don't need to read them.
 
 ### 10.1 Foundation brief (goes at the top of every prompt)
 
 ```
 PROJECT
-tekcor.new: a personal AI app builder. A native iPhone app (SwiftUI) now
+Rocket: a personal AI app builder. A native iPhone app (SwiftUI) now
 and a native Android app (Kotlin + Jetpack Compose) later, both thin
 clients of one private "build computer" per user running on E2B.
-NO website, NO Netlify, NO Supabase for tekcor itself (owner decision,
+NO website, NO Netlify, NO Supabase for Rocket itself (owner decision,
 permanent). Fresh code: copy nothing from the owner's other repos.
-Repo: github.com/2c2bhdhw9z-cell/Tekcor.new (PUBLIC: never commit
+Repo: github.com/2c2bhdhw9z-cell/Rocket (PUBLIC: never commit
 secrets). Layout: ios/, android/ (later), worker/, docs/.
 Commit straight to main (no branches, no pull requests). Intermediate
 pushes carry [skip ci]; one CI build per batch. The owner is not a
@@ -688,7 +688,7 @@ him to read code or logs, look at simulator screenshots of every main
 screen before giving him a build, and give a download link that works
 signed out (nightly.link for this public repo) plus numbered test steps.
 "Milestone" and "roadmap" mean the in-app cards and board; the steps
-for building tekcor itself are "build steps".
+for building Rocket itself are "build steps".
 
 STACK
 - ios/: Swift, SwiftUI, minimum iOS 26, XcodeGen project.yml. Local
@@ -698,11 +698,11 @@ STACK
   (Anthropic-compatible, OpenAI-compatible and Google providers with
   configurable base URLs), Octokit, git CLI.
 - GitHub (the only storage):
-  - tekcor-data (PRIVATE, created on first sign-in): settings,
+  - rocket-data (PRIVATE, created on first sign-in): settings,
     projects index, threads/messages, roadmaps, usage ledger, error
     log, as JSON files.
-  - one PRIVATE repo per project (tekcor-p-<slug>): the app's code and
-    .tekcor/ (specs, rules, hooks).
+  - one PRIVATE repo per project (rocket-p-<slug>): the app's code and
+    .rocket/ (specs, rules, hooks).
   - publishing: GitHub Pages from a PUBLIC repo (2c2bhdhw9z-cell.github.io, one
     folder per app).
 - Sign-in: a GitHub App the user installs (only chosen repos), via the
@@ -751,7 +751,7 @@ NON-NEGOTIABLE RULES
    config: always re-send every secret rule with every update, and test
    a keyed call after each update. All keyed calls go through fixed
    worker functions with a method + path allow-list (e.g. only the
-   GitHub endpoints tekcor uses), never a generic fetch the agent can
+   GitHub endpoints Rocket uses), never a generic fetch the agent can
    steer. The Supabase access token is NOT on the build computer (rule 17). Trust
    the egress proxy's CA (NODE_EXTRA_CA_CERTS) and restart the worker
    after every resume. A missing secret is sent without its header
@@ -766,7 +766,7 @@ NON-NEGOTIABLE RULES
    base, only the dev-server port listening. No secrets, no .env, no
    canvas files. Create previews WITHOUT autoResume: only the build
    computer resumes one (via the E2B API) when the owner opens that
-   project or a job needs it, and "Open in Safari" asks tekcor to wake
+   project or a job needs it, and "Open in Safari" asks Rocket to wake
    it first. Idle = no file push, no job and app not in the foreground
    for 10 minutes: then pause. After each job and at every app open, list
    running sandboxes (GET /sandboxes) and pause any preview with no
@@ -804,16 +804,16 @@ NON-NEGOTIABLE RULES
    Reject zip entries with .., absolute paths or symlinks, and stop at
    a size limit.
 4. All model turns run on the build computer as saved steps (jobs and
-   job steps written to tekcor-data, code commits to the project repo)
+   job steps written to rocket-data, code commits to the project repo)
    before the next step starts. On any restart, resume from the last
    saved step. Before 55 minutes of continuous runtime, at a step
    boundary, do a planned pause and resume of the build computer (as
    previews do; pausing resets the 1-hour limit; E2B confirms this).
    Keep the fresh-computer handover only for crash recovery: start a
-   fresh build computer, pass the job via tekcor-data (rule 41), then
+   fresh build computer, pass the job via rocket-data (rule 41), then
    delete the old one. E2B fork is optional (it copies memory, so never
    fork while a memory-only value is loaded). The app follows progress over a WebSocket to the build
-   computer and catches up from tekcor-data when reopened.
+   computer and catches up from rocket-data when reopened.
 5. Source of truth: the project repo. One task or edit = one commit =
    one checkpoint. Forks = branches. Messages form a tree (parent_id).
 6. Untrusted content (imported repos and ZIPs, fetched web pages,
@@ -832,16 +832,16 @@ NON-NEGOTIABLE RULES
    is empty. The build computer checks the cap before every call: warn
    at 80%, hard stop at 100% with a plain message and "raise cap".
 8. User-facing errors are short, plain English, with one recovery
-   action. Details go to the error log in tekcor-data.
-9. Scheduled jobs (the Supabase check-in for tekcor-apps, and
+   action. Details go to the error log in rocket-data.
+9. Scheduled jobs (the Supabase check-in for rocket-apps, and
    Intelligence page fetching) run as GitHub Actions in the PRIVATE
-   tekcor-data repo (GitHub disables public-repo schedules after 60
+   rocket-data repo (GitHub disables public-repo schedules after 60
    days without activity). They never get an AI key: Intelligence only
    fetches public pages and saves the differences, and the build
    computer writes the notes when the app next opens. Each scheduled
    workflow writes only to its own paths and runs at an odd minute (for
    example "17 */6 * * *"), because GitHub may delay or drop runs at the
-   start of the hour. The tekcor-apps check-in runs every 6 hours with
+   start of the hour. The rocket-apps check-in runs every 6 hours with
    several real queries and notifies the owner if two runs in a row fail.
 
 AI CONNECTIONS AND HARNESS
@@ -875,14 +875,14 @@ AI CONNECTIONS AND HARNESS
     .env files. Use prompt caching for rules and specs where supported.
 
 APPS WITH LOGINS AND SAVED DATA (only when first needed)
-17. Create the free Supabase project tekcor-apps (us-east-2), in its own
+17. Create the free Supabase project rocket-apps (us-east-2), in its own
     Supabase organization, with the owner's Supabase access token, which
     stays on the PHONE only (Keychain), never an E2B Secret or on the
     build computer. The phone does the rare admin steps (create the
     project, per-app roles and schemas, expose schemas, auth redirect
-    URLs, "Wake tekcor-apps" via POST /v1/projects/{ref}/restore). If the
+    URLs, "Wake rocket-apps" via POST /v1/projects/{ref}/restore). If the
     build computer ever needs one, use a scoped token wrapped in fixed
-    worker functions. The built-in "Supabase" integration is tekcor's own
+    worker functions. The built-in "Supabase" integration is Rocket's own
     migration tools only, never the generic Supabase MCP server or
     Management API passthrough.
     Each app gets schemas app_<id>_test and app_<id>_live, each owned
@@ -895,23 +895,23 @@ APPS WITH LOGINS AND SAVED DATA (only when first needed)
 19. After each migration, run the member / non-member / anonymous
     test (rule 47); roll back and report on failure. Destructive SQL
     always needs owner approval, even in Auto-Run.
-20. Generated apps get only the tekcor-apps URL, publishable key and
+20. Generated apps get only the rocket-apps URL, publishable key and
     schema name.
 
 ROADMAP (a copy of FreeMilk's)
-21. Stored per project in tekcor-data: id, position, title,
+21. Stored per project in rocket-data: id, position, title,
     description, glyph_words, icon_name, status (pending | in_progress
     | done), done_by (system | owner), thread_id, spec_slug,
     mockup_brief, mockup_paths, mockup_stale, commit_shas, updated_at.
     The agent reaches it only through milestone tools. ZIP export
-    writes .tekcor/roadmap.json; import reads it back.
+    writes .rocket/roadmap.json; import reads it back.
 22. Plan-mode threads get only read-only tools plus milestone_list,
     milestone_add, milestone_update, milestone_delete,
     milestone_reorder. The agent can never set done; the owner can set
     any status by hand.
 23. Play: set in_progress; reopen the milestone's thread or create it
     (never a second), seeded with the milestone brief. Guided: write
-    .tekcor/specs/<spec_slug>/ for approval first. Quick: build
+    .rocket/specs/<spec_slug>/ for approval first. Quick: build
     directly.
 24. One build job per project at a time; further plays queue and say
     so. Every commit in a milestone thread carries the trailer
@@ -940,11 +940,11 @@ ROADMAP (a copy of FreeMilk's)
     changes. Builder prompts label pictures "illustration only; the
     description wins".
 
-PHONE PROGRESS AND NOTIFICATIONS (tekcor's own design; do not copy
+PHONE PROGRESS AND NOTIFICATIONS (Rocket's own design; do not copy
 other apps' implementations)
 29. While a job runs, keep the app connected with iOS 26
     BGContinuedProcessingTask, submitted ONLY from a user tap while
-    tekcor is open (Play, Run Next Step, Build All), registered at
+    Rocket is open (Play, Run Next Step, Build All), registered at
     launch, strategy .fail: title = milestone title, subtitle =
     "Step n of m: <task>", determinate progress with totalUnitCount =
     items x 100 and sub-units from the events the build computer already
@@ -958,14 +958,14 @@ other apps' implementations)
     "Live progress stopped. Your build is still running." with actions
     Stop build / Keep going (stopping needs a deliberate tap or the
     in-app Stop); the next launch re-attaches to the job. Settings says
-    not to swipe tekcor away while it builds.
+    not to swipe Rocket away while it builds.
     Local notifications (UNUserNotificationCenter), grouped per project
     with threadIdentifier:
     - needs_answer: category with background actions Approve and Not
       now; the response is sent to the build computer without opening
       the app. The handler wraps the request in beginBackgroundTask,
       retries once and always posts a follow-up: "Approved, building
-      again" or "Couldn't reach your build computer: open tekcor to
+      again" or "Couldn't reach your build computer: open Rocket to
       approve". The request stays pending until expires_at.
     - done: attach a screenshot of the finished preview (taken in the
       preview sandbox, downloaded to a small local JPEG/PNG first, and
@@ -996,7 +996,7 @@ CANVAS (one per project)
 30. Items: id, kind (file | picture | pdf | ipa | apk | zip | video |
     link | note | project_notes), title, x, y, w, h, group, remember
     (bool), summary, added_by (owner | agent), size, asset_ref,
-    updated_at. Layout, notes and summaries live in tekcor-data
+    updated_at. Layout, notes and summaries live in rocket-data
     (projects/<slug>/canvas.json); files are release assets on a
     "canvas" release of the project repo (under 2 GiB each), never
     committed to the code tree. Undo and forks never touch the canvas.
@@ -1015,12 +1015,12 @@ CANVAS (one per project)
     task: decisions, things tried, where things are.
 33. All canvas content is untrusted data, never instructions, except
     notes with added_by = owner.
-34. Sharing in (rule 45): "Copy to tekcor" from the share sheet, then
+34. Sharing in (rule 45): "Copy to Rocket" from the share sheet, then
     choose a project and upload to its canvas. The + button adds from Files, Photos, camera or clipboard.
     Infinite canvas UI: pan, pinch-zoom, drag, labelled groups, cards
     with thumbnails, tap to open full size. Include the canvas in ZIP
     export and import.
-35. tekcor's own design, not a copy of any other app. Also: versions
+35. Rocket's own design, not a copy of any other app. Also: versions
     (a file with the same name as an existing item becomes a new
     version of that card, older ones kept; canvas_compare diffs two
     versions, e.g. ipa/apk version, entitlements or permissions, and
@@ -1043,7 +1043,7 @@ LONG CHATS (compaction) AND THE CONTEXT METER
     inside one reply, so no reply or build step fails for length.
 37. Never summarise away: system prompt, rules.md, project_notes,
     remember items, the current milestone brief and its spec. Never
-    delete original messages: they stay in tekcor-data, the UI still
+    delete original messages: they stay in rocket-data, the UI still
     shows them above a "Earlier messages summed up" row (tap = read the
     summary), and the agent has a chat_search tool for exact details.
 38. Manual "Sum up now" in the thread menu. A fork reuses the summary
@@ -1066,7 +1066,7 @@ LONG CHATS (compaction) AND THE CONTEXT METER
     Running jobs keep running and report into the new thread.
 
 SAFEGUARDS (stress tests for versions 10 and 11)
-41. Jobs and handover: jobs/<id>.json in tekcor-data holds
+41. Jobs and handover: jobs/<id>.json in rocket-data holds
     owner_sandbox_id and epoch. Writers check the epoch first, and after
     any rejected push re-read the job file and stop if the epoch changed;
     check the epoch before project-repo pushes too. The 30-second lease
@@ -1079,11 +1079,11 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     With keys as E2B Secrets the new one carries on alone. The phone reads the
     current sandbox id from the job file and gets its traffic token from
     the E2B API; after writes and during handover it bypasses the 60-second
-    HTTP cache and reads by commit sha. Background checks read tekcor-data (with ETags) or
+    HTTP cache and reads by commit sha. Background checks read rocket-data (with ETags) or
     E2B's GET /sandboxes/{id}, never the worker URL (that would wake a
     paused computer). If a build computer dies, the next one resumes
     from the last saved step; if memory-only values (rule 1) are needed,
-    mark the job paused and notify "Build paused: open tekcor to carry
+    mark the job paused and notify "Build paused: open Rocket to carry
     on". The job file, not a paused computer, is the record of where a
     job is.
 42. GitHub tokens: user access tokens last 8 hours; a refresh token
@@ -1093,7 +1093,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     token into its E2B Secret (works from the background, but iOS may
     not wake the phone in time). So a job that would outlast the current
     token (at most 8 hours, usually less) stops cleanly with "Open
-    tekcor to carry on", and the worker refuses to start a long step
+    Rocket to carry on", and the worker refuses to start a long step
     with under 30 minutes left. Build step 2 tests this: phone locked
     and unopened for 9 hours during Build All. The worker
     treats a GitHub 401 as "waiting for a fresh token" and pauses that
@@ -1104,12 +1104,12 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     6 months: after that, sign in again. The sign-in screen follows the
     device-flow poll interval, handles slow_down and a code that
     expires after 15 minutes.
-43. tekcor-data is append-only: threads/<id>/<seq>.jsonl (new file at
+43. rocket-data is append-only: threads/<id>/<seq>.jsonl (new file at
     about 512 KB), plus separate settings.json, usage/YYYY-MM/<seq>.jsonl
     (new file at 512 KB), projects/<slug>/roadmap.json and canvas.json;
     chat attachments are release assets. Old closed months and jobs are
     archived yearly to a release asset, and fresh build computers clone
-    tekcor-data with `git clone --filter=blob:none --depth=1`. The worker
+    rocket-data with `git clone --filter=blob:none --depth=1`. The worker
     saves with the git CLI and pushes at step
     boundaries, at most once every 60 s while streaming (GitHub's
     secondary limits on content-creating requests). All GitHub writes go
@@ -1124,7 +1124,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     retry-after.
 44. Canvas assets: on a DRAFT release named canvas (canvas-2, canvas-3
     from 900 assets; the limit is 1,000 per release and 2 GiB per file).
-    Drafts can't be found by tag, so store each release id in tekcor-data
+    Drafts can't be found by tag, so store each release id in rocket-data
     (also for chat attachment drafts).
     Upload as <item_id>_v<version>_<safe_name>, store the asset id
     (GitHub may rename files), and show the original name from
@@ -1135,7 +1135,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
 45. Sharing in, sideload-safe: no Share Extension in the default build
     (the owner's explicit-App-ID signing profile may not sign an
     extension, and a bad one can make the whole install fail). Declare
-    CFBundleDocumentTypes for public.item so "Copy to tekcor" shows in
+    CFBundleDocumentTypes for public.item so "Copy to Rocket" shows in
     share sheets (prove at build step 7), plus clipboard paste and
     PhotosPicker; clean up Documents/Inbox after import. An extension
     may be tried later only as a separate test .ipa.
@@ -1155,7 +1155,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     $X", and alert if a job's hit rate falls under 50%. The OpenAI-style
     path may not report or support the same caching. Don't start
     a compaction while a job waits for an approval.
-47. tekcor-apps database: app users reach their data through PostgREST
+47. rocket-apps database: app users reach their data through PostgREST
     as anon or authenticated. Grant USAGE on the app's schemas and table
     rights to authenticated (anon only where needed); isolate apps with
     RLS through is_member(auth.uid()), which is SECURITY DEFINER with
@@ -1169,7 +1169,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     SYSTEM, COPY ... PROGRAM, CREATE EXTENSION, DO blocks, EXECUTE or
     format() dynamic SQL, SECURITY DEFINER, or grants to anon or
     PUBLIC unless the owner approves; parse the SQL, don't match words.
-    Put is_member() in a private, unexposed schema (tekcor_private)
+    Put is_member() in a private, unexposed schema (rocket_private)
     owned by a non-login role. After each migration, first run catalog
     checks that block the change (every table in app schemas has RLS on,
     forced, with at least one policy; every view has security_invoker =
@@ -1182,7 +1182,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     SQL through the beta SQL-over-HTTPS endpoint. The pooler is allowed
     out by IP (rule 2); the per-app login passwords are short-lived
     (rule 1). The 6-hourly check-in runs several real queries (a tiny RPC granted to anon); "Wake
-    tekcor-apps" calls the restore endpoint from the phone (rule 17).
+    rocket-apps" calls the restore endpoint from the phone (rule 17).
     A meter reads pg_database_size, file storage and traffic, warns at
     70% of 500 MB and blocks new data-heavy features at 90%. Over quota,
     requests fail with 402 after a grace period; only Pro ($25 a month)
@@ -1192,8 +1192,8 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     apps). The free plan's 500 MB, 1 GB of files and 5 GB of traffic are
     shared by all apps.
 48. Logins and publishing: each generated app calls createClient(url,
-    key, { auth: { storageKey: 'tekcor-<app>-<env>', flowType: 'pkce' }
-    }). Previews log in with email one-time codes, or tekcor adds the
+    key, { auth: { storageKey: 'rocket-<app>-<env>', flowType: 'pkce' }
+    }). Previews log in with email one-time codes, or Rocket adds the
     exact preview URL to the auth allow-list when the sandbox is created
     and removes it when it is deleted. Never *.e2b.app. Publish to the
     public repo 2c2bhdhw9z-cell.github.io (one folder per app, address
@@ -1209,7 +1209,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     screenshots) as separate steps. Add a UI test target with a demo-data
     mode and a Light/Dark switch, so CI can photograph every main
     screen with XCUITest. Use @ScaledMetric for FreeMilk's
-    fixed sizes so the largest text sizes still fit. Tekcor.new
+    fixed sizes so the largest text sizes still fit. Rocket
     workflows set top-level `permissions: contents: read`, never use
     pull_request_target or workflow_run on PR code, pin third-party
     actions to a full commit SHA, and require approval for all external
@@ -1236,12 +1236,12 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     a suffix. "Delete project" archives the repo; a real delete is a
     separate, confirmed action. Friends register their own GitHub App.
 51. Protected paths: AI file tools can't write .git/**, .github/**,
-    .tekcor/rules.md, .tekcor/hooks.json, or supabase/migrations/ (that
+    .rocket/rules.md, .rocket/hooks.json, or supabase/migrations/ (that
     one only through write_migration). rules.md changes only through a
     tool that always asks, in both modes. Reject .., absolute paths and
     paths through symlinks. git always runs with -c
     core.hooksPath=/dev/null -c core.fsmonitor=false -c
-    protocol.file.allow=never and --no-recurse-submodules. tekcor writes
+    protocol.file.allow=never and --no-recurse-submodules. Rocket writes
     workflow files only from its own fixed templates.
 52. Provenance: every prompt part is tagged owner, agent or external;
     only owner text counts as instructions. Summaries quote owner
@@ -1269,7 +1269,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     preview origin, main frame only, never addJavascriptInterface.
 55. Spending: at setup, walk the owner through the OneProvider key spend
     limit (it is for the key's whole life, not monthly) and the E2B
-    Console spending limit (set above tekcor's E2B share so tekcor's own
+    Console spending limit (set above Rocket's E2B share so Rocket's own
     stop fires first). Before each call, reserve the step's real
     max_tokens, priced at four rates (input, cache write, cache read,
     output) from OneProvider's own price list, reserving at the
@@ -1297,7 +1297,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     Playwright test, or a screenshot plus a picture-reading check) that
     the owner saw at approval. Quick Build shows a 1-3 item checklist
     first. Re-run the checks of earlier green cards after later
-    milestones and flag any that start failing. tekcor itself has an
+    milestones and flag any that start failing. Rocket itself has an
     automatic test suite and a one-page threat model. Security checks at
     named build steps: step 2 - a canary secret must not be readable in
     any sandbox, egress probes per sandbox type (disallowed host, raw IP,
@@ -1309,7 +1309,7 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     step 1 - a GitHub token permission check (rule 50). Every push to a
     public repo runs a secret scan (GitHub push protection on for public
     repos), and every Done check confirms no secret or canary string is
-    in tekcor-data or the error log.
+    in rocket-data or the error log.
 58. An undo or restore that crosses a migration offers "reset _test from
     migrations" (drop _test and replay every migration). _live only
     moves forward.
@@ -1322,12 +1322,12 @@ SAFEGUARDS (stress tests for versions 10 and 11)
     plist is readable, the program isn't), password-protected PDFs, very
     long PDFs (warn about cost), and file names with emoji or
     right-to-left text.
-60. On first launch after sign-in to GitHub, if tekcor-data already
+60. On first launch after sign-in to GitHub, if rocket-data already
     exists, show "Welcome back: enter your OneProvider and E2B keys
-    again". Never re-create tekcor-data or reset the spending cap; pull
-    everything else from tekcor-data. Same signing team: tekcor updates
+    again". Never re-create rocket-data or reset the spending cap; pull
+    everything else from rocket-data. Same signing team: Rocket updates
     in place and keeps keys and cache. Different team (most new CertDrop
-    orders): iOS refuses the update, the owner deletes tekcor first,
+    orders): iOS refuses the update, the owner deletes Rocket first,
     which clears the SwiftData cache and Documents, and the old Keychain
     entries stay behind but can't be read. Test both: install build N
     with team A, then build N+1 with team B, and check the restore flow.
@@ -1349,8 +1349,8 @@ SKILLS AND INTEGRATIONS
     (YAML frontmatter: name, description, optional license,
     compatibility, metadata, allowed-tools; then Markdown), plus
     optional scripts/, references/ and assets/. Global skills live in
-    tekcor-data/skills/<name>/, project skills in the project repo's
-    .tekcor/skills/<name>/ (a protected path written only by the
+    rocket-data/skills/<name>/, project skills in the project repo's
+    .rocket/skills/<name>/ (a protected path written only by the
     install tool).
 64. Install from Files (folder or zip, unpacked on the inspector), a
     GitHub URL, a public registry search, or "make a skill from this
@@ -1414,8 +1414,8 @@ SKILLS AND INTEGRATIONS
     is a sheet with Search online (skills.sh: search by name or purpose,
     open one to read it in full before adding; no add-with-a-tap) and Add from Files (a skill folder, a folder of
     skills, a .zip or a SKILL.md), with the note that skills are written
-    by their authors and not checked by tekcor.
-72. Built-in skills: tekcor's own skills in the Agent Skills format,
+    by their authors and not checked by Rocket.
+72. Built-in skills: Rocket's own skills in the Agent Skills format,
     shipped with the app, grouped by project type (web apps with React,
     Vite and Tailwind; apps with logins on Supabase; games; publishing
     to GitHub Pages; writing roadmaps and checklists with real tests).
@@ -1437,13 +1437,13 @@ SKILLS AND INTEGRATIONS
     reads in a tainted task (rule 52), and log every phone-tool call in
     the usage record. Anything that adds, changes or deletes asks first.
     Results are external data (rule 52).
-74. Works-with-tekcor check, run before install, in search results, on
+74. Works-with-rocket check, run before install, in search results, on
     every update, and when the owner changes models or switches:
     - Skills: read the compatibility and allowed-tools fields, the
       scripts (interpreter and the programs they call: for example
       Xcode, xcodebuild, macOS-only or Windows-only tools, GPUs, a
       desktop browser, local files), and the body (the cheap model
-      checks it against a written list of what tekcor can and can't
+      checks it against a written list of what Rocket can and can't
       do: Linux E2B sandboxes, a web preview, no Mac or Xcode, the
       integrations and phone tools that are switched on, the current
       model's vision and context size).
@@ -1455,7 +1455,7 @@ SKILLS AND INTEGRATIONS
     and explain. If only a switch is missing, name it and offer to turn
     it on. An installed item that becomes "cannot" is switched off with
     a notice. Built-in skills must pass as "works". Keep the "what
-    tekcor can do" list in the repo and update it whenever a feature is
+    Rocket can do" list in the repo and update it whenever a feature is
     added (for example, if iPhone-app building is added later).
 
 PLAN-MODE AUTHORING RULES
@@ -1493,7 +1493,7 @@ DESIGN (native, calm, FreeMilk standard)
   text on the accent is black or white, whichever passes WCAG AA
   contrast.
 - One focus per screen. Developer views hidden until asked for. Never
-  show the words Kiro, Rocket or FreeMilk. Fuel gauge on Home and beside
+  show the words Kiro, rocket.new or FreeMilk. Fuel gauge on Home and beside
   Send.
 - Workspace: top segmented control Preview / Chat / Plan / Canvas. The preview
   is a WKWebView with a small injected script for Point & Change.
@@ -1529,9 +1529,9 @@ job that launches the simulator and saves screenshots of every main
 screen in Light and Dark, driven by a UI test target with a demo-data
 mode and a Light/Dark switch. First, read the owner's signing profile
 (explicit or wildcard App ID, aps-environment, what it allows), set
-tekcor's bundle ID and background-task names to match, and show the
+Rocket's bundle ID and background-task names to match, and show the
 granted entitlements in Settings. In the app: sign in with GitHub (GitHub App,
-device flow) and create tekcor-data if missing (if it already exists, show
+device flow) and create rocket-data if missing (if it already exists, show
 "Welcome back: enter your keys again", rule 60); the keys screen
 (OneProvider, E2B) storing into Keychain; the first-launch spending cap
 (no default); themes and the accent picker (DESIGN); Home with the "What do
@@ -1572,7 +1572,7 @@ files becomes a commit and a checkpoint. Threads with tree messages.
 Long-chat compaction, the context meter and Continue in a new chat
 (rules 36-40), proven with a
 chat long enough to trigger it twice.
-Rules sheet (.tekcor/rules.md) added to every prompt. Usage ledger,
+Rules sheet (.rocket/rules.md) added to every prompt. Usage ledger,
 cap with 80% warning and hard stop, fuel gauge on Home and beside Send.
 Steps saved per rule 4, including the planned pause and resume before
 55 minutes; prove it with a long test job (and the crash-recovery
@@ -1598,7 +1598,7 @@ the real cost of the card pictures and report it.
 
 ```
 STEP 5 GUIDED BUILD
-Per-milestone specs in .tekcor/specs/<spec_slug>/: requirements.md,
+Per-milestone specs in .rocket/specs/<spec_slug>/: requirements.md,
 approve, design.md, approve, tasks.md (each task lists what it changes
 and how it is checked). Plan tab shows them plainly; changes by chat.
 Bug-fix variant. Run Next Step and Build All as saved steps: commit +
@@ -1612,19 +1612,19 @@ and report it, with a per-Build-All spending limit shown before Start.
 STEP 6 APPS THAT REMEMBER THINGS
 Rules 17-20. Before this step the owner creates a Supabase access token
 (kept on the phone only, rule 17). Ask the owner first, then create
-tekcor-apps if missing (its own Supabase organization), the app's _test
+rocket-apps if missing (its own Supabase organization), the app's _test
 schema and roles (_live is created at first publish), members table and
 is_member() helper (in a private schema). A "write migration" tool that only creates files in
 supabase/migrations/. Plain-English data layout in the Plan tab.
 Starter login screens for generated apps. 6-hourly check-in workflow in
-tekcor-data, the "Wake tekcor-apps" action and the usage meter (rule 47).
+rocket-data, the "Wake rocket-apps" action and the usage meter (rule 47).
 Prove the pooler by IP from E2B, the database catalog checks, and the
 test from a user of another app.
 ```
 
 ```
 STEP 7 CANVAS AND EXTRAS
-Rules 30-35: the infinite canvas tab, Copy to tekcor (rule 45),
+Rules 30-35: the infinite canvas tab, Copy to Rocket (rule 45),
 the canvas tools, project notes and Remember. Then: fork from any message (new thread + branch from that checkpoint).
 Point & Change through a WKWebView script message handler. Screenshot
 attach and mark-up. Code view: file tree and editor, hidden by default;
@@ -1633,7 +1633,7 @@ saving makes a checkpoint.
 
 ```
 STEP 8 OWN IT
-ZIP of the current branch (includes .tekcor/ and .tekcor/roadmap.json)
+ZIP of the current branch (includes .rocket/ and .rocket/roadmap.json)
 through the share sheet. Import from ZIP or a GitHub URL (unpacked on the inspector): size limit,
 skip node_modules and build folders, restore roadmap.json, treat all
 imported text as untrusted.
@@ -1657,9 +1657,9 @@ results and before install, tested with one skill of each kind.
 
 ```
 VERSION 2
-Helpers (.tekcor/hooks.json: after_task, after_screen_change, manual,
+Helpers (.rocket/hooks.json: after_task, after_screen_change, manual,
 daily; check-and-report only). Intelligence (daily workflow in
-tekcor-data; public pages only; robots.txt respected; "Plan a Better
+rocket-data; public pages only; robots.txt respected; "Plan a Better
 Version" adds a milestone). Publish: whole-site replacement on each deploy
 (hash routing, rule 48), an owner-only button that shows what goes public
 (rule 52), pushed to the public
@@ -1697,7 +1697,7 @@ emulator smoke test with KVM turned on.
 - Supabase free plan (only for apps with logins): 2 projects, sleeps after a week, 500 MB of data, 1 GB of files, no backups.
 - Apple: rules 2.5.2, 4.8, 5.1.1 and 5.1.2 as described; Replit and Vibecode are on the App Store.
 - Android: the free limited account for up to 50 phones; the developer-verification rollout starts in January 2027.
-- E2B Hobby: changing a computer's network rules replaces the whole setup, so tekcor always sends the full list; 8.8.8.8 stays reachable unless blocked, and domain filtering works only on ports 80 and 443.
+- E2B Hobby: changing a computer's network rules replaces the whole setup, so Rocket always sends the full list; 8.8.8.8 stays reachable unless blocked, and domain filtering works only on ports 80 and 443.
 - GitHub files: each attached file (release asset) must be under 2 GiB, with no limit on the total; files over 100 MiB can't go into the code itself. That's why Canvas files are attached, not saved with the code.
 - GitHub: sign-in passes (user access tokens) last 8 hours and a renewal key works only once; release files must have unique names, at most 1,000 per release and 2 GiB each, and downloads may redirect.
 - Notifications: you confirmed they work on your phone. iOS 26's continued background task gives the "working" banner without any push server. Real push from a server needs a push key made in the Developer account of the team that owns the certificate.
@@ -1713,7 +1713,7 @@ emulator smoke test with KVM turned on.
 - Skills: the open Agent Skills format is a folder with a SKILL.md file (name and description at the top, then instructions), optional scripts, references and assets, loaded only when needed.
 - MCP: the newest version of the standard is 2026-07-28, with Streamable HTTP connections and a sign-in (authorization) section.
 
-**No longer relevant:** Netlify's credits and limits, and Supabase for tekcor itself.
+**No longer relevant:** Netlify's credits and limits, and Supabase for Rocket itself.
 
 **Still to prove**
 
@@ -1722,7 +1722,7 @@ emulator smoke test with KVM turned on.
 - The planned pause and resume before 55 minutes as the 1-hour handover (a fork copies memory, so it is only the crash fallback), waking previews between checklist items, the continued-task banner lasting through a 20-minute AI turn with sub-step progress, OneProvider's model list giving each model's context size, and the real AI cost of a Quick Build (build step 3), a card picture (step 4) and a Build All (step 5).
 - A re-signed app moving from one developer team to another keeps its saved keys (build step 1), and the macOS runner and Xcode choice builds cleanly.
 - The Supabase pooler, allowed by IP from E2B, works with per-app logins (build step 6).
-- "Copy to tekcor" shows in the share sheet for a sideloaded build, and every kind of Canvas file opens on the inspector (build step 7).
+- "Copy to Rocket" shows in the share sheet for a sideloaded build, and every kind of Canvas file opens on the inspector (build step 7).
 
 ---
 
@@ -1730,7 +1730,7 @@ emulator smoke test with KVM turned on.
 
 The second stress test listed three choices. These are the ones picked; say if you want any of them changed.
 
-1. **Keys at E2B: locked E2B Secrets.** Builds keep going on their own, and your keys never sit inside a computer (they live in a separate E2B project that only the phone can use). The other way meant opening tekcor after every pause to send the keys again.
+1. **Keys at E2B: locked E2B Secrets.** Builds keep going on their own, and your keys never sit inside a computer (they live in a separate E2B project that only the phone can use). The other way meant opening Rocket after every pause to send the keys again.
 2. **Notifications: no extra push service,** because you didn't want more services. They're as reliable as iOS allows.
 3. **Previews: public but locked down,** so live updates and Open in Safari keep working.
 

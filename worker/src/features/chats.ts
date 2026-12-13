@@ -1,6 +1,6 @@
 import type { HMessage } from '../ai/harness.js'
 
-/** One chat of a project (projects/<slug>/chats.json in tekcor-data). The first chat's id is the project slug. */
+/** One chat of a project (projects/<slug>/chats.json in rocket-data). The first chat's id is the project slug. */
 export interface ChatEntry {
   id: string
   project_slug: string
@@ -47,5 +47,5 @@ export function cleanHistory(raw: unknown, max = 200): HMessage[] {
   return out
 }
 
-export const forkBranch = (id: string) => `tekcor-fork-${id.slice(0, 12)}`
-export const FORK_BRANCH = /^tekcor-fork-[a-z0-9-]{1,12}$/
+export const forkBranch = (id: string) => `rocket-fork-${id.slice(0, 12)}`
+export const FORK_BRANCH = /^rocket-fork-[a-z0-9-]{1,12}$/

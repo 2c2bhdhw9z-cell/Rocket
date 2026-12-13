@@ -8,7 +8,7 @@ import { git } from '../git.js'
 const run = promisify(execFile)
 
 /**
- * Own it (step 8): ZIP of the current branch including .tekcor/roadmap.json and the canvas layout;
+ * Own it (step 8): ZIP of the current branch including .rocket/roadmap.json and the canvas layout;
  * import from a ZIP or a public GitHub URL with a size limit, skipping node_modules and build
  * folders. Imported text is untrusted data.
  */
@@ -18,7 +18,7 @@ export const MAX_FILES = 20_000
 export const SKIP_IMPORT = /(^|\/)(node_modules|dist|build|\.next|\.git|\.DS_Store|__MACOSX|coverage|target)(\/|$)/
 
 export async function exportZip(projectDir: string, extras: Record<string, unknown>, opts: { allowFileProtocol?: boolean } = {}): Promise<{ file: string; bytes: number }> {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'tekcor-export-'))
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rocket-export-'))
   const tree = path.join(tmp, 'project')
   await fs.mkdir(tree)
   const tar = path.join(tmp, 'tree.tar')
@@ -56,7 +56,7 @@ export async function unpackZip(zipFile: string): Promise<Unpacked> {
     if (e.link) throw new Error('That ZIP contains links, which Rocket doesn\'t import.')
     if (e.name.startsWith('/') || e.name.split('/').includes('..') || e.name.includes('\\')) throw new Error('That ZIP has unsafe file names.')
   }
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tekcor-import-'))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rocket-import-'))
   const keep = entries.filter((e) => !e.name.endsWith('/') && !SKIP_IMPORT.test(e.name)).map((e) => e.name)
   // One shared top folder (GitHub-style zips) is stripped.
   const tops = new Set(keep.map((n) => n.split('/')[0]))
@@ -64,7 +64,7 @@ export async function unpackZip(zipFile: string): Promise<Unpacked> {
   for (let i = 0; i < keep.length; i += 500) await run('unzip', ['-q', '-o', zipFile, ...keep.slice(i, i + 500), '-d', dir])
   if (strip) {
     const inner = path.join(dir, strip)
-    const out = await fs.mkdtemp(path.join(os.tmpdir(), 'tekcor-import-'))
+    const out = await fs.mkdtemp(path.join(os.tmpdir(), 'rocket-import-'))
     for (const e of await fs.readdir(inner)) await fs.rename(path.join(inner, e), path.join(out, e))
     await fs.rm(dir, { recursive: true })
     return finish(out, keep.length, entries.length - keep.length)
@@ -74,7 +74,7 @@ export async function unpackZip(zipFile: string): Promise<Unpacked> {
 
 async function finish(dir: string, files: number, skipped: number): Promise<Unpacked> {
   const read = async (rel: string) => { try { return JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8')) } catch { return undefined } }
-  return { dir, files, skipped, roadmap: await read('.tekcor/roadmap.json'), canvas: await read('.tekcor/canvas.json') }
+  return { dir, files, skipped, roadmap: await read('.rocket/roadmap.json'), canvas: await read('.rocket/canvas.json') }
 }
 
 /** Only public github.com repositories, cloned shallow without submodules or hooks. */
@@ -86,7 +86,7 @@ export function parseGitHubUrl(raw: string): { owner: string; repo: string; ref?
 export async function cloneForImport(url: string, opts: { allowFileProtocol?: boolean; remote?: string } = {}): Promise<Unpacked> {
   const p = parseGitHubUrl(url)
   if (!p && !opts.remote) throw new Error('Use a github.com repository address.')
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tekcor-import-'))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rocket-import-'))
   const args = ['clone', '-q', '--depth=1', ...(p?.ref ? ['--branch', p.ref] : []), opts.remote ?? `https://github.com/${p!.owner}/${p!.repo}.git`, dir]
   await git(os.tmpdir(), args, opts)
   await fs.rm(path.join(dir, '.git'), { recursive: true, force: true })
@@ -120,12 +120,12 @@ export async function commitImport(projectDir: string, u: Unpacked, label: strin
  */
 export async function neutralise(dir: string) {
   const mv = async (from: string, to: string) => { try { await fs.rename(path.join(dir, from), path.join(dir, to)) } catch { /* absent */ } }
-  await mv('.tekcor/rules.md', '.tekcor/imported-rules.md')
-  await fs.rm(path.join(dir, '.tekcor', 'skills'), { recursive: true, force: true })
-  await fs.rm(path.join(dir, '.tekcor', 'hooks.json'), { force: true })
-  await fs.rm(path.join(dir, '.tekcor', 'roadmap.json'), { force: true })
-  await fs.rm(path.join(dir, '.tekcor', 'canvas.json'), { force: true })
+  await mv('.rocket/rules.md', '.rocket/imported-rules.md')
+  await fs.rm(path.join(dir, '.rocket', 'skills'), { recursive: true, force: true })
+  await fs.rm(path.join(dir, '.rocket', 'hooks.json'), { force: true })
+  await fs.rm(path.join(dir, '.rocket', 'roadmap.json'), { force: true })
+  await fs.rm(path.join(dir, '.rocket', 'canvas.json'), { force: true })
   // Specs come along, but never their approvals.
-  for (const spec of await fs.readdir(path.join(dir, '.tekcor', 'specs')).catch(() => [] as string[])) await fs.rm(path.join(dir, '.tekcor', 'specs', spec, 'status.json'), { force: true })
+  for (const spec of await fs.readdir(path.join(dir, '.rocket', 'specs')).catch(() => [] as string[])) await fs.rm(path.join(dir, '.rocket', 'specs', spec, 'status.json'), { force: true })
   await mv('.github/workflows', '.github/imported-workflows-switched-off')
 }

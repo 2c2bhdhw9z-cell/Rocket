@@ -11,7 +11,7 @@ describe('request bodies', () => {
     const bytes = Buffer.from(JSON.stringify({ message: 'Make it 🙂 你好' }), 'utf8')
     const cut = bytes.indexOf(Buffer.from('🙂')) + 2
     await new Promise<void>((resolve, reject) => {
-      const req = http.request({ port, method: 'POST', path: '/x', headers: { 'x-tekcor-secret': 's3cret', 'content-type': 'application/json', 'content-length': bytes.length } }, (res) => { res.resume(); res.on('end', resolve) })
+      const req = http.request({ port, method: 'POST', path: '/x', headers: { 'x-rocket-secret': 's3cret', 'content-type': 'application/json', 'content-length': bytes.length } }, (res) => { res.resume(); res.on('end', resolve) })
       req.on('error', reject)
       req.write(bytes.subarray(0, cut))
       setTimeout(() => req.end(bytes.subarray(cut)), 30)

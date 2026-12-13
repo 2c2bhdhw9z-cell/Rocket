@@ -3,7 +3,7 @@ import { checkPassed } from './guided.js'
 import { scrub } from '../security/scrub.js'
 
 /**
- * Helpers (version 2): small checks the owner sets up, kept in .tekcor/hooks.json (a protected
+ * Helpers (version 2): small checks the owner sets up, kept in .rocket/hooks.json (a protected
  * path the AI can't write). They run after each build, after a screen file changes, when the owner
  * taps Run, or once a day. They only run a check command on the preview computer and report;
  * they never change, delete or publish anything.

@@ -13,10 +13,10 @@ describe('protected paths (rule 51)', () => {
   it('allows normal files', () => {
     expect(safeProjectPath(root, 'src/App.tsx', { forWrite: true })).toBe(path.join(root, 'src/App.tsx'))
   })
-  it.each(['../x', '/etc/passwd', 'a/../../b', '.git/config', '.github/workflows/x.yml', '.tekcor/rules.md', '.tekcor/hooks.json', 'supabase/migrations/1.sql'])(
+  it.each(['../x', '/etc/passwd', 'a/../../b', '.git/config', '.github/workflows/x.yml', '.rocket/rules.md', '.rocket/hooks.json', 'supabase/migrations/1.sql'])(
     'refuses %s for writes', (p) => { expect(() => safeProjectPath(root, p, { forWrite: true })).toThrow(PathError) })
   it('lets the AI read rules.md but not write it', () => {
-    expect(() => safeProjectPath(root, '.tekcor/rules.md', { forWrite: false })).not.toThrow()
+    expect(() => safeProjectPath(root, '.rocket/rules.md', { forWrite: false })).not.toThrow()
   })
   it('refuses paths through symlinks', () => {
     fs.symlinkSync('/etc', path.join(root, 'link'))
@@ -68,7 +68,7 @@ describe('auth and approvals (rule 2, 54)', () => {
 
 describe('canary secret (rule 57)', () => {
   it('is not readable from a sandbox environment', () => {
-    expect(CANARY_SECRET.startsWith('tekcor-canary-')).toBe(true)
+    expect(CANARY_SECRET.startsWith('rocket-canary-')).toBe(true)
     expect(canaryIsReadable({ })).toBe(false)
     expect(canaryIsReadable({ [CANARY_ENV]: CANARY_SECRET })).toBe(true)
     expect(canaryIsReadable(process.env)).toBe(false)

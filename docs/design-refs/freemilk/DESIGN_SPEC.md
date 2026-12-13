@@ -1,6 +1,6 @@
-# tekcor design spec (quality bar: FreeMilk)
+# Rocket design spec (quality bar: FreeMilk)
 
-FreeMilk is the **quality bar**, not a template. tekcor matches its level of craft (dark, glassy, calm,
+FreeMilk is the **quality bar**, not a template. Rocket matches its level of craft (dark, glassy, calm,
 generous spacing, one bright accent, pill buttons, glass sheets) but keeps its own layout details, its own
 fuel gauge (never a milk bottle or cup), its own theme selector (never shelves of drinks), and never shows the
 names FreeMilk, Kiro or Rocket.
@@ -43,7 +43,7 @@ PNG screenshots where possible, because the video is HDR-shifted (about 8% darke
 | Project Details | small caps section headers 13 pt secondary, rows radius 18 on `#333234`, toggles in accent |
 | File browser | monospaced 15 pt names, accent folder icons, hairline `#161616` dividers, 52 pt rows; bottom: branch pill (accent), + circle, "Search files" glass pill |
 
-## 2. tekcor's own design (what the app implements)
+## 2. Rocket's own design (what the app implements)
 
 ### Tokens (`Design/Theme.swift`, `TK`)
 - Page: black in Dark, white in Light, tinted in Soft Matcha / Warm Paper. Dark is the reference look.
@@ -57,11 +57,11 @@ PNG screenshots where possible, because the video is HDR-shifted (about 8% darke
 
 ### Home
 - Top right: three glass controls: a **fuel pill** (fuel icon + "$37" left this month), **Import** (tray.and.arrow.down), **…** (opens the Settings sheet).
-- **Fuel gauge** (tekcor's own, flat): a 56 pt open 270° arc, 5 pt stroke, accent on a 12% track, the percent left inside (13 pt semibold), with "Fuel" and "$X of $Y left" beside it. Orange from 80% used, red at 100%. Brett's rule: no glass, jar, bottle, cup or other skeuomorphic vessel anywhere in the app. The composer uses a 22 pt version without the label.
+- **Fuel gauge** (Rocket's own, flat): a 56 pt open 270° arc, 5 pt stroke, accent on a 12% track, the percent left inside (13 pt semibold), with "Fuel" and "$X of $Y left" beside it. Orange from 80% used, red at 100%. Brett's rule: no glass, jar, bottle, cup or other skeuomorphic vessel anywhere in the app. The composer uses a 22 pt version without the label.
 - "Hello, Brett" 32 pt semibold, a third of the way down.
 - Projects (pinned first): header row (badge, name, chevron.down menu: Pin, Rename, Delete), then "+ New chat" in the accent, then the project's latest message row with its time.
 - Bottom: glass capsule with **Projects** and **Integrations**, and an accent **New** pill.
-- Empty state: a quiet line under the greeting: "Tap New and describe an app. tekcor plans it and builds it."
+- Empty state: a quiet line under the greeting: "Tap New and describe an app. Rocket plans it and builds it."
 
 ### New chat (full-screen sheet)
 - X circle (accent glyph), "New chat" title, Import circle.
@@ -78,7 +78,7 @@ PNG screenshots where possible, because the video is HDR-shifted (about 8% darke
 - Roadmap finished: capsule bar with tick, text and accent "More Ideas".
 
 ### Roadmap (always dark)
-- Sheet over the chat, chat dimmed behind; grabber; cards per the measurements above; tekcor tints the open milestone's card with the accent at 18%; play circle in the accent until done, then a green tick.
+- Sheet over the chat, chat dimmed behind; grabber; cards per the measurements above; Rocket tints the open milestone's card with the accent at 18%; play circle in the accent until done, then a green tick.
 
 ### Files
 - Monospaced list from GitHub (Contents API on the project branch), accent folder icons, hairline dividers; file view is monospaced text; bottom: branch pill, "Search files" field.
@@ -90,11 +90,11 @@ PNG screenshots where possible, because the video is HDR-shifted (about 8% darke
 - Glass sheet inset 10 pt, radius 40: Sign out pill + X circle; name 28 bold + "@login · GitHub".
 - Rows radius 22: GitHub account (logo, status, accent pill), Keys (OneProvider, E2B), Monthly cap (value), Build computer (status), Models, **Appearance** (System/Light/Dark segmented + "Look" → theme selector), Supabase, Signing, Privacy (accent link), Version.
 
-### Theme selector (tekcor's own: "Look")
+### Theme selector (Rocket's own: "Look")
 - Glass sheet, title "Look" 28 bold, caption "THEME AND COLOUR".
 - Horizontal carousel of large glass swatch cards (180 x 300, radius 28): each card is a live mini-preview of Home (page colour, flat fuel arc, "Hello", two rows, New pill) in the current accent; the selected card has a 3 pt accent ring and a tick; snapping, `.selection` haptic.
 - Colour: one row of circles (presets + Custom with Apple's picker), selected ring, live update everywhere.
 
 ## 3. Comparisons
-`docs/design-refs/compare/*.jpg` put a reference on the left and tekcor on the right. They are a quality
+`docs/design-refs/compare/*.jpg` put a reference on the left and Rocket on the right. They are a quality
 bar check (spacing, hierarchy, contrast, materials), not a pixel match.

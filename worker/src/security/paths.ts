@@ -5,12 +5,12 @@ import fs from 'node:fs'
 export const PROTECTED = [
   /^\.git(\/|$)/,
   /^\.github(\/|$)/,
-  /^\.tekcor\/rules\.md$/,
-  /^\.tekcor\/hooks\.json$/,
-  /^\.tekcor\/skills(\/|$)/,
+  /^\.rocket\/rules\.md$/,
+  /^\.rocket\/hooks\.json$/,
+  /^\.rocket\/skills(\/|$)/,
   /^supabase\/migrations(\/|$)/,
-  /^\.tekcor\/specs\/[^/]+\/status\.json$/,
-  /^\.tekcor\/roadmap\.json$/,
+  /^\.rocket\/specs\/[^/]+\/status\.json$/,
+  /^\.rocket\/roadmap\.json$/,
 ]
 
 export class PathError extends Error {}

@@ -100,7 +100,7 @@ export class McpClient {
   }
 
   async connect() {
-    const r = await this.rpc('initialize', { protocolVersion: '2026-07-28', capabilities: {}, clientInfo: { name: 'tekcor', version: '0.1.0' } })
+    const r = await this.rpc('initialize', { protocolVersion: '2026-07-28', capabilities: {}, clientInfo: { name: 'rocket', version: '0.1.0' } })
     await this.rpc('notifications/initialized', undefined, true)
     return r
   }

@@ -6,7 +6,7 @@ import { classifyProviderError } from '../src/ai/providers.js'
 import { WriteQueue } from '../src/store/writeQueue.js'
 
 describe('compaction point (rule 46) matches the phone', () => {
-  it('same numbers as TekcorCore', () => {
+  it('same numbers as RocketCore', () => {
     expect(compactionPoint(200_000, 16_000)).toBe(160_000)
     expect(compactionPoint(undefined, 8_000)).toBe(102_400)
     expect(compactionPoint(32_000, 4_000)).toBe(25_200)

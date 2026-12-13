@@ -9,7 +9,7 @@ export interface UndoPreview { branch: string; files: string[]; reverted: string
 export async function prepareUndo(dir: string, milestoneId: string, shas: string[], opts: { allowFileProtocol?: boolean } = {}): Promise<UndoPreview> {
   const g = (a: string[]) => git(dir, a, opts)
   const base = await g(['rev-parse', '--abbrev-ref', 'HEAD'])
-  const branch = `tekcor-undo-${milestoneId.slice(0, 8)}`
+  const branch = `rocket-undo-${milestoneId.slice(0, 8)}`
   await g(['branch', '-f', branch, 'HEAD'])
   await g(['checkout', '-q', branch])
   const known = new Set((await g(['rev-list', 'HEAD'])).split('\n'))

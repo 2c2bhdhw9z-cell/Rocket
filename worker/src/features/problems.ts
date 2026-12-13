@@ -2,7 +2,7 @@ import type { DataRepo } from '../store/dataRepo.js'
 
 export type ProblemEntry = { at: string; job?: string; kind?: string; message: string; slug?: string }
 
-/** The error list in tekcor-data (errors/*.jsonl), newest first, optionally for one project. */
+/** The error list in rocket-data (errors/*.jsonl), newest first, optionally for one project. */
 export async function readProblems(data: DataRepo, slug?: string, limit = 100): Promise<ProblemEntry[]> {
   const rows = await data.readLines('errors')
   const out: ProblemEntry[] = []

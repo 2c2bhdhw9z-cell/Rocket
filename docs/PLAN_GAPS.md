@@ -18,7 +18,7 @@ Closed in the following 7 Dec batch (Point & Change, model test, weekly backup, 
 
 ## Still Partial
 
-- Lost-phone steps and the honest-limits note (banner timing, don't swipe tekcor away) are still absent from Settings. They were removed earlier at request (t64u). (Part 5B; Part 4.1)
+- Lost-phone steps and the honest-limits note (banner timing, don't swipe Rocket away) are still absent from Settings. They were removed earlier at request (t64u). (Part 5B; Part 4.1)
 
 ## Now Built (were Missing)
 
@@ -29,7 +29,7 @@ Closed in the following 7 Dec batch (Point & Change, model test, weekly backup, 
 - "Live progress stopped. Your build is still running." with Stop build and Keep going. (Part 4.1)
 - "Raise cap and carry on" after "Paused: monthly cap reached". (Part 5C)
 - E2B credit-left gauge and the warning below $20 (an estimate; E2B has no balance API). (Part 5C; Part 6)
-- Once-a-day check of tekcor's spending record against the OneProvider balance. (Part 5C)
+- Once-a-day check of Rocket's spending record against the OneProvider balance. (Part 5C)
 - More than one AI connection (OpenRouter, Anthropic, OpenAI, Google, Custom). (Part 5E)
 - Backup connection used when the main one is down. (Part 5E)
 - Planning model and picture model choices. (Part 5E)
@@ -39,10 +39,10 @@ Closed in the following 7 Dec batch (Point & Change, model test, weekly backup, 
 - Canvas: Paste from the clipboard. (Part 3 Step 8)
 - Picture cost estimate before a Roadmap is written. (Part 3 Step 2)
 - Quick Build 1–3 item checklist with a test on each item, shown before Start building. (Part 3 Step 2)
-- Problems list in tekcor-data (`errors/*.jsonl`, GET /problems), shown in the project menu. (Part 5G)
+- Problems list in rocket-data (`errors/*.jsonl`, GET /problems), shown in the project menu. (Part 5G)
 - Point & Change: tap or circle an element in the preview and say what to change. (Part 3 Step 4; Step 7 prompt)
 - Model test when a key is added: chat, tools, pictures, and how much it can read. A model that fails the tool test is remembered and may plan but not build. (Part 5E item 6)
-- Weekly encrypted backup of tekcor-data, projects and the Canvas list to Files (On My iPhone > tekcor) or iCloud Drive. (Part 5B)
+- Weekly encrypted backup of rocket-data, projects and the Canvas list to Files (On My iPhone > Rocket) or iCloud Drive. (Part 5B)
 - Live database: `_live` is created at first Publish, a dump is encrypted and stored as a time-limited release asset, then pending migrations are applied. `schema(..., live:)` is used; the test `is_member` helper is not overwritten. (Part 3 Step 5; Part 5H; VERSION 2)
 
 ## Now Built (were Partial)
@@ -51,15 +51,15 @@ Closed in the following 7 Dec batch (Point & Change, model test, weekly backup, 
 - "Make a skill from this chat" (menu + `/skills/draft`). (Part 3 Step 9)
 - Fuel gauge at the top of Home. (Part 3 Step 1)
 - Certificate expiry warnings at 30, 7 and 1 days (banner on Home). (Part 4.1)
-- Code editor: Save writes one file as a checkpoint (including projects that live on a tekcor-data branch). (Part 3 Step 4; Step 7 prompt)
+- Code editor: Save writes one file as a checkpoint (including projects that live on a rocket-data branch). (Part 3 Step 4; Step 7 prompt)
 - History sheet: lists checkpoints from the worker's /history, with "Go back to this point". (Part 3 Step 4)
 - MCP ready-made short list on Connect a tool. (Part 3 Step 9)
 - Settings list of allowed tools with a Revoke button. (Part 5L)
 - Canvas, what the AI can open: pictures are shown; PDFs include page pictures; videos include a still; public links are fetched (https only); .ipa and .apk include name, version and permissions. (Part 3 Step 8)
-- Canvas sealed inspector: files are streamed into the tekcor-inspector computer (no keys, no internet, no DNS) and opened there. Link fetch stays on the build computer. (Part 3 Step 8; Part 5J)
+- Canvas sealed inspector: files are streamed into the rocket-inspector computer (no keys, no internet, no DNS) and opened there. Link fetch stays on the build computer. (Part 3 Step 8; Part 5J)
 - Canvas search: the AI has a `canvas_search` tool. (Part 3 Step 8)
 - Canvas versions: `canvas_compare` shows what changed. (Part 3 Step 8)
 - Searching old messages: the AI has `search_old_messages` over saved chats, including summaries. (Part 3 Step 4; Part 5K)
-- MCP sign-in: OAuth with Protected Resource Metadata, the resource parameter, PKCE and the iss check (MCP 2026-07-28). Tokens go to the Keychain and an E2B Secret. Redirect is `tekcor://mcp-oauth`. (Part 3 Step 9; Part 5L)
+- MCP sign-in: OAuth with Protected Resource Metadata, the resource parameter, PKCE and the iss check (MCP 2026-07-28). Tokens go to the Keychain and an E2B Secret. Redirect is `rocket://mcp-oauth`. (Part 3 Step 9; Part 5L)
 - Publish: each deploy rebuilds the whole site with every published app, base `'./'`, hash routing and a root 404.html. (Part 3 Step 6; VERSION 2)
 - Security test suite: canary secret, egress-probe and push-protection checks. (Part 5B; Part 5F)

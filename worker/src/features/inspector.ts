@@ -28,10 +28,10 @@ const PROXY_KEY = 'injected-by-e2b-egress-proxy'
 /** Builds the E2B sandbox create body for the sealed inspector template. */
 export function inspectorCreateBody() {
   return {
-    templateID: 'tekcor-inspector',
+    templateID: 'rocket-inspector',
     timeout: 900,
     autoPause: true,
-    metadata: { app: 'tekcor', kind: 'inspector' },
+    metadata: { app: 'rocket', kind: 'inspector' },
     network: DENY_ALL,
   }
 }
@@ -179,9 +179,9 @@ async function runInspect(box: InspectorBox, title: string, bytes: Buffer) {
   const dir = '/tmp/inspect-in'
   const out = '/tmp/inspect-out'
   const path = `${dir}/${safe}`
-  await box.files.write('/tmp/tekcor-inspect.py', INSPECT_SCRIPT)
+  await box.files.write('/tmp/rocket-inspect.py', INSPECT_SCRIPT)
   await box.files.write(path, bytes)
-  const r = await box.commands.run(`python3 /tmp/tekcor-inspect.py ${shell(path)} ${shell(out)}`, { timeoutMs: 120_000 })
+  const r = await box.commands.run(`python3 /tmp/rocket-inspect.py ${shell(path)} ${shell(out)}`, { timeoutMs: 120_000 })
   const raw = await readText(box, `${out}/result.json`)
   if (!raw) {
     return { text: (r.stdout || r.stderr || 'The inspector had nothing to say.').slice(0, 20_000) }
@@ -243,7 +243,7 @@ export class HookInspector implements Inspector {
     const path = `/tmp/inspect${ext.replace(/[^.a-zA-Z0-9]/g, '')}`
     await this.calls.upload(this.id, this.domain, this.token, path, bytes)
     if (this.readLocal) return this.readLocal(title, bytes)
-    const r = await this.calls.run(this.id, this.domain, this.token, `python3 /tmp/tekcor-inspect.py ${path} /tmp/inspect-out`)
+    const r = await this.calls.run(this.id, this.domain, this.token, `python3 /tmp/rocket-inspect.py ${path} /tmp/inspect-out`)
     return { text: r.stdout || r.stderr }
   }
 }
