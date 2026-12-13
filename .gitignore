@@ -1,0 +1,8 @@
+.build/
+node_modules/
+worker/dist/
+*.xcodeproj/
+DerivedData/
+.DS_Store
+build/
+.swiftpm/

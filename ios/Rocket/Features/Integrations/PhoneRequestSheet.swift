@@ -1,0 +1,136 @@
+import SwiftUI
+import PhotosUI
+import EventKit
+
+/// The owner approves each phone read: the dates and calendars for a calendar read, or picks photos.
+struct PhoneRequestSheet: View {
+    let request: PhoneRequest
+    var answer: (Bool, String?, String?, [[String: String]]?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var busy = false
+    @State private var pickingFiles = false
+    @State private var files: [PickedFile] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(title).tkFont(17, weight: .semibold)
+                Spacer()
+                Button("Don't share") { answer(false, nil, "The owner said no on the phone.", nil); dismiss() }
+            }
+            Text(detail).tkFont(15).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if request.tool == "phone_calendar_events" {
+                let cals = PhoneTools.store.calendars(for: .event).map(\.title)
+                if !cals.isEmpty {
+                    Text("From: \(cals.joined(separator: ", "))").tkFont(13).foregroundStyle(.secondary).lineLimit(3)
+                }
+                Text("Only each event's title, times and calendar name are shared.").tkFont(12).foregroundStyle(.tertiary)
+            }
+            if request.tool == "phone_contacts_pick" {
+                Text(request.fields.isEmpty ? "Only each contact's name is shared." : "Shared for each contact: name, \(request.fields.joined(separator: ", ")).")
+                    .tkFont(12).foregroundStyle(.tertiary)
+            }
+            if request.tool == "phone_location_now" {
+                Text((request.inputBools["precise"] ?? false) ? "Shares your town and your position to about 10 metres, this once." : "Shares your town and your position to about 1 km, this once.")
+                    .tkFont(12).foregroundStyle(.tertiary)
+            }
+            if request.tool == "phone_photos_pick" {
+                PhotosPicker(selection: $picked, maxSelectionCount: request.limit, matching: .images) {
+                    Label(picked.isEmpty ? "Pick \(request.limit == 1 ? "a photo" : "up to \(request.limit) photos")" : "\(picked.count) picked", systemImage: "photo.on.rectangle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                Text("Saved into the project as JPEGs, without location data.").tkFont(12).foregroundStyle(.tertiary)
+            }
+            if request.tool == "phone_files_pick" {
+                Button { pickingFiles = true } label: {
+                    Label(files.isEmpty ? "Pick \(request.limit == 1 ? "a file" : "up to \(request.limit) files")" : files.map(\.name).joined(separator: ", "), systemImage: "folder")
+                        .lineLimit(2).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                Text("Saved into the project with their names.").tkFont(12).foregroundStyle(.tertiary)
+            }
+            Button {
+                Task { await share() }
+            } label: { Text(busy ? "Sharing…" : request.tool == "phone_contacts_pick" ? "Pick contacts" : request.tool == "phone_location_now" ? "Share my location now" : "Share").frame(maxWidth: .infinity) }
+            .buttonStyle(AccentPillStyle(height: 44))
+            .disabled(busy || (request.tool == "phone_photos_pick" && picked.isEmpty) || (request.tool == "phone_files_pick" && files.isEmpty))
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .interactiveDismissDisabled(busy)
+        .sheet(isPresented: $pickingFiles) {
+            DocumentPicker(multiple: request.limit > 1, folders: false) { f in files = Array(f.prefix(request.limit)) }.ignoresSafeArea()
+        }
+    }
+
+    private var title: String {
+        switch request.tool {
+        case "phone_calendar_events": return "Share your calendar?"
+        case "phone_reminders_list": return "Share your reminders?"
+        case "phone_contacts_pick": return "Pick contacts for Rocket"
+        case "phone_location_now": return "Share my location now?"
+        case "phone_files_pick": return "Pick files for Rocket"
+        default: return "Pick photos for Rocket"
+        }
+    }
+
+    private var detail: String {
+        switch request.tool {
+        case "phone_calendar_events":
+            guard let range = PhoneTools.calendarRange(request) else { return "Rocket wants to read your calendar." }
+            let (a, b) = range
+            return "Rocket wants to read your events from \(a.formatted(date: .abbreviated, time: .omitted)) to \(b.addingTimeInterval(-1).formatted(date: .abbreviated, time: .omitted))."
+        case "phone_reminders_list":
+            return (request.inputBools["include_done"] ?? false) ? "Rocket wants to read all your reminders, including done ones." : "Rocket wants to read the reminders you haven't done yet."
+        case "phone_contacts_pick":
+            return "For \(request.input["reason"] ?? "your app"). Pick up to \(request.limit)."
+        default:
+            return "For \(request.input["reason"] ?? "your app")."
+        }
+    }
+
+    private func share() async {
+        busy = true
+        defer { busy = false }
+        if request.tool == "phone_photos_pick" {
+            var files: [[String: String]] = []
+            var total = 0
+            for (i, item) in picked.enumerated() {
+                guard let raw = try? await item.loadTransferable(type: Data.self), let jpg = PhoneTools.jpeg(raw) else { continue }
+                // The build computer takes up to 5 MB per message.
+                if total + jpg.count * 4 / 3 > 4_500_000 { break }
+                total += jpg.count * 4 / 3
+                files.append(["name": "photo-\(i + 1)", "b64": jpg.base64EncodedString()])
+            }
+            answer(true, nil, nil, files)
+        } else if request.tool == "phone_files_pick" {
+            var out: [[String: String]] = []
+            var total = 0
+            for f in files {
+                // The build computer takes up to 5 MB per answer.
+                if total + f.data.count * 4 / 3 > 4_500_000 { break }
+                total += f.data.count * 4 / 3
+                out.append(["name": f.name, "b64": f.data.base64EncodedString()])
+            }
+            if out.isEmpty { answer(false, nil, files.isEmpty ? "The owner picked no files." : "Those files are too big to send (5 MB at most).", nil) }
+            else { answer(true, nil, nil, out) }
+        } else if request.tool == "phone_contacts_pick" {
+            let chosen = Array(await ContactPicking.shared.pick().prefix(request.limit))
+            if chosen.isEmpty { answer(false, nil, "The owner picked no contacts.", nil) }
+            else { answer(true, PhoneTools.describe(chosen, fields: request.fields), nil, nil) }
+        } else if request.tool == "phone_location_now" {
+            let precise = request.inputBools["precise"] ?? false
+            if let l = await LocationOnce.shared.current(precise: precise) {
+                answer(true, await LocationOnce.describe(l, precise: precise), nil, nil)
+            } else {
+                answer(false, nil, "The iPhone couldn't get a location (Location may be off for Rocket in Settings).", nil)
+            }
+        } else {
+            let r = await PhoneTools.run(request)
+            answer(r.ok, r.result, r.error, nil)
+        }
+        dismiss()
+    }
+}

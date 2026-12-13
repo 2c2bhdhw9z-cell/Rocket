@@ -1,0 +1,554 @@
+import Foundation
+import Security
+import RocketCore
+
+/// One live line from the build computer, shown in the chat while a change is building.
+struct WorkerEvent: Identifiable, Equatable {
+    /// The tool a progress step came from.
+    var tool: String?
+    let id = UUID()
+    var type: String
+    var text: String
+    var jobId: String
+    var requestId: String?
+    var actionHash: String?
+    var commitSha: String?
+    var costUsd: Double?
+    var threadId: String?
+    var replyId: String?
+    /// The API's token count for this chat after the reply (context meter).
+    var contextTokens: Int?
+    /// A Plan Mode reply (it gets Implement).
+    var plan = false
+    /// The job's own result status (paused_cap, passed…).
+    var status: String?
+    var roadmapFinished = false
+}
+
+/// The phone's side of the build computer (build step 2): creates, wakes and talks to it.
+/// Keys never go to it directly: the phone stores them as locked E2B Secrets that E2B adds
+/// to outgoing requests (rule 1).
+@MainActor
+@Observable
+final class BuildComputer {
+    enum Status: Equatable { case notSetUp, working(String), ready, failed(String) }
+
+    static let templateID = "rocket-worker"
+    var status: Status = .notSetUp
+    /// The real reason behind the last failure, shown under "Details".
+    var failureDetail: String?
+    var events: [String: [WorkerEvent]] = [:]
+    /// Tool names each running job used (to tell a clone or a plain answer from a new app version).
+    var jobTools: [String: [String]] = [:]
+    /// Jobs that build by their nature (play a milestone, publish): they show "Building" from the start.
+    var buildJobs: Set<String> = []
+    /// True only while the run really changes the app (it has written a file or run a build step, or it is a build job).
+    /// A question answered by looking, searching and reading never shows a building state.
+    func isBuilding(_ slug: String) -> Bool {
+        guard let job = runningJob[slug] else { return false }
+        return buildJobs.contains(job) || RunOutcome.changesFiles(tools: jobTools[job] ?? [])
+    }
+    var runningJob: [String: String] = [:] {
+        didSet {
+            // The screenshot run shows a build without a Lock Screen card or a notification prompt.
+            guard !LaunchOptions.demo else { return }
+            for (slug, job) in runningJob where oldValue[slug] != job {
+                live.start(job: job, slug: slug, project: projectName?(slug) ?? slug)
+                Notifier.shared.askOnce()
+            }
+        }
+    }
+    @ObservationIgnored let live = LiveBuilds()
+    /// Jobs whose end was already shown, so an end read back after a reconnect never shows twice.
+    @ObservationIgnored private var endedJobs: Set<String> = []
+    /// Set by the app so the Lock Screen card shows the project's name.
+    @ObservationIgnored var projectName: ((String) -> String?)?
+    var models: [ProviderModel] = []
+    /// Why the model list couldn't load (shown in the model picker with Try again).
+    var modelsProblem: String?
+
+    private var sandbox: E2BSandbox?
+    private var socket: URLSessionWebSocketTask?
+    private var heartbeat: Task<Void, Never>?
+
+    var sandboxId: String? {
+        get { UserDefaults.standard.string(forKey: "bc.sandbox") }
+        set { UserDefaults.standard.set(newValue, forKey: "bc.sandbox") }
+    }
+
+    var isReady: Bool { status == .ready }
+
+    // MARK: Set up
+
+    /// Rule 50: the build computer never gets a token that can administer repositories.
+    func blocker(for app: AppModel) -> String? {
+        if app.demo { return nil }
+        guard app.token != nil else { return "Sign in to GitHub first." }
+        // Either sign-in can build: the build computer only ever gets git access for the owner's repos
+        // (no GitHub API key there; see BuildComputerNetwork).
+        if !Keychain.has(.oneproviderKey) { return "Add your OneProvider key in Settings." }
+        if !Keychain.has(.e2bKeysProjectKey) { return "Add your E2B keys-project key in Settings." }
+        return nil
+    }
+
+    /// Ready to use, setting it up first when needed (or waiting for a setup already under way).
+    /// Failures stay on `status`, which the chat shows with a Try again button.
+    func ensureReady(_ app: AppModel) async -> Bool {
+        if app.demo { return false }
+        if isReady { return true }
+        if case .working = status {
+            while case .working = status { try? await Task.sleep(for: .milliseconds(400)) }
+            return isReady
+        }
+        await setUp(app)
+        return isReady
+    }
+
+    func setUp(_ app: AppModel) async {
+        if case .working = status { return }
+        if app.demo { status = .failed("Demo mode: no build computer."); return }
+        if let b = blocker(for: app) { status = .failed(b); return }
+        guard let e2bKey = Keychain.get(.e2bKeysProjectKey), let ai = Keychain.get(.oneproviderKey), let gh = app.token?.accessToken else { return }
+        let e2b = E2BAPI(apiKey: e2bKey)
+        do {
+            failureDetail = nil
+            status = .working("Locking your keys away…")
+            try await e2b.putSecret(SecretName.oneprovider, value: ai)
+            // The API key slot is no longer used on the build computer (git only); clear an old value.
+            try? await e2b.putSecret(SecretName.githubBearer, value: "unused")
+            try await e2b.putSecret(SecretName.githubBasic, value: Data("x-access-token:\(gh)".utf8).base64EncodedString())
+            if let sbx = Keychain.get(.e2bSandboxesProjectKey) { try await e2b.putSecret(SecretName.e2bSandboxesKey, value: sbx) }
+
+            status = .working("Getting the AI ready…")
+            await loadModels(app)
+
+            let secret = Self.workerSecret()
+            var claimed = false
+            // Rocket builds its own build computer on E2B with your key: nothing to set up on GitHub.
+            let current = UserDefaults.standard.string(forKey: Self.builtKey) == Self.commit
+            if !current, let old = sandboxId {
+                // This version of Rocket needs a newer build computer; the old one is retired (your work lives on GitHub).
+                try? await e2b.kill(old)
+                sandboxId = nil
+            }
+            try await ensureTemplate(e2b, force: !current)
+            if let old = sandboxId, let existing = try? await e2b.get(old), existing.sandboxID == old {
+                status = .working("Waking up…")
+                sandbox = try await e2b.connect(old)
+                // Older versions blocked name lookups; give a woken computer today's internet rules.
+                try? await e2b.updateNetwork(old, network)
+                try await waitForHealth()
+                claimed = try await claim(secret)
+                if !claimed { try? await e2b.kill(old); sandboxId = nil }
+            }
+            if !claimed {
+                status = .working("Starting up…")
+                let s = try await e2b.createBuildComputer(
+                    templateID: Self.templateID, network: network,
+                    env: [:], metadata: ["app": "rocket", "kind": "build-computer"])
+                sandbox = s
+                sandboxId = s.sandboxID
+                status = .working("Connecting…")
+                try await waitForHealth()
+                guard try await claim(secret) else { throw FriendlyError("Your build computer is locked to another phone.") }
+            }
+            _ = try await call("POST", "/data/open", ["owner": app.user?.login ?? ""])
+            connectSocket(app)
+            startHeartbeat(e2b)
+            status = .ready
+            await catchUp(app)
+            buildHelpersInBackground()
+            removeOldNameLeftoversOnce()
+        } catch {
+            let f = error as? FriendlyError
+            let msg = f?.message ?? error.localizedDescription
+            failureDetail = [msg, f?.detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            status = .failed(msg)
+        }
+    }
+
+    // MARK: Building Rocket's E2B templates from the phone
+
+    static let builtKey = "bc.workerTemplateCommit"
+    static let helpersKey = "bc.helperTemplatesCommit"
+
+    /// The commit this app was built from (CI bakes it in); the build computer runs exactly this code.
+    static var commit: String {
+        let c = (Bundle.main.object(forInfoDictionaryKey: "RocketCommit") as? String ?? "").trimmingCharacters(in: .whitespaces)
+        return c.isEmpty || c.hasPrefix("$(") ? "rocket" : c
+    }
+
+    private func ensureTemplate(_ e2b: E2BAPI, force: Bool) async throws {
+        if !force, (try? await e2b.templateExists(name: Self.templateID)) == true { return }
+        let first = "Building your build computer on E2B (once per Rocket update, about 3–6 minutes)…"
+        status = .working(first)
+        try await e2b.buildTemplate(name: Self.templateID, cpuCount: 1, memoryMB: 1024,
+                                    template: E2BTemplates.worker(ref: Self.commit)) { [weak self] line in
+            let short = line.trimmingCharacters(in: .whitespacesAndNewlines).prefix(90)
+            await MainActor.run { self?.status = .working("\(first)\n\(short)") }
+        }
+        UserDefaults.standard.set(Self.commit, forKey: Self.builtKey)
+    }
+
+    /// Preview and inspector computers are built quietly after the build computer is up,
+    /// in the E2B project that runs them (the sandboxes key when you added one).
+    private func buildHelpersInBackground() {
+        guard UserDefaults.standard.string(forKey: Self.helpersKey) != Self.commit,
+              let key = Keychain.get(.e2bSandboxesProjectKey) ?? Keychain.get(.e2bKeysProjectKey) else { return }
+        let ref = Self.commit
+        Task.detached {
+            let e2b = E2BAPI(apiKey: key)
+            do {
+                try await e2b.buildTemplate(name: E2BTemplates.previewName, cpuCount: 2, memoryMB: 4096, template: E2BTemplates.preview(ref: ref)) { _ in }
+                try await e2b.buildTemplate(name: E2BTemplates.inspectorName, cpuCount: 1, memoryMB: 1024, template: E2BTemplates.inspector()) { _ in }
+                await MainActor.run { UserDefaults.standard.set(ref, forKey: Self.helpersKey) }
+            } catch {
+                // Retried on the next start; previews say so themselves if they can't start.
+            }
+        }
+    }
+
+    /// Once per install, quietly: remove what the app's old-name version left in E2B (see OldName),
+    /// in both E2B projects. Tried again on the next start until nothing is left.
+    private func removeOldNameLeftoversOnce() {
+        let doneKey = "bc.oldNameLeftoversRemoved"
+        guard !UserDefaults.standard.bool(forKey: doneKey) else { return }
+        let keys = Array(Set([Keychain.get(.e2bKeysProjectKey), Keychain.get(.e2bSandboxesProjectKey)].compactMap { $0 }))
+        guard !keys.isEmpty else { return }
+        Task.detached {
+            var clean = true
+            for k in keys {
+                let ok = await E2BAPI(apiKey: k).removeOldNameLeftovers()
+                if !ok { clean = false }
+            }
+            if clean { await MainActor.run { UserDefaults.standard.set(true, forKey: doneKey) } }
+        }
+    }
+
+    /// Refresh the locked GitHub token after the phone renews it (rule 42).
+    func updateGitHubSecret(_ token: String) async {
+        guard let key = Keychain.get(.e2bKeysProjectKey), sandboxId != nil else { return }
+        let e2b = E2BAPI(apiKey: key)
+        try? await e2b.putSecret(SecretName.githubBasic, value: Data("x-access-token:\(token)".utf8).base64EncodedString())
+    }
+
+    func pause() async {
+        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
+        heartbeat?.cancel()
+        socket?.cancel()
+        try? await E2BAPI(apiKey: key).pause(id)
+        status = .notSetUp
+    }
+
+    func loadModels(_ app: AppModel) async {
+        guard let key = Keychain.get(.oneproviderKey) else { return }
+        modelsProblem = nil
+        let list: [ProviderModel]
+        do { list = try await ModelCatalog(baseURL: "https://api.oneprovider.dev/v1", key: key).fetch() }
+        catch let f as FriendlyError { modelsProblem = f.message; return }
+        catch { modelsProblem = "OneProvider didn't answer just now."; return }
+        guard !list.isEmpty else { modelsProblem = "OneProvider sent back no models."; return }
+        do {
+            var applied = list
+            for i in applied.indices where app.settings.planOnlyModels.contains(applied[i].id) {
+                applied[i].supportsTools = false
+            }
+            models = applied
+            let builderGone = app.settings.builderModel.map { id in applied.first { $0.id == id }?.supportsTools == false } ?? false
+            if app.settings.builderModel == nil || app.settings.cheapModel == nil || builderGone {
+                let b = ModelPick.builder(from: applied)?.id
+                let c = ModelPick.cheap(from: applied)?.id
+                await app.updateSettings("rocket: pick models") { s in
+                    if s.builderModel == nil || builderGone { s.builderModel = b }
+                    if s.cheapModel == nil { s.cheapModel = c }
+                }
+            }
+        }
+    }
+
+    private static func workerSecret() -> String {
+        if let s = Keychain.get(.workerSecret) { return s }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let s = Data(bytes).base64EncodedString()
+        Keychain.set(s, for: .workerSecret)
+        return s
+    }
+
+    // MARK: Talking to it
+
+    private var baseURL: URL? { sandbox?.url(port: 8080) }
+
+    private func request(_ method: String, _ path: String, _ body: Any? = nil) throws -> URLRequest {
+        guard let base = baseURL, let url = URL(string: base.absoluteString + path) else { throw FriendlyError("Your build computer isn't connected.") }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 60
+        if let t = sandbox?.trafficAccessToken { req.setValue(t, forHTTPHeaderField: "e2b-traffic-access-token") }
+        req.setValue(Keychain.get(.workerSecret), forHTTPHeaderField: "x-rocket-secret")
+        if let body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            // Big attachments: a minute per 10 MB on top.
+            if let n = req.httpBody?.count, n > 2_000_000 { req.timeoutInterval = 60 + Double(n / 10_000_000 + 1) * 60 }
+        }
+        return req
+    }
+
+    /// The worker asks for one preview host to be allowed out before it can reach the preview (rule 2).
+    struct NeedsNetwork: Error { var host: String }
+
+    var previewHosts: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "bc.previewHosts") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "bc.previewHosts") }
+    }
+
+    /// The integrations in use (no keys in here: those are E2B Secrets), kept so a fresh build computer starts with them.
+    var integrations: IntegrationsFile {
+        get { UserDefaults.standard.data(forKey: "bc.integrations").flatMap { try? JSONCoding.decoder.decode(IntegrationsFile.self, from: $0) } ?? IntegrationsFile() }
+        set { UserDefaults.standard.set(try? JSONCoding.encoder.encode(newValue), forKey: "bc.integrations") }
+    }
+
+    /// Extra AI connections (names and addresses only); each key rides as an E2B Secret for its own host.
+    var aiConnections: [AIConnection] {
+        get { UserDefaults.standard.data(forKey: "bc.aiConnections").flatMap { try? JSONCoding.decoder.decode([AIConnection].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try? JSONCoding.encoder.encode(newValue), forKey: "bc.aiConnections") }
+    }
+
+    var network: BuildComputerNetwork {
+        let i = integrations
+        return BuildComputerNetwork(integrationHosts: i.liveOpenHosts, integrationSecrets: i.liveSecrets + aiConnections.compactMap(\.egress),
+                                    previewHosts: previewHosts)
+    }
+
+    /// Re-sends the internet rules (after an AI connection is added or removed).
+    func applyNetwork() async throws {
+        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
+        try await E2BAPI(apiKey: key).updateNetwork(id, network)
+    }
+
+    /// New integration hosts take effect on the running build computer straight away.
+    func applyIntegrations(_ file: IntegrationsFile) async throws {
+        integrations = file
+        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
+        try await E2BAPI(apiKey: key).updateNetwork(id, network)
+    }
+
+    /// Adds exactly this host (never a wildcard) and replaces the build computer's internet rules.
+    func allowPreviewHost(_ host: String) async throws {
+        let h = host.lowercased()
+        guard !h.contains("*"), h.hasSuffix(".e2b.app") || h.hasSuffix(".e2b.dev") else { throw FriendlyError("That preview address doesn't look right.") }
+        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { throw FriendlyError("Your build computer isn't connected.") }
+        if !previewHosts.contains(h) { previewHosts = Array((previewHosts + [h]).suffix(20)) }
+        try await E2BAPI(apiKey: key).updateNetwork(id, network)
+    }
+
+    @discardableResult
+    func call(_ method: String, _ path: String, _ body: Any? = nil) async throws -> [String: Any] {
+        // Opening repos is safe to repeat, so a passing network blip gets two more tries.
+        let retries = (path == "/data/open" || path == "/projects/open") ? 2 : 0
+        var attempt = 0
+        while true {
+            let r = try await URLSessionTransport().send(try request(method, path, body))
+            let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
+            if r.status == 409, let host = obj["needsNetwork"] as? String { throw NeedsNetwork(host: host) }
+            if r.ok { return obj }
+            if attempt < retries, [500, 502, 503, 504].contains(r.status) {
+                attempt += 1
+                try await Task.sleep(for: .seconds(Double(attempt) * 2))
+                continue
+            }
+            let why = (obj["detail"] as? String).map { "\($0)\n" } ?? (obj.isEmpty ? "\(r.text.prefix(300))\n" : "")
+            throw FriendlyError((obj["error"] as? String) ?? "Something went wrong. Try again.",
+                                detail: "\(why)\(method) \(path) → HTTP \(r.status)")
+        }
+    }
+
+    /// The template's worker starts before any phone exists; the phone hands it the connection
+    /// secret once. Only the phone can reach the sandbox (E2B traffic token), so the first claim is ours.
+    private func claim(_ secret: String) async throws -> Bool {
+        var req = try request("POST", "/claim")
+        req.setValue(secret, forHTTPHeaderField: "x-rocket-secret")
+        let r = try await URLSessionTransport().send(req)
+        return r.ok
+    }
+
+    private func waitForHealth() async throws {
+        for _ in 0..<30 {
+            if let req = try? request("GET", "/health"), let r = try? await URLSessionTransport().send(req), r.ok { return }
+            try await Task.sleep(for: .seconds(2))
+        }
+        throw FriendlyError("Your build computer started but isn't answering.")
+    }
+
+    /// While busy, keep the sandbox alive: URL traffic alone doesn't extend E2B's timeout (rule 2).
+    private func startHeartbeat(_ e2b: E2BAPI) {
+        heartbeat?.cancel()
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self, let id = self.sandboxId, !self.runningJob.isEmpty else { continue }
+                _ = try? await e2b.connect(id, timeout: 600)
+            }
+        }
+    }
+
+    private func connectSocket(_ app: AppModel) {
+        guard var req = try? request("GET", "/events") else { return }
+        req.url = URL(string: req.url!.absoluteString.replacingOccurrences(of: "https://", with: "wss://"))
+        let task = URLSession.shared.webSocketTask(with: req)
+        socket = task
+        task.resume()
+        receive(task, app)
+    }
+
+    private func receive(_ task: URLSessionWebSocketTask, _ app: AppModel) {
+        task.receive { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                switch result {
+                case .success(.string(let s)):
+                    self.handle(s, app)
+                    self.receive(task, app)
+                case .success:
+                    self.receive(task, app)
+                case .failure:
+                    // Reconnect after a short wait; jobs keep running on the build computer.
+                    try? await Task.sleep(for: .seconds(3))
+                    if self.status == .ready {
+                        self.connectSocket(app)
+                        await self.catchUp(app)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Marks a job as this project's running one, unless it already ended (a quick job's end can arrive before its start reply).
+    func track(_ job: String, for slug: String, building: Bool = false) {
+        guard !endedJobs.contains(job) else { return }
+        if building { buildJobs.insert(job) }
+        runningJob[slug] = job
+    }
+
+    /// Ends sent while the connection was down (the phone asleep, a network change) are read back from the job itself,
+    /// so a finished run never leaves the chat on "Building…".
+    func catchUp(_ app: AppModel) async {
+        guard isReady else { return }
+        for (slug, job) in runningJob {
+            guard let r = try? await call("GET", "/jobs/\(job)") else { continue }
+            let status = r["status"] as? String ?? ""
+            guard ["done", "failed", "stopped"].contains(status), runningJob[slug] == job else { continue }
+            var obj = r
+            obj["slug"] = slug
+            obj["jobId"] = job
+            obj["type"] = status == "done" ? "done" : "failed"
+            if status == "done" { obj["status"] = r["result"] } else { obj["message"] = r["error"] as? String ?? "That didn't work." }
+            if let d = try? JSONSerialization.data(withJSONObject: obj), let s = String(data: d, encoding: .utf8) { handle(s, app) }
+        }
+    }
+
+    private func handle(_ s: String, _ app: AppModel) {
+        guard let obj = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any],
+              let slug = obj["slug"] as? String, let jobId = obj["jobId"] as? String, let type = obj["type"] as? String else { return }
+        if type == "done" || type == "failed" {
+            guard !endedJobs.contains(jobId) else { return }
+            endedJobs.insert(jobId)
+        }
+        // Jobs that belong to no project (watched-page notes): refresh their screen, no chat line.
+        if slug.hasPrefix("_") {
+            if type == "done" || type == "failed" { Task { await app.loadIntelligence() } }
+            return
+        }
+        var ev = WorkerEvent(type: type, text: "", jobId: jobId)
+        switch type {
+        case "progress":
+            let e = obj["event"] as? [String: Any] ?? [:]
+            switch e["type"] as? String {
+            case "tool":
+                let tool = e["name"] as? String ?? ""
+                ev.tool = tool
+                jobTools[jobId, default: []].append(tool)
+                ev.text = RunOutcome.stepLabel(tool: tool, ok: (e["ok"] as? Bool) ?? true, detail: e["detail"] as? String ?? "")
+            case "compacted": ev.text = "Earlier messages summed up"
+            case "steered": ev.text = "Got your note: \((e["text"] as? String ?? "").prefix(80))"
+            case "text": ev.text = e["text"] as? String ?? ""
+            default: return
+            }
+        case "needs_answer":
+            let a = obj["action"] as? [String: Any] ?? [:]
+            let input = a["input"] as? [String: Any] ?? [:]
+            ev.text = "Wants to \((a["name"] as? String ?? "").replacingOccurrences(of: "_", with: " ")) \(input["path"] as? String ?? input["command"] as? String ?? "")"
+            ev.requestId = obj["requestId"] as? String
+            ev.actionHash = obj["actionHash"] as? String
+            if let r = ev.requestId, let h = ev.actionHash {
+                let name = (a["name"] as? String ?? "make a change").replacingOccurrences(of: "_", with: " ")
+                app.askIfAway(slug: slug, requestId: r, actionHash: h, action: name, deletesData: Self.deletesData(a))
+            }
+        case "done":
+            if runningJob[slug] == jobId { runningJob[slug] = nil }
+            buildJobs.remove(jobId)
+            ev.text = (obj["message"] as? String) ?? (obj["text"] as? String ?? "Done.")
+            ev.commitSha = obj["commitSha"] as? String
+            ev.costUsd = obj["costUsd"] as? Double
+            ev.threadId = obj["threadId"] as? String
+            ev.replyId = obj["replyId"] as? String
+            ev.contextTokens = obj["contextTokens"] as? Int
+            ev.plan = obj["plan"] as? Bool ?? false
+            ev.status = obj["status"] as? String
+            ev.roadmapFinished = obj["roadmapFinished"] as? Bool ?? false
+            app.recordRunTools(job: jobId, tools: jobTools.removeValue(forKey: jobId) ?? [])
+            app.finishChat(slug: slug, event: ev)
+            app.notifyIfAway(slug: slug, job: jobId, done: true, text: ev.text)
+        case "step":
+            let n = obj["n"] as? Int
+            let task = obj["task"] as? String ?? "a step"
+            let left = obj["remaining"] as? Int
+            ev.text = "Step \(n.map(String.init) ?? ""): \(task)\(left.map { " · \($0) left" } ?? "")"
+        case "failed":
+            if runningJob[slug] == jobId { runningJob[slug] = nil }
+            buildJobs.remove(jobId)
+            ev.text = obj["message"] as? String ?? "That didn't work."
+            app.finishChat(slug: slug, event: ev)
+            app.notifyIfAway(slug: slug, job: jobId, done: false, text: ev.text)
+        case "context":
+            if let n = obj["tokens"] as? Int { app.recordContext((obj["threadId"] as? String) ?? app.chatKey(slug), slug: slug, tokens: n) }
+            return
+        case "phone_request":
+            guard let r = PhoneRequest(obj) else { return }
+            ev.text = r.tool == "canvas_file_get" ? "Reading a Canvas file" : r.tool == "canvas_file_put" ? "Adding a file to the Canvas"
+                : r.tool == "github_repos" ? "Looking through your GitHub repositories"
+                : "Asking your iPhone (\(r.tool.replacingOccurrences(of: "phone_", with: "").replacingOccurrences(of: "_", with: " ")))"
+            app.phoneRequested(r)
+        default: return
+        }
+        switch type {
+        case "done", "failed":
+            live.finish(job: jobId, ok: type == "done", line: ev.text)
+            // The live lines were only for the working card; a finished job's lines go, so the list never grows without end.
+            events[slug]?.removeAll { $0.jobId == jobId }
+            return
+        default: live.update(job: jobId, line: ev.text, needsYou: type == "needs_answer")
+        }
+        var list = events[slug, default: []]
+        if type == "needs_answer", let r = ev.requestId, list.contains(where: { $0.type == "needs_answer" && $0.requestId == r }) { return }
+        list.append(ev)
+        if list.count > 400 { list.removeFirst(list.count - 400) }
+        events[slug] = list
+    }
+
+    /// The build computer's own rule for "deleting data can only be approved inside the app".
+    static func deletesData(_ action: [String: Any]) -> Bool {
+        let name = action["name"] as? String ?? ""
+        let sql = (action["input"] as? [String: Any])?["sql"] as? String ?? ""
+        return name.range(of: "delete|remove|drop", options: [.regularExpression, .caseInsensitive]) != nil
+            || (name == "write_migration" && sql.range(of: "\\b(drop|truncate|delete)\\b", options: [.regularExpression, .caseInsensitive]) != nil)
+    }
+
+    func answer(_ ev: WorkerEvent, approve: Bool) async {
+        guard let rid = ev.requestId else { return }
+        // The card goes away as soon as it's answered.
+        for slug in events.keys { events[slug]?.removeAll { $0.type == "needs_answer" && $0.requestId == rid } }
+        _ = try? await call("POST", "/approvals/\(rid)", ["approve": approve, "actionHash": ev.actionHash ?? "", "fromLockScreen": false])
+    }
+}

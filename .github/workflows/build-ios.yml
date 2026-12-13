@@ -1,0 +1,92 @@
+# Rebuilt on pushes to main / rocket / grok-build (kept equal to rocket) and via workflow_dispatch.
+# The .ipa itself (Rocket.ipa, not a zip) is published to the release tag ipa-latest:
+# https://github.com/2c2bhdhw9z-cell/Rocket/releases/download/ipa-latest/Rocket.ipa
+name: Build iOS
+
+# Unsigned .ipa for sideloading (you sign it with your own certificate in your
+# signing app), plus pictures of every main screen in Light and Dark.
+# No secrets are used. Pushes with [skip ci] in the message are skipped by GitHub.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, rocket, grok-build]
+    paths: ["ios/**", ".github/workflows/build-ios.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCODE_VERSION: "26.6"
+
+jobs:
+  core-tests:
+    name: Core logic tests
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode
+        run: bash ios/ci/select-xcode.sh
+      - name: swift test
+        working-directory: ios/RocketCore
+        # pipefail: a failing test fails this job (before, tail's exit code hid it).
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tail -40
+
+  ipa:
+    name: Unsigned .ipa
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode
+        run: bash ios/ci/select-xcode.sh
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: brew install xcodegen && xcodegen generate
+      - name: Archive (no signing)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Rocket.xcodeproj -scheme Rocket \
+            -destination 'generic/platform=iOS' -configuration Release \
+            -archivePath build/Rocket.xcarchive archive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} ROCKET_COMMIT=${{ github.sha }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee build/archive.log | grep -E "error:|warning: .*deprecated|\*\* ARCHIVE" || true
+          test -d build/Rocket.xcarchive/Products/Applications/Rocket.app || { grep -B2 -A6 "error:" build/archive.log | head -150; exit 1; }
+      - name: Package the .ipa
+        working-directory: ios
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" build/Rocket.xcarchive/Products/Applications/Rocket.app/Info.plist)
+          NAME="Rocket-${VERSION}-build${{ github.run_number }}.ipa"
+          mkdir -p build/Payload
+          cp -R build/Rocket.xcarchive/Products/Applications/Rocket.app build/Payload/
+          (cd build && zip -qry "$NAME" Payload)
+          ls -lh "build/$NAME"
+          echo "IPA_NAME=$NAME" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rocket-ipa
+          path: ios/build/${{ env.IPA_NAME }}
+          retention-days: 90
+      - name: Publish the .ipa itself as a rolling release (tag ipa-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp "ios/build/$IPA_NAME" ios/build/Rocket.ipa
+          TAG=ipa-latest
+          # --cleanup-tag and --target: the tag moves to this commit (before, it stayed on the first one).
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY"
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "${{ github.sha }}" \
+            --title "Rocket - build ${{ github.run_number }}" \
+            --notes "Rocket.ipa from build ${{ github.run_number }} (commit ${{ github.sha }}). It is the .ipa itself, not a zip: sign it in your signer, then install." \
+            "ios/build/Rocket.ipa"
+

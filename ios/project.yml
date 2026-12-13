@@ -1,0 +1,118 @@
+name: Rocket
+options:
+  bundleIdPrefix: com.rocket
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  RocketCore:
+    path: RocketCore
+targets:
+  Rocket:
+    type: application
+    platform: iOS
+    sources:
+      - path: Rocket
+      - path: Shared
+    dependencies:
+      - package: RocketCore
+      - target: RocketWidgets
+    info:
+      path: Rocket/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Rocket
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        RocketCommit: $(ROCKET_COMMIT)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).build.*
+          - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
+        NSPhotoLibraryUsageDescription: Rocket lets you attach screenshots and pictures you pick.
+        NSCameraUsageDescription: Rocket lets you take a photo to put on a project's Canvas.
+        NSMicrophoneUsageDescription: Rocket listens only after you tap the mic in the chat box, to type what you say.
+        NSSpeechRecognitionUsageDescription: Rocket turns what you say into text in the chat box.
+        NSFaceIDUsageDescription: Rocket asks for Face ID before approving a build step from the Lock Screen.
+        NSCalendarsFullAccessUsageDescription: With Calendar switched on under On this iPhone, Rocket's AI can read the events you approve and add events after asking you.
+        NSLocationWhenInUseUsageDescription: With Location switched on under On this iPhone, Rocket shares where you are only when you tap "Share my location now".
+        NSRemindersFullAccessUsageDescription: With Reminders switched on under On this iPhone, Rocket's AI can read the reminders you approve and add reminders after asking you.
+        NSSupportsLiveActivities: true
+        # "Copy to Rocket" in share sheets, without a share extension (rule 45: sideload-safe).
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Any file
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.item, public.data, public.content]
+        # The weekly encrypted backup lives in Documents; these two keys make it show in the Files app
+        # (On My iPhone > Rocket). Opening in place is safe: receive(file:) only deletes its own Inbox copies.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.rocket.app
+            CFBundleURLSchemes: [rocket]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rocket.app
+        PRODUCT_NAME: Rocket
+        ROCKET_COMMIT: rocket
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_STRICT_CONCURRENCY: minimal
+  RocketWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: RocketWidgets
+      - path: Shared
+    info:
+      path: RocketWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Rocket
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rocket.app.widgets
+        PRODUCT_NAME: RocketWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SKIP_INSTALL: YES
+  RocketUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: RocketUITests
+    dependencies:
+      - target: Rocket
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rocket.app.uitests
+        TEST_TARGET_NAME: Rocket
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Rocket:
+    build:
+      targets:
+        Rocket: all
+        RocketWidgets: all
+        RocketUITests: [test]
+    test:
+      targets:
+        - RocketUITests
+      gatherCoverageData: false
