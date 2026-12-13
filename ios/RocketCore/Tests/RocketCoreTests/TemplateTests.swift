@@ -43,7 +43,7 @@ final class TemplateTests: XCTestCase {
         XCTAssertTrue(cmds.contains("git fetch -q --depth 1 origin 8792511709d899f455779ff5c37e1ddb619fbf44"))
         XCTAssertTrue(cmds.contains("npm run build"))
         XCTAssertEqual(r["startCmd"] as? String, "node /opt/rocket/worker/dist/main.js")
-        XCTAssertTrue(E2BTemplates.checkout("; rm -rf /").contains("origin rocket"), "odd refs fall back to the branch")
+        XCTAssertTrue(E2BTemplates.checkout("; rm -rf /").contains("origin main"), "odd refs fall back to the branch")
     }
 
     func testBuildsAndReportsLines() async throws {
