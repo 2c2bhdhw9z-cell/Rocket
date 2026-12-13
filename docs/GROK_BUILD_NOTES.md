@@ -1,6 +1,6 @@
 # Rocket: what's here and how to try it
 
-The working branch is `rocket` (it carries on from `grok-build`). It is an independent build of `docs/PLAN.md` (Rocket v14), personal-use scope only.
+The working branch is `rocket`. `grok-build` was moved up to the same commit, so either one builds the same app; keep them equal. It is an independent build of `docs/PLAN.md` (Rocket v14), personal-use scope only.
 
 Everything is named Rocket: the GitHub repo (`2c2bhdhw9z-cell/Rocket`), the app (`Rocket.app`, bundle id `com.rocket.app`), the data repo (`rocket-data`), the E2B templates (`rocket-worker`, `rocket-preview`, `rocket-inspector`) and the build settings (`ROCKET_*`). The only trace of the old name is `OldName.swift`, which removes the old version's leftovers from E2B once.
 

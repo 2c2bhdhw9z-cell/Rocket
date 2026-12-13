@@ -1,4 +1,4 @@
-# Rebuilt on pushes to main / rocket and via workflow_dispatch.
+# Rebuilt on pushes to main / rocket / grok-build (kept equal to rocket) and via workflow_dispatch.
 # The .ipa itself (Rocket.ipa, not a zip) is published to the release tag ipa-latest:
 # https://github.com/2c2bhdhw9z-cell/Rocket/releases/download/ipa-latest/Rocket.ipa
 name: Build iOS
@@ -9,7 +9,7 @@ name: Build iOS
 on:
   workflow_dispatch:
   push:
-    branches: [main, rocket]
+    branches: [main, rocket, grok-build]
     paths: ["ios/**", ".github/workflows/build-ios.yml"]
 
 permissions:
