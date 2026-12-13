@@ -24,18 +24,22 @@ jobs:
         with:
           node-version: 24
       - name: Check the key is set
+        id: key
         env:
           E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
         run: |
-          if [ -z "$E2B_API_KEY" ]; then
-            echo "::error::Add a repository secret named E2B_API_KEY (your E2B keys-project key) first."
-            exit 1
-          fi
+          if [ -n "$E2B_API_KEY" ]; then echo "set=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # The phone builds the templates itself, so without the secret the monthly run only checks advisories
+          # (before, it failed every month once this file reached the default branch).
+          if [ "${{ github.event_name }}" = "schedule" ]; then echo "::notice::No E2B_API_KEY secret: only checking advisories."; exit 0; fi
+          echo "::error::Add a repository secret named E2B_API_KEY (your E2B keys-project key) first."
+          exit 1
       - name: npm advisories for the worker and the starter app
         run: |
           (cd worker && npm audit --omit=dev --audit-level=high) || echo "::warning::worker has advisories"
           (cd templates/preview-starter && npm audit --audit-level=high) || echo "::warning::starter has advisories"
       - name: Build templates
+        if: steps.key.outputs.set == 'true'
         env:
           E2B_API_KEY: ${{ secrets.E2B_API_KEY }}
         working-directory: worker
