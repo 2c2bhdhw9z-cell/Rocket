@@ -56,7 +56,7 @@ struct HomeView: View {
                     Button { path.append(last) } label: {
                         HStack(spacing: 8) {
                             AppThumb(project: last, size: 24)
-                            (Text("Continue ").foregroundStyle(t.secondary) + Text(last.name).foregroundStyle(t.text))
+                            Text("Continue \(Text(last.name).foregroundStyle(t.text))").foregroundStyle(t.secondary)
                                 .tkFont(15, weight: .medium)
                                 .lineLimit(1)
                             Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(t.tertiary)
@@ -203,7 +203,7 @@ struct BuildingPill: View {
         let pct = buildPercent(project.slug, model)
         HStack(spacing: 9) {
             if let pct { ProgressRing(fraction: Double(pct) / 100, size: 20) } else { ProgressView().controlSize(.small) }
-            (Text(project.name).fontWeight(.semibold).foregroundStyle(t.text) + Text(" is building").foregroundStyle(t.secondary))
+            Text("\(Text(project.name).fontWeight(.semibold).foregroundStyle(t.text)) is building").foregroundStyle(t.secondary)
                 .lineLimit(1)
             if let pct { Text("\(pct)%").fontWeight(.semibold).monospacedDigit().foregroundStyle(t.text) }
         }
