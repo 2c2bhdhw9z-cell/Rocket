@@ -9,6 +9,139 @@ enum Brand {
     static let pink = Color(red: 1.0, green: 0.40, blue: 0.60)
 }
 
+/// Rocket's logo: a pink rocket climbing out of a dotted flight path (the same dotted path as on the app
+/// icon), with a soft glow. Drawn in code on a 100 × 100 grid, so it's sharp at any size. With `animated`
+/// it hovers gently along its path and the trail shimmers (still when Reduce Motion is on).
+struct RocketMark: View {
+    var size: CGFloat = 64
+    var animated = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if animated && !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
+                    drawing(t: tl.date.timeIntervalSinceReferenceDate)
+                }
+            } else {
+                drawing(t: nil)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private func drawing(t: Double?) -> some View {
+        let dark = scheme == .dark
+        return Canvas { ctx, sz in RocketMarkArt.draw(&ctx, size: sz, dark: dark, t: t) }
+    }
+}
+
+/// The logo's shapes and colours (checked as a picture before going in: docs/rocket-logo.png).
+private enum RocketMarkArt {
+    static let nose = Color(red: 1.0, green: 0.608, blue: 0.753)      // #FF9BC0
+    static let tail = Color(red: 0.941, green: 0.271, blue: 0.498)    // #F0457F
+    static let finTop = Color(red: 0.761, green: 0.204, blue: 0.443)  // #C23471
+    static let finEnd = Color(red: 0.557, green: 0.137, blue: 0.345)  // #8E2358
+    static let nozzle = Color(red: 0.431, green: 0.114, blue: 0.278)  // #6E1D47
+    static let glow = Color(red: 1.0, green: 0.31, blue: 0.545)       // #FF4F8B
+    static let shade = Color(red: 60 / 255, green: 0, blue: 30 / 255)
+
+    static func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+
+    /// The rocket in its own units: nose up, centre at (0, 0), window cut out.
+    static var body: Path {
+        var p = Path()
+        p.move(to: pt(0, -28))
+        p.addCurve(to: pt(11, -3), control1: pt(7, -24), control2: pt(11, -14))
+        p.addLine(to: pt(11, 13))
+        p.addCurve(to: pt(5.5, 19.5), control1: pt(11, 17), control2: pt(8.5, 19.5))
+        p.addLine(to: pt(-5.5, 19.5))
+        p.addCurve(to: pt(-11, 13), control1: pt(-8.5, 19.5), control2: pt(-11, 17))
+        p.addLine(to: pt(-11, -3))
+        p.addCurve(to: pt(0, -28), control1: pt(-11, -14), control2: pt(-7, -24))
+        p.closeSubpath()
+        p.addEllipse(in: circle(0, -7, 4.9))
+        return p
+    }
+
+    static func fin(_ s: CGFloat) -> Path {
+        var p = Path()
+        p.move(to: pt(10.6 * s, 1))
+        p.addCurve(to: pt(20 * s, 16), control1: pt(15.5 * s, 4), control2: pt(20 * s, 9))
+        p.addLine(to: pt(20 * s, 22.5))
+        p.addCurve(to: pt(17 * s, 23.8), control1: pt(20 * s, 24.3), control2: pt(18.3 * s, 24.8))
+        p.addLine(to: pt(10.6 * s, 18.6))
+        p.closeSubpath()
+        return p
+    }
+
+    static var nozzlePath: Path {
+        var p = Path()
+        p.move(to: pt(-5.2, 19)); p.addLine(to: pt(5.2, 19)); p.addLine(to: pt(6.6, 24.2)); p.addLine(to: pt(-6.6, 24.2))
+        p.closeSubpath()
+        return p
+    }
+
+    static var ring: Path {
+        var p = Path()
+        p.addEllipse(in: circle(0, -7, 6.4))
+        p.addEllipse(in: circle(0, -7, 4.9))
+        return p
+    }
+
+    static func circle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> CGRect { CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r) }
+
+    static func draw(_ ctx: inout GraphicsContext, size: CGSize, dark: Bool, t: Double?) {
+        var c = ctx
+        let unit = min(size.width, size.height) / 100
+        c.translateBy(x: (size.width - 100 * unit) / 2, y: (size.height - 100 * unit) / 2)
+        c.scaleBy(x: unit, y: unit)
+
+        let angle = CGFloat.pi / 4
+        let hover = CGFloat(t.map { sin($0 * 2 * .pi / 3.2) * 1.4 } ?? 0)
+        let cx = 58 + hover * sin(angle), cy = 40 - hover * cos(angle)
+        let k: CGFloat = 0.92
+        let place = CGAffineTransform(translationX: cx, y: cy).rotated(by: angle).scaledBy(x: k, y: k)
+        func T(_ p: CGPoint) -> CGPoint { p.applying(place) }
+
+        // Glow: a soft pink haze behind the rocket.
+        let a = dark ? 0.30 : 0.16
+        let haze = Gradient(stops: [
+            .init(color: glow.opacity(a), location: 0), .init(color: glow.opacity(a * 0.78), location: 0.25),
+            .init(color: glow.opacity(a * 0.37), location: 0.5), .init(color: glow.opacity(a * 0.1), location: 0.75),
+            .init(color: glow.opacity(0), location: 1),
+        ])
+        c.fill(Path(ellipseIn: circle(cx, cy, 48)), with: .radialGradient(haze, center: pt(cx, cy), startRadius: 0, endRadius: 48))
+
+        // The dotted flight path, curving up into the rocket.
+        let p0 = T(pt(0, 32)), p1 = T(pt(0, 52)), p2 = pt(7, 74)
+        let dot = dark ? Color.white : Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
+        for i in 0..<7 {
+            let u = CGFloat(i) / 6, m = 1 - u
+            let x = m * m * p0.x + 2 * m * u * p1.x + u * u * p2.x
+            let y = m * m * p0.y + 2 * m * u * p1.y + u * u * p2.y
+            let shimmer = t.map { 0.75 + 0.25 * cos(2 * .pi * ($0 / 1.8 - Double(i) * 0.18)) } ?? 1
+            c.fill(Path(ellipseIn: circle(x, y, 2.1)), with: .color(dot.opacity((0.95 - Double(i) * 0.13) * shimmer)))
+        }
+
+        // The rocket, drawn in its own units.
+        var r = c
+        r.concatenate(place)
+        let finShade = GraphicsContext.Shading.linearGradient(Gradient(colors: [finTop, finEnd]), startPoint: pt(0, 0), endPoint: pt(0, 24))
+        r.fill(fin(-1), with: finShade)
+        r.fill(fin(1), with: finShade)
+        r.fill(nozzlePath, with: .color(nozzle))
+        let eo = FillStyle(eoFill: true)
+        r.fill(body, with: .linearGradient(Gradient(colors: [nose, tail]), startPoint: pt(0, -28), endPoint: pt(0, 19.5)), style: eo)
+        var right = r
+        right.clip(to: Path(CGRect(x: 0, y: -40, width: 40, height: 80)))
+        right.fill(body, with: .color(shade.opacity(0.16)), style: eo)
+        r.fill(ring, with: .color(.white.opacity(0.9)), style: eo)
+    }
+}
+
 /// Your GitHub picture in a circle (a plain person glyph until it loads, or with no picture).
 struct AvatarImage: View {
     var user: GitHubUser?

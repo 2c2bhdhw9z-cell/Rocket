@@ -43,10 +43,13 @@ struct ChatTab: View {
                     let msgs = model.visibleThread(project.slug)
                     let lastReply = msgs.last(where: { $0.role == .assistant })?.id
                     if msgs.isEmpty {
-                        Text("Describe what you want, and Rocket plans and builds it here.")
-                            .tkFont(16).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                            .padding(.horizontal, 30).padding(.top, 60)
-                            .frame(maxWidth: .infinity)
+                        VStack(spacing: 12) {
+                            RocketMark(size: 52)
+                            Text("Describe what you want, and Rocket plans and builds it here.")
+                                .tkFont(16).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        }
+                        .padding(.horizontal, 30).padding(.top, 60)
+                        .frame(maxWidth: .infinity)
                     }
                     ForEach(msgs) { m in
                         MessageRow(message: m, slug: project.slug, canGoBack: model.currentChat(project.slug)?.isFork != true,
