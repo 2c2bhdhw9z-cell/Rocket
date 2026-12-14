@@ -2,85 +2,11 @@ import SwiftUI
 import RocketCore
 
 // Rocket's shared look (docs/DESIGN.md): black page, grey grouped cards with a hairline edge, glass circles and
-// pills at the top, solid capsule buttons, plain outline icons. The only colour of its own is the Rocket mark.
+// pills at the top, solid capsule buttons, plain outline icons.
 
-/// Rocket's own colours: the pink of the app icon's play button, used only for the mark and its tiles.
+/// The pink of the app icon's play button: the lit tile in empty states.
 enum Brand {
     static let pink = Color(red: 1.0, green: 0.40, blue: 0.60)
-    static let pinkDeep = Color(red: 0.85, green: 0.27, blue: 0.48)
-    static let window = Color(red: 0.17, green: 0.09, blue: 0.15)
-    static let flameTop = Color(red: 1.0, green: 0.77, blue: 0.30)
-    static let flameTip = Color(red: 1.0, green: 0.48, blue: 0.24)
-}
-
-/// Rocket's mark, drawn in code: a small rocket taking off, in the icon's pink, with a warm flame.
-struct RocketMark: View {
-    var size: CGFloat = 48
-    var tilt: Double = 38
-
-    var body: some View {
-        ZStack {
-            RocketPart(part: .flame).fill(LinearGradient(colors: [Brand.flameTop, Brand.flameTip], startPoint: .top, endPoint: .bottom))
-            RocketPart(part: .fins).fill(Brand.pinkDeep)
-            RocketPart(part: .body).fill(Brand.pink)
-            RocketPart(part: .window).fill(Color.white)
-            RocketPart(part: .windowInner).fill(Brand.window)
-        }
-        .frame(width: size, height: size)
-        .rotationEffect(.degrees(tilt))
-        .accessibilityHidden(true)
-    }
-}
-
-/// The pieces of the mark on a 100 × 100 grid, scaled to the frame.
-private struct RocketPart: Shape {
-    enum Part { case body, fins, flame, window, windowInner }
-    var part: Part
-
-    func path(in r: CGRect) -> Path {
-        let s = min(r.width, r.height) / 100
-        let ox = r.midX - 50 * s, oy = r.midY - 50 * s
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
-        func circle(_ cx: CGFloat, _ cy: CGFloat, _ d: CGFloat) -> CGRect {
-            CGRect(x: ox + (cx - d / 2) * s, y: oy + (cy - d / 2) * s, width: d * s, height: d * s)
-        }
-        var path = Path()
-        switch part {
-        case .body:
-            path.move(to: p(50, 4))
-            path.addCurve(to: p(66, 44), control1: p(61, 13), control2: p(66, 28))
-            path.addLine(to: p(66, 70))
-            path.addQuadCurve(to: p(61, 75), control: p(66, 75))
-            path.addLine(to: p(39, 75))
-            path.addQuadCurve(to: p(34, 70), control: p(34, 75))
-            path.addLine(to: p(34, 44))
-            path.addCurve(to: p(50, 4), control1: p(34, 28), control2: p(39, 13))
-            path.closeSubpath()
-        case .fins:
-            path.move(to: p(34, 50))
-            path.addLine(to: p(21, 63))
-            path.addQuadCurve(to: p(19, 68), control: p(19, 65))
-            path.addLine(to: p(19, 80))
-            path.addLine(to: p(34, 72))
-            path.closeSubpath()
-            path.move(to: p(66, 50))
-            path.addLine(to: p(79, 63))
-            path.addQuadCurve(to: p(81, 68), control: p(81, 65))
-            path.addLine(to: p(81, 80))
-            path.addLine(to: p(66, 72))
-            path.closeSubpath()
-        case .flame:
-            path.move(to: p(40, 76))
-            path.addQuadCurve(to: p(50, 98), control: p(40, 90))
-            path.addQuadCurve(to: p(60, 76), control: p(60, 90))
-            path.closeSubpath()
-        case .window:
-            path.addEllipse(in: circle(50, 39, 18))
-        case .windowInner:
-            path.addEllipse(in: circle(50, 39, 11))
-        }
-        return path
-    }
 }
 
 /// Your GitHub picture in a circle (a plain person glyph until it loads, or with no picture).

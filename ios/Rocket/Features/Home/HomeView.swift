@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import RocketCore
 
-/// Home: the place to start a new app. Rocket's mark and one question in the middle, a way back into the app
-/// you last worked on, ideas to start from, and the chat box at the bottom (like the reference apps' home).
+/// Home: the place to start a new app. One question in the middle, a way back into the app you last
+/// worked on, and the chat box at the bottom.
 struct HomeView: View {
     @Binding var path: NavigationPath
     @Environment(AppModel.self) private var model
@@ -13,16 +13,6 @@ struct HomeView: View {
     @State private var prompt = ""
     @State private var attachments: [Attachment] = []
     @State private var creating = false
-
-    /// Ready-made starts: tap one and its full request goes into the chat box, to send or change.
-    private struct Idea { let icon: String; let title: String; let prompt: String }
-    private static let ideas: [Idea] = [
-        Idea(icon: "checklist", title: "A to-do list", prompt: "Make a to-do list app where I can add tasks, tick them off and delete them. Keep my tasks when I close it."),
-        Idea(icon: "gamecontroller", title: "A simple game", prompt: "Make a simple tap game with a score, a 30-second timer and a best score that's kept."),
-        Idea(icon: "trophy", title: "A club scoreboard", prompt: "Make an app for my club to keep match scores and player stats."),
-        Idea(icon: "fork.knife", title: "A recipe book", prompt: "Make a recipe book where I can save recipes with a photo, the ingredients and the steps."),
-        Idea(icon: "dollarsign.circle", title: "Split the bill", prompt: "Make an app that splits a bill between friends, with tip, and shows who owes what."),
-    ]
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -44,8 +34,6 @@ struct HomeView: View {
             warnings.padding(.horizontal, 16)
             Spacer(minLength: 16)
             VStack(spacing: 16) {
-                RocketMark(size: 56)
-                    .padding(.bottom, 4)
                 Text(greeting)
                     .tkFont(28, weight: .semibold)
                     .foregroundStyle(t.text)
@@ -86,36 +74,9 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity)
         .safeAreaBar(edge: .bottom) {
-            VStack(spacing: 10) {
-                if prompt.isEmpty && attachments.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(Self.ideas, id: \.title) { idea in
-                                Button { prompt = idea.prompt } label: {
-                                    HStack(spacing: 7) {
-                                        Image(systemName: idea.icon).font(.system(size: 14, weight: .semibold))
-                                        Text(idea.title).tkFont(15, weight: .medium)
-                                    }
-                                    .foregroundStyle(t.text)
-                                    .padding(.horizontal, 15).frame(height: 42)
-                                    .contentShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .rocketGlass(Capsule())
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                    }
-                    .scrollIndicators(.hidden)
-                    .scrollClipDisabled()
-                    .transition(.opacity)
-                }
-                Composer(draft: $prompt, attachments: $attachments, placeholder: "Describe a new app", canSend: !creating) { Task { await make() } }
-                    .overlay { if creating { ProgressView().controlSize(.large) } }
-                    .padding(.horizontal, 14)
-            }
-            .padding(.bottom, 8)
-            .animation(.snappy, value: prompt.isEmpty && attachments.isEmpty)
+            Composer(draft: $prompt, attachments: $attachments, placeholder: "Describe a new app", canSend: !creating) { Task { await make() } }
+                .overlay { if creating { ProgressView().controlSize(.large) } }
+                .padding(.horizontal, 14).padding(.bottom, 8)
         }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $importing) {
