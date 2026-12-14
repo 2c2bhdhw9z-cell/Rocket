@@ -22,7 +22,7 @@ struct PlanTab: View {
             Section {
                 Button { showRoadmap = true } label: {
                     HStack(spacing: 12) {
-                        IconTile(systemName: "map.fill", size: 38)
+                        IconTile(systemName: "map", size: 38, tint: .primary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Roadmap").font(.headline)
                             let done = roadmap.milestones.filter { $0.status == .done }.count
@@ -82,7 +82,6 @@ struct PlanTab: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemGroupedBackground))
         .task(id: m?.id) {
             if let id = m?.id {
                 await model.loadSpec(project.slug, id)

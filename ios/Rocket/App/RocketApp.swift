@@ -96,35 +96,63 @@ struct RootView: View {
     }
 }
 
-/// Places you can go from Home besides a project.
-enum MainRoute: Hashable { case integrations }
+/// The three main places, in the tab bar at the bottom.
+enum MainTab: Hashable { case home, apps, connectors }
 
-/// Home is the root; projects and Connections are pushed on top of it.
+/// The app once you're signed in: a Liquid Glass tab bar with Home (describe a new app), Apps (everything
+/// you've made) and Connectors. A project opens on top of its tab, and the tab bar steps aside for it.
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
-    @State private var newChat = LaunchOptions.screen == "new-chat"
-    @State private var path: NavigationPath = {
-        var p = NavigationPath()
-        if (LaunchOptions.screen ?? "").hasPrefix("integrations") { p.append(MainRoute.integrations) }
-        return p
-    }()
+    @Environment(Appearance.self) private var appearance
+    @State private var tab: MainTab = Self.firstTab
+    @State private var homePath = NavigationPath()
+    @State private var appsPath = NavigationPath()
+
+    static var firstTab: MainTab {
+        let s = LaunchOptions.screen ?? ""
+        if s.hasPrefix("integrations") { return .connectors }
+        if s.hasPrefix("apps") { return .apps }
+        return .home
+    }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            HomeView(path: $path)
-                .tkPage()
-                .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
-                .navigationDestination(for: MainRoute.self) { r in
-                    switch r {
-                    case .integrations: IntegrationsView().tkPage()
-                    }
+        @Bindable var model = model
+        TabView(selection: $tab) {
+            Tab("Home", systemImage: "house", value: MainTab.home) {
+                NavigationStack(path: $homePath) {
+                    HomeView(path: $homePath)
+                        .tkPage()
+                        .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
                 }
-        }
-        .fullScreenCover(isPresented: $newChat) {
-            NewChatView { p in
-                newChat = false
-                path.append(p)
             }
+            Tab("Apps", systemImage: "square.grid.2x2", value: MainTab.apps) {
+                NavigationStack(path: $appsPath) {
+                    AppsView(path: $appsPath, newApp: { tab = .home })
+                        .tkPage()
+                        .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
+                }
+            }
+            Tab("Connectors", systemImage: "puzzlepiece.extension", value: MainTab.connectors) {
+                NavigationStack {
+                    IntegrationsView(isTab: true)
+                        .tkPage()
+                }
+            }
+        }
+        .sheet(isPresented: $model.settingsOpen) { SettingsSheet().preferredColorScheme(appearance.palette.scheme) }
+        .onChange(of: model.openRequest) { _, slug in
+            // A notification or "Copy to Rocket" asked for a project: open it from Apps.
+            guard let slug, let p = model.projects.projects.first(where: { $0.slug == slug }) else { return }
+            model.openRequest = nil
+            model.settingsOpen = false
+            tab = .apps
+            appsPath = NavigationPath()
+            appsPath.append(p)
+        }
+        .task {
+            await model.loadKeyBalance()
+            await model.dailySpendCheck()
+            await model.refreshE2BCredit()
         }
     }
 }

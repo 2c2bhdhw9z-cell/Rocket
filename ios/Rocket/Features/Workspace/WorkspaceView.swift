@@ -62,6 +62,7 @@ struct WorkspaceView: View {
         }
         .tkPage()
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .onAppear { takeTabRequest() }
         .onChange(of: model.openTabRequest) { _, _ in takeTabRequest() }
         .sheet(isPresented: $showRoadmap) {
@@ -123,16 +124,12 @@ struct WorkspaceView: View {
 
     private var currentProject: Project { model.projects.projects.first { $0.slug == project.slug } ?? project }
 
-    /// Back, the app (its thumbnail, name and status; tap for its views), and the project's menu.
+    /// Back, the app (its thumbnail, name and status), the Roadmap and the project's menu; under them the
+    /// project's views (Chat, Preview, Plan, Canvas, Files) as one glass strip, always in sight.
     private var header: some View {
-        HStack(spacing: 10) {
-            GlassCircle(systemName: "chevron.left", size: 46, label: "Back") { dismiss() }
-            Spacer(minLength: 0)
-            Menu {
-                Picker("View", selection: Binding(get: { tab }, set: { t in withAnimation(.snappy) { tab = t } })) {
-                    ForEach([WorkspaceTab.chat, .preview, .files, .plan, .canvas]) { w in Label(w.rawValue, systemImage: w.icon).tag(w) }
-                }
-            } label: {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                GlassCircle(systemName: "chevron.left", size: 46, label: "Back") { dismiss() }
                 HStack(spacing: 10) {
                     AppThumb(project: currentProject, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
@@ -142,22 +139,48 @@ struct WorkspaceView: View {
                 }
                 .padding(.leading, 6).padding(.trailing, 18)
                 .frame(minHeight: 46)
-                .contentShape(Capsule())
+                .rocketGlass(Capsule(), interactive: false)
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                GlassCircle(systemName: "map", size: 46, label: "Roadmap") { showRoadmap = true }
+                Menu { menuItems } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.primary)
+                        .frame(width: 46, height: 46).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .rocketGlass(Circle())
+                .accessibilityLabel("Project menu")
             }
-            .buttonStyle(.plain)
-            .rocketGlass(Capsule())
-            .accessibilityLabel("Project views")
-            Spacer(minLength: 0)
-            Menu { menuItems } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.primary)
-                    .frame(width: 46, height: 46).contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .rocketGlass(Circle())
-            .accessibilityLabel("Project menu")
+            tabStrip
         }
         .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
         .overlay(alignment: .center) { if exporting { ProgressView() } }
+    }
+
+    /// The project's views: icons, with the name of the one you're on (like the reference apps' tab bars).
+    private var tabStrip: some View {
+        HStack(spacing: 2) {
+            ForEach([WorkspaceTab.chat, .preview, .plan, .canvas, .files]) { w in
+                let on = tab == w
+                Button { withAnimation(.snappy) { tab = w } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: w.icon).font(.system(size: 14, weight: .semibold))
+                        if on { Text(w.rawValue).tkFont(14, weight: .semibold).lineLimit(1).fixedSize() }
+                    }
+                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                    .padding(.horizontal, on ? 14 : 0)
+                    .frame(maxWidth: on ? nil : CGFloat.infinity, minHeight: 38)
+                    .background { if on { Capsule().fill(Color.primary.opacity(0.12)) } }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(w.rawValue)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .rocketGlass(Capsule(), interactive: false)
+        .sensoryFeedback(.selection, trigger: tab)
     }
 
     private var versions: Int { (model.threads[project.slug] ?? []).filter { $0.commitSha != nil }.count }
@@ -293,25 +316,46 @@ struct DotGrid: View {
     }
 }
 
-/// A calm empty state: a glowing icon tile, a title and one line.
+/// A calm empty state like the reference apps: three tilted tiles with the icon on the middle one,
+/// a title and one line, no box around it.
 struct EmptyStateCard: View {
     var icon: String
     var title: String
     var text: String
     @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(spacing: 14) {
-            IconTile(systemName: icon, size: 64)
-            Text(title).font(.system(.title2, design: .rounded, weight: .bold))
-            Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        let t = TK(scheme: scheme, appearance: appearance)
+        VStack(spacing: 12) {
+            ZStack {
+                tile(t, nil).rotationEffect(.degrees(-11)).offset(x: -54, y: 6)
+                tile(t, nil).rotationEffect(.degrees(11)).offset(x: 54, y: 6)
+                tile(t, icon)
+            }
+            .frame(height: 96)
+            .padding(.bottom, 8)
+            .accessibilityHidden(true)
+            Text(title).tkFont(20, weight: .semibold).foregroundStyle(t.text).multilineTextAlignment(.center)
+            Text(text).tkFont(15).foregroundStyle(t.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(28)
-        .card(padding: 0, radius: 28)
-        .frame(maxWidth: 380)
+        .frame(maxWidth: 340)
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func tile(_ t: TK, _ symbol: String?) -> some View {
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(symbol == nil ? t.text.opacity(t.dark ? 0.07 : 0.05) : t.raised)
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+            .overlay {
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: 28, weight: .regular)).foregroundStyle(t.text)
+                }
+            }
+            .frame(width: 76, height: 76)
+            .shadow(color: .black.opacity(t.dark ? 0.4 : 0.08), radius: 12, y: 6)
     }
 }
 

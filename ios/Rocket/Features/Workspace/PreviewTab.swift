@@ -30,13 +30,16 @@ struct PreviewTab: View {
                             .foregroundStyle(pointing ? appearance.accentColor : .primary)
                     }
                     .frame(minWidth: 44, minHeight: 36).accessibilityLabel(pointing ? "Stop pointing" : "Point at something to change")
-                    Button { openURL(url) } label: { Label("Open in Safari", systemImage: "safari") }
+                    Button { openURL(url) } label: { Label("Safari", systemImage: "safari") }
                         .buttonStyle(PillButtonStyle())
                 }
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(.bar)
+                .padding(.leading, 16).padding(.trailing, 4)
+                .frame(minHeight: 46)
+                .rocketGlass(Capsule(), interactive: false)
+                .padding(.horizontal, 16).padding(.bottom, 10)
                 WebPreview(url: url, reload: reload, handle: web, slug: project.slug)
-                    .clipShape(RoundedRectangle(cornerRadius: 0))
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+                    .ignoresSafeArea(edges: .bottom)
                     .overlay {
                         if pointing {
                             CircleOverlay(web: web) { p in
