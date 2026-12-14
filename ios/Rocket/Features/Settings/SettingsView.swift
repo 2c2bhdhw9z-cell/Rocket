@@ -1,150 +1,147 @@
 import SwiftUI
 import RocketCore
 
-/// Settings: a glass sheet opened from "…" on Home. Account first, then look, money, build computer, keys.
+/// The pages inside Settings.
+enum SettingsRoute: Hashable { case appearance, keys, github, buildComputer, allowances, backup }
+
+/// Settings, laid out like the reference apps: you and your fuel at the top, then short groups of rows that
+/// each open their own page, then Sign out. Opened from your picture or the fuel pill on any main tab.
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
-    @State private var showKeys = false
+    @State private var path: [SettingsRoute] = Self.firstRoute
     @State private var confirmSignOut = false
-    @State private var showPerms = false
     @State private var showWipe = LaunchOptions.screen == "settings-delete-all"
+
+    static var firstRoute: [SettingsRoute] {
+        switch LaunchOptions.screen {
+        case "settings-allowances": return [.allowances]
+        case "settings-keys": return [.keys]
+        case "settings-appearance": return [.appearance]
+        default: return []
+        }
+    }
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        NavigationStack {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                profileCard(t)
-                fuelCard(t)
-                themeSegments(t)
-
-                VStack(spacing: 0) {
-                    NavigationLink { BuildComputerPage() } label: { listRow(t, "Build computer", "cpu", buildStatus) }
-                        .accessibilityIdentifier("buildComputerRow")
-                    listDivider(t)
-                    NavigationLink { IntegrationsView().tkPage() } label: { listRow(t, "Connectors", "puzzlepiece.extension", connectorsStatus) }
-                    listDivider(t)
-                    Button {
-                        if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
-                    } label: { listRow(t, "Notifications", "bell", "") }
+        NavigationStack(path: $path) {
+            list(t)
+            .pageHeader("Settings", leading: .close, inline: true)
+            .navigationDestination(for: SettingsRoute.self) { r in
+                switch r {
+                case .appearance: AppearancePage()
+                case .keys: KeysPage()
+                case .github: GitHubPage()
+                case .buildComputer: BuildComputerPage()
+                case .allowances: AllowancesPage()
+                case .backup: BackupPage()
                 }
-                .buttonStyle(.plain)
-                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.raised))
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline))
-
-                Button { confirmSignOut = true } label: {
-                    Text("Sign out").tkFont(17, weight: .medium).foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.plain)
-                .disabled(model.user == nil)
-                .padding(.vertical, 6)
-
-                let grants = model.integrations.items.flatMap { item in
-                    item.allowed.filter { $0.until > Date() }.map { (item, $0) }
-                }
-                TKCaps("Allowed tools")
-                if grants.isEmpty {
-                    Text("When you allow a tool for 24 hours, it shows up here so you can take that back.")
-                        .tkFont(13).foregroundStyle(t.secondary).padding(.horizontal, 4)
-                } else {
-                    card {
-                        ForEach(Array(grants.enumerated()), id: \.offset) { i, pair in
-                            let (item, a) = pair
-                            HStack(alignment: .top, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(item.name) · \(a.tool)").tkFont(15, weight: .medium)
-                                    Text("\(projectName(a.project)) · until \(until(a.until))")
-                                        .tkFont(12).foregroundStyle(t.secondary)
-                                }
-                                Spacer()
-                                Button("Revoke") { model.revokeAllowance(integrationId: item.id, tool: a.tool, project: a.project) }
-                                    .tkFont(15, weight: .semibold).foregroundStyle(.red)
-                            }
-                            .padding(.horizontal, 18).padding(.vertical, 12)
-                            if i < grants.count - 1 { divider }
-                        }
-                    }
-                }
-
-                TKCaps("Keys")
-                card {
-                    keyRow(.oneproviderKey); divider
-                    keyRow(.e2bKeysProjectKey); divider
-                    keyRow(.e2bSandboxesProjectKey); divider
-                    Button { showKeys = true } label: { Label("Change keys", systemImage: "key.fill") }
-                        .foregroundStyle(appearance.accentText).frame(minHeight: 36)
-                }
-
-                TKCaps("GitHub")
-                card {
-                    line("Account", model.user?.login ?? "Not signed in"); divider
-                    line("Sign-in", model.token?.isGitHubApp == false ? "Pasted token" : "GitHub App")
-                    if let perms = model.tokenPermissions {
-                        divider
-                        DisclosureGroup("What it can do", isExpanded: $showPerms) {
-                            ForEach(perms.summary, id: \.self) { Text($0).font(.footnote.monospaced()).frame(maxWidth: .infinity, alignment: .leading) }
-                        }
-                        .tint(t.text)
-                    }
-                }
-
-                TKCaps("Backup")
-                card {
-                    HStack {
-                        SettingsRow("Weekly backup", "externaldrive.fill", .blue)
-                        Spacer()
-                        if let at = model.lastWeeklyBackup {
-                            Text(at.formatted(date: .abbreviated, time: .omitted)).tkFont(14).foregroundStyle(t.secondary)
-                        } else {
-                            Text("None yet").tkFont(14).foregroundStyle(t.secondary)
-                        }
-                    }
-                    divider
-                    Button("Back up now") {
-                        Task { _ = try? await model.makeWeeklyBackup() }
-                    }
-                    .tkFont(15, weight: .medium).foregroundStyle(appearance.accentText).frame(minHeight: 36)
-                }
-                foot("Once a week Rocket saves an encrypted copy of your projects and Canvas list to Files or iCloud Drive, off the build computer.")
-
-                Button(role: .destructive) { showWipe = true } label: {
-                    Text("Delete all my data").tkFont(15, weight: .semibold).foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .accessibilityIdentifier("deleteAll")
-                .padding(.top, 14)
-
-                Text("Rocket \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
-                    .tkFont(12).foregroundStyle(t.tertiary)
-                    .frame(maxWidth: .infinity).padding(.vertical, 18)
             }
-            .padding(.horizontal, 16).padding(.top, 4)
         }
-        .scrollIndicators(.hidden)
-        .pageHeader("Settings", trailing: .close)
-        }
+        .environment(\.rkOnSheet, true)
         .task { await model.loadIntegrations() }
         .presentationDetents([.large])
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)
         .sheet(isPresented: $showWipe) { DeleteAllSheet() }
-        .sheet(isPresented: $showKeys) {
-            NavigationStack {
-                ScrollView { KeysForm(buttonTitle: "Save keys") { showKeys = false }.padding(20) }
-                    .background(GlowBackground())
-                    .navigationTitle("Keys")
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showKeys = false } } }
-            }
-        }
         .confirmationDialog("Sign out of GitHub on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { dismiss(); model.signOut() }
         } message: {
             Text("Your projects stay in your GitHub account. Your AI and E2B keys stay on this iPhone.")
         }
+    }
+
+    private func list(_ t: TK) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                NavigationLink(value: SettingsRoute.github) { accountCard(t) }
+                    .buttonStyle(.plain)
+                FuelCard()
+
+                RKGroup {
+                    NavigationLink(value: SettingsRoute.appearance) {
+                        RKRow(icon: "circle.lefthalf.filled", title: "Appearance", value: themeTitle(appearance.theme))
+                    }
+                    RKDivider()
+                    Button {
+                        if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
+                    } label: { RKRow(icon: "bell", title: "Notifications", accessory: .external) }
+                }
+                .padding(.top, 4)
+
+                RKGroup {
+                    NavigationLink(value: SettingsRoute.keys) {
+                        RKRow(icon: "key", title: "Keys", value: keysValue, valueColor: keysMissing ? Color.orange : nil)
+                    }
+                    RKDivider()
+                    NavigationLink(value: SettingsRoute.github) {
+                        RKRow(logo: "logo-github", title: "GitHub", value: model.user?.login)
+                    }
+                    RKDivider()
+                    NavigationLink(value: SettingsRoute.buildComputer) {
+                        RKRow(icon: "cpu", title: "Build computer", value: buildStatus)
+                    }
+                    .accessibilityIdentifier("buildComputerRow")
+                }
+
+                RKGroup {
+                    NavigationLink(value: SettingsRoute.allowances) {
+                        RKRow(icon: "checkmark.shield", title: "Allowed tools", value: grantsValue)
+                    }
+                    RKDivider()
+                    NavigationLink(value: SettingsRoute.backup) {
+                        RKRow(icon: "externaldrive", title: "Backup",
+                              value: model.lastWeeklyBackup.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "None yet")
+                    }
+                }
+
+                Button { confirmSignOut = true } label: {
+                    Text("Sign out").foregroundStyle(.red)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(model.user == nil)
+                .padding(.top, 14)
+
+                Button { showWipe = true } label: {
+                    Text("Delete all my data").tkFont(15, weight: .medium).foregroundStyle(.red.opacity(0.85))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .accessibilityIdentifier("deleteAll")
+
+                Text("Rocket \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
+                    .tkFont(12).foregroundStyle(t.tertiary)
+                    .frame(maxWidth: .infinity).padding(.top, 4).padding(.bottom, 20)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16).padding(.top, 4)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func themeTitle(_ th: ThemeChoice) -> String {
+        switch th {
+        case .dark: return "Dark"
+        case .light: return "Light"
+        default: return "System"
+        }
+    }
+
+    private var keysMissing: Bool {
+        !model.demo && (!Keychain.has(.oneproviderKey) || !Keychain.has(.e2bKeysProjectKey)) || model.keyBalance?.warning() != nil
+    }
+
+    private var keysValue: String {
+        if model.keyBalance?.warning() != nil { return "Needs you" }
+        if model.demo { return "All saved" }
+        let missing = [Keychain.Item.oneproviderKey, .e2bKeysProjectKey].filter { !Keychain.has($0) }.count
+        return missing == 0 ? "All saved" : "\(missing) missing"
+    }
+
+    private var grantsValue: String {
+        let n = model.integrations.items.reduce(0) { $0 + $1.allowed.filter { $0.until > Date() }.count }
+        return n == 0 ? "None" : "\(n)"
     }
 
     private var buildStatus: String {
@@ -156,168 +153,253 @@ struct SettingsSheet: View {
         }
     }
 
-    private func profileCard(_ t: TK) -> some View {
+    /// You: your GitHub picture, name and account. Tap for the GitHub page.
+    private func accountCard(_ t: TK) -> some View {
         let name = model.user?.name ?? model.user?.login ?? "Not signed in"
-        let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
         return HStack(spacing: 14) {
-            Text(initials.isEmpty ? "?" : initials)
-                .font(.system(size: 19, weight: .semibold, design: .rounded))
-                .foregroundStyle(t.text)
-                .frame(width: 54, height: 54)
-                .background(Circle().fill(t.text.opacity(0.1)))
-                .overlay(Circle().strokeBorder(t.text.opacity(0.1), lineWidth: 0.5))
+            AvatarImage(user: model.user, size: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).tkFont(19, weight: .semibold).foregroundStyle(t.text)
-                Text(model.user.map { "@\($0.login) · \(model.projects.projects.count) apps on GitHub" } ?? "Sign in to keep apps in GitHub")
+                Text(name).tkFont(19, weight: .semibold).foregroundStyle(t.text).lineLimit(1)
+                Text(model.user.map { "@\($0.login) · \(model.projects.visible.count) app\(model.projects.visible.count == 1 ? "" : "s")" } ?? "Sign in to keep apps on GitHub")
                     .tkFont(14).foregroundStyle(t.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.raised))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func fuelCard(_ t: TK) -> some View {
-        let fuel = model.prepaidFuel
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Fuel").tkFont(15).foregroundStyle(t.secondary)
-                Spacer()
-                if let u = URL(string: "https://oneprovider.dev") {
-                    Link("Add fuel", destination: u).tkFont(15, weight: .semibold).foregroundStyle(t.text)
-                }
-            }
-            if let left = fuel.lastSeen {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(String(format: "$%.2f", left)).tkFont(44, weight: .bold).monospacedDigit().foregroundStyle(t.text)
-                    if let full = fuel.afterTopUp {
-                        Text(String(format: "left of $%.2f", full)).tkFont(15).foregroundStyle(t.secondary)
+/// System, Dark or Light, with a tick on the one in use.
+struct AppearancePage: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        let options: [(ThemeChoice, String, String)] = [(.system, "System", "iphone"), (.dark, "Dark", "moon"), (.light, "Light", "sun.max")]
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                RKGroup {
+                    ForEach(Array(options.enumerated()), id: \.offset) { i, o in
+                        let on = appearance.theme == o.0 || (o.0 == .system && ![.dark, .light].contains(appearance.theme))
+                        Button { withAnimation(.snappy) { model.setTheme(o.0) } } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: o.2).font(.system(size: 18)).frame(width: 26)
+                                Text(o.1).tkFont(17)
+                                Spacer()
+                                if on { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)) }
+                            }
+                            .foregroundStyle(Color.primary)
+                            .padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        if i < options.count - 1 { RKDivider() }
                     }
                 }
-            } else {
-                Text("Your OneProvider balance shows here once Rocket can read it.").tkFont(15).foregroundStyle(t.secondary)
+                RKFootnote("System follows your iPhone: dark at night if your iPhone is set that way.")
             }
-            if let f = fuel.fraction {
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(t.text.opacity(0.1))
-                        Capsule().fill(f <= 0.1 ? Color.orange : t.text).frame(width: max(6, g.size.width * f))
+            .padding(16)
+        }
+        .scrollIndicators(.hidden)
+        .pageHeader("Appearance", leading: .back)
+    }
+}
+
+/// Your keys: whether each one is saved on this iPhone, and Change keys.
+struct KeysPage: View {
+    /// From Connectors › AI models the fuel card comes first.
+    var showFuel = false
+    @Environment(AppModel.self) private var model
+    @State private var changing = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if showFuel { FuelCard() }
+                if let w = model.keyBalance?.warning() {
+                    Label(w, systemImage: "exclamationmark.triangle.fill")
+                        .tkFont(14).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
+                }
+                RKGroup {
+                    keyRow(.oneproviderKey, "sparkles"); RKDivider()
+                    keyRow(.e2bKeysProjectKey, "lock.shield"); RKDivider()
+                    keyRow(.e2bSandboxesProjectKey, "play.rectangle")
+                }
+                RKFootnote("Keys stay in this iPhone's Keychain. Rocket locks them away at E2B for your build computer, and never puts them in a repository, chat or log.")
+                Button { changing = true } label: { Label("Change keys", systemImage: "key") }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .padding(.top, 8)
+            }
+            .padding(16)
+        }
+        .scrollIndicators(.hidden)
+        .pageHeader(showFuel ? "AI models" : "Keys", leading: .back)
+        .sheet(isPresented: $changing) {
+            NavigationStack {
+                KeysForm(buttonTitle: "Save keys", onSaved: { changing = false })
+                    .pageHeader("Change keys", leading: .close, inline: true)
+                    .tkPage()
+            }
+        }
+    }
+
+    private func keyRow(_ item: Keychain.Item, _ icon: String) -> some View {
+        let (value, color): (String, Color?) = {
+            if item == .oneproviderKey, let b = model.keyBalance, b.warning() != nil {
+                return (b.expiresAt.map { $0 <= Date() ? "Ran out" : "Runs out \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Paused", Color.orange)
+            }
+            if item == .oneproviderKey, let e = model.keyBalance?.expiresAt {
+                return ("Saved · until \(e.formatted(date: .abbreviated, time: .omitted))", Color.green)
+            }
+            if model.demo || Keychain.has(item) { return ("Saved", Color.green) }
+            return (item == .e2bSandboxesProjectKey ? "Optional" : "Not set", nil)
+        }()
+        return RKRow(icon: icon, title: Self.title(item), value: value, valueColor: color, accessory: .plain)
+    }
+
+    static func title(_ item: Keychain.Item) -> String {
+        switch item {
+        case .oneproviderKey: return "OneProvider"
+        case .e2bKeysProjectKey: return "E2B · keys project"
+        case .e2bSandboxesProjectKey: return "E2B · sandboxes project"
+        default: return item.title
+        }
+    }
+}
+
+/// Your GitHub account: who you're signed in as, how, and what that sign-in can do.
+struct GitHubPage: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    AvatarImage(user: model.user, size: 60)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.user?.name ?? model.user?.login ?? "Not signed in").tkFont(20, weight: .semibold)
+                        if let login = model.user?.login { Text("@\(login)").tkFont(15).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 4).padding(.bottom, 4)
+                RKGroup {
+                    RKRow(icon: "person.badge.key", title: "Signed in with", value: model.token?.isGitHubApp == false ? "A pasted token" : "Rocket's GitHub App", accessory: .plain)
+                    RKDivider()
+                    RKRow(icon: "square.stack", title: "Repositories", value: model.githubRepos.map { "\($0.count)" } ?? "…", accessory: .plain)
+                    RKDivider()
+                    RKRow(icon: "lock", title: "Rocket's data", value: "rocket-data (private)", accessory: .plain)
+                }
+                if let perms = model.tokenPermissions, !perms.summary.isEmpty {
+                    TKCaps("What this sign-in can do")
+                    RKGroup {
+                        ForEach(Array(perms.summary.enumerated()), id: \.offset) { i, line in
+                            Text(line).tkFont(14, design: .monospaced).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                            if i < perms.summary.count - 1 { RKDivider(inset: 16) }
+                        }
                     }
                 }
-                .frame(height: 6)
-            }
-            Text(String(format: "$%.2f spent this month", model.spentThisMonth)).tkFont(13).foregroundStyle(t.secondary).monospacedDigit()
-        }
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.raised))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var connectorsStatus: String {
-        let n = model.integrations.items.count
-        return n == 0 ? "" : "\(n) connected"
-    }
-
-    private func themeSegments(_ t: TK) -> some View {
-        let options: [(ThemeChoice, String, String?)] = [(.system, "System", "gearshape"), (.dark, "Dark", "moon"), (.light, "Light", "sun.max")]
-        return HStack(spacing: 2) {
-            ForEach(options, id: \.0) { o in
-                let on = appearance.theme == o.0
-                Button { withAnimation(.snappy) { model.setTheme(o.0) } } label: {
-                    HStack(spacing: 7) {
-                        if let i = o.2 { Image(systemName: i).font(.system(size: 14, weight: .medium)) }
-                        Text(o.1)
-                    }
-                    .tkFont(16, weight: on ? .semibold : .regular)
-                    .foregroundStyle(on ? t.text : t.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 42)
-                    .background { if on { Capsule().fill(t.dark ? Color.black.opacity(0.55) : Color.white).shadow(color: .black.opacity(0.12), radius: 3, y: 1) } }
-                    .contentShape(Capsule())
+                if let login = model.user?.login, let u = URL(string: "https://github.com/\(login)") {
+                    Button { openURL(u) } label: { Label("Open GitHub", systemImage: "arrow.up.right") }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .padding(.top, 8)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
             }
+            .padding(16)
         }
-        .padding(4)
-        .background(Capsule().fill(t.raised))
-        .overlay(Capsule().strokeBorder(t.hairline))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Appearance")
+        .scrollIndicators(.hidden)
+        .pageHeader("GitHub", leading: .back)
+        .task { if model.githubRepos == nil { await model.loadGitHubRepos() } }
     }
+}
 
-    private func listRow(_ t: TK, _ title: String, _ icon: String, _ value: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 15, weight: .regular)).foregroundStyle(t.text)
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(t.text.opacity(0.14)))
-            Text(title).tkFont(17).foregroundStyle(t.text)
-            Spacer()
-            Text(value).tkFont(16).foregroundStyle(t.secondary).lineLimit(1)
-            chevron
+/// Tools you allowed for 24 hours, with Revoke.
+struct AllowancesPage: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let grants = model.integrations.items.flatMap { item in
+            item.allowed.filter { $0.until > Date() }.map { (item, $0) }
         }
-        .padding(.horizontal, 16).frame(minHeight: 58)
-        .contentShape(Rectangle())
-    }
-
-    private func listDivider(_ t: TK) -> some View {
-        Rectangle().fill(t.hairline).frame(height: 0.5).padding(.leading, 62)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if grants.isEmpty {
+                    EmptyStateCard(icon: "checkmark.shield", title: "Nothing allowed right now",
+                                   text: "When you allow a tool for 24 hours, it shows up here so you can take that back.")
+                        .frame(minHeight: 360)
+                } else {
+                    RKGroup {
+                        ForEach(Array(grants.enumerated()), id: \.offset) { i, pair in
+                            let (item, a) = pair
+                            HStack(alignment: .center, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(item.name) · \(a.tool)").tkFont(16, weight: .medium)
+                                    Text("\(projectName(a.project)) · until \(a.until.formatted(date: .abbreviated, time: .shortened))")
+                                        .tkFont(13).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button { model.revokeAllowance(integrationId: item.id, tool: a.tool, project: a.project) } label: {
+                                    Text("Revoke").foregroundStyle(.red)
+                                }
+                                .buttonStyle(PillButtonStyle())
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            if i < grants.count - 1 { RKDivider(inset: 16) }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .scrollIndicators(.hidden)
+        .pageHeader("Allowed tools", leading: .back)
     }
 
     private func projectName(_ slug: String) -> String {
         model.projects.projects.first { $0.slug == slug }?.name ?? slug
     }
-    private func until(_ d: Date) -> String {
-        let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short
-        return f.string(from: d)
-    }
-
-    private var chevron: some View {
-        Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(.tertiary)
-    }
-    private var divider: some View { Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1) }
-
-    private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        return VStack(alignment: .leading, spacing: 10) { c() }
-            .padding(.horizontal, 18).padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.raised))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
-    }
-
-    private func foot(_ s: String) -> some View {
-        Text(s).tkFont(12).foregroundStyle(.secondary).padding(.horizontal, 6)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func line(_ k: String, _ v: String) -> some View {
-        HStack { Text(k); Spacer(); Text(v).foregroundStyle(.secondary).lineLimit(1) }.tkFont(15).frame(minHeight: 32)
-    }
-
-    private func keyRow(_ item: Keychain.Item) -> some View {
-        HStack {
-            Text(item.title).tkFont(15)
-            Spacer()
-            if item == .oneproviderKey, let b = model.keyBalance, let w = b.warning() {
-                Text(b.expiresAt.map { $0 <= Date() ? "Run out" : "Runs out \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Paused")
-                    .font(.footnote).foregroundStyle(.orange).accessibilityHint(w)
-            } else if item == .oneproviderKey, let e = model.keyBalance?.expiresAt {
-                Label("Saved · until \(e.formatted(date: .abbreviated, time: .omitted))", systemImage: "lock.fill").font(.footnote).foregroundStyle(.green)
-            } else if model.demo || Keychain.has(item) {
-                Label("Saved", systemImage: "lock.fill").font(.footnote).foregroundStyle(.green)
-            } else {
-                Text("Not set").font(.footnote).foregroundStyle(.secondary)
-            }
-        }
-        .frame(minHeight: 32)
-    }
-
 }
 
-/// A row: a plain monochrome SF Symbol, then the title (no coloured tiles; the tint argument is ignored).
+/// The weekly encrypted backup: when it last ran, and Back up now.
+struct BackupPage: View {
+    @Environment(AppModel.self) private var model
+    @State private var working = false
+    @State private var done = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                RKGroup {
+                    RKRow(icon: "externaldrive", title: "Last backup",
+                          value: model.lastWeeklyBackup.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "None yet", accessory: .plain)
+                }
+                RKFootnote("Once a week Rocket saves an encrypted copy of your projects and Canvas list to Files (On My iPhone › Rocket) or iCloud Drive, off the build computer.")
+                Button {
+                    working = true
+                    Task { done = (try? await model.makeWeeklyBackup()) != nil; working = false }
+                } label: {
+                    if working { ProgressView() } else { Label(done ? "Backed up" : "Back up now", systemImage: done ? "checkmark" : "arrow.clockwise") }
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(working)
+                .padding(.top, 8)
+            }
+            .padding(16)
+        }
+        .scrollIndicators(.hidden)
+        .pageHeader("Backup", leading: .back)
+    }
+}
+
 /// The build computer: its state, what E2B credit is left, and Pause.
 struct BuildComputerPage: View {
     @Environment(AppModel.self) private var model
@@ -328,19 +410,20 @@ struct BuildComputerPage: View {
             VStack(alignment: .leading, spacing: 12) {
                 BuildComputerCard(alwaysShow: true)
                 E2BCreditCard()
-                HStack {
-                    Button("Refresh models") { Task { await model.buildComputer.loadModels(model) } }
-                    Spacer()
+                HStack(spacing: 10) {
+                    Button { Task { await model.buildComputer.loadModels(model) } } label: { Label("Refresh models", systemImage: "arrow.clockwise") }
+                        .buttonStyle(SecondaryButtonStyle())
                     if model.buildComputer.isReady {
-                        Button("Pause") { Task { await model.buildComputer.pause() } }
+                        Button { Task { await model.buildComputer.pause() } } label: { Label("Pause", systemImage: "pause") }
+                            .buttonStyle(SecondaryButtonStyle())
                     }
                 }
-                .tkFont(15, weight: .medium).foregroundStyle(appearance.accentText)
-                .padding(.horizontal, 6).frame(minHeight: 44)
-                Text("It pauses itself when you're not building.").tkFont(12).foregroundStyle(.secondary).padding(.horizontal, 6)
+                .padding(.top, 6)
+                RKFootnote("It pauses itself when you're not building, and wakes up when you send a message.")
             }
             .padding(16)
         }
+        .scrollIndicators(.hidden)
         .pageHeader("Build computer", leading: .back)
     }
 }

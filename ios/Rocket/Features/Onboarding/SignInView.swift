@@ -2,6 +2,7 @@ import SwiftUI
 import RocketCore
 
 /// First launch, step 1: sign in with GitHub (GitHub App device flow, rule 42/50).
+/// The welcome picture and the promise in the middle, Continue with GitHub pinned at the bottom.
 struct SignInView: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
@@ -9,9 +10,7 @@ struct SignInView: View {
 
     @State private var showSetup = false
     @State private var showToken = false
-    @State private var pastedToken = ""
     @State private var copied = false
-
     @FocusState private var idFocused: Bool
     @State private var showCustomId = false
 
@@ -19,118 +18,76 @@ struct SignInView: View {
         @Bindable var model = model
         NavigationStack {
             WithTK { t in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if model.deviceCode == nil { WelcomeFan().padding(.top, 20).padding(.bottom, 8) }
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Rocket").tkFont(17, weight: .bold)
-                        Text("Say the app.\nGet the app.").font(.system(size: 42, weight: .heavy)).kerning(-1)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                        Text("Describe it in a chat. Rocket builds it and keeps it in your own GitHub.")
-                            .tkFont(17).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    if let code = model.deviceCode {
-                        codeCard(code)
-                    } else {
-                        if model.githubClientId != AppModel.builtInClientId || showCustomId {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Label("GitHub App Client ID", systemImage: "key.horizontal.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                TextField("Iv23li…", text: $model.githubClientId)
-                                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                                    .font(.body.monospaced())
-                                    .focused($idFocused)
-                                    .fieldWell(focused: idFocused)
-                                    .accessibilityIdentifier("clientId")
-                                if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    Label(e.message, systemImage: "exclamationmark.triangle.fill")
-                                        .font(.footnote).foregroundStyle(.orange)
-                                }
-                                Button { showSetup = true } label: {
-                                    Label("How do I get this? 2 minutes, tap by tap", systemImage: "questionmark.circle.fill")
-                                }
-                                .font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentText)
-                                .frame(minHeight: 44)
-                            }
-                            .card()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if model.deviceCode == nil {
+                            WelcomeFan().padding(.bottom, 34)
                         }
-
-                        Button {
-                            Task { await model.beginSignIn() }
-                        } label: {
-                            Label {
-                                Text("Continue with GitHub")
-                            } icon: {
-                                Image(systemName: "person.badge.key.fill")
-                            }
-                            .tkFont(17, weight: .semibold)
-                            .foregroundStyle(t.dark ? Color.black : Color.white)
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .background(Capsule().fill(t.text.opacity(idValid ? 1 : 0.3)))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!idValid || model.busy)
-                        .padding(.top, 6)
-                    }
-
-                    if !model.signInProblem.isEmpty {
-                        Label(model.signInProblem, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
-                            .accessibilityIdentifier("signInProblem")
-                    }
-                    if model.finishingSignIn && !model.busy {
-                        HStack(spacing: 10) { ProgressView(); Text("Signed in. Finishing up…").font(.subheadline) }
-                            .card(padding: 14)
-                    }
-
-                    if model.busy {
-                        HStack(spacing: 10) { ProgressView(); Text("Setting up your private rocket-data…").font(.subheadline) }
-                            .card(padding: 14)
-                    }
-
-                    if model.deviceCode == nil {
-                        Button { withAnimation(.snappy) { showToken.toggle() } } label: {
-                            Text("Use a token instead").tkFont(16, weight: .semibold).foregroundStyle(t.secondary)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if showToken {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("If you'd rather not set up the GitHub App yet, paste a GitHub token. It stays on this iPhone and is never given to your build computer if it can administer repositories.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                            SecureField("ghp_… or github_pat_…", text: $pastedToken)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .fieldWell()
-                            HStack {
-                                Button("Paste") { pastedToken = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-                                    .buttonStyle(PillButtonStyle())
-                                Spacer()
-                                Button("Use this token") {
-                                    let t = pastedToken.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    Task { await model.signedIn(with: GitHubToken(accessToken: t, kind: "pat")) }
-                                }
-                                .buttonStyle(PillButtonStyle(prominent: true))
-                                .disabled(pastedToken.trimmingCharacters(in: .whitespacesAndNewlines).count < 20 || model.busy)
+                            HStack(spacing: 6) {
+                                RocketMark(size: 30)
+                                Text("Rocket").tkFont(20, weight: .bold).foregroundStyle(t.text)
                             }
-                            if model.githubClientId == AppModel.builtInClientId && !showCustomId {
-                                Button("Use my own GitHub App instead") { showCustomId = true }
-                                    .font(.footnote.weight(.semibold)).foregroundStyle(appearance.accentText)
-                                    .frame(minHeight: 44)
+                            Text("Say the app.\nGet the app.")
+                                .font(.system(size: 44, weight: .heavy)).kerning(-1)
+                                .foregroundStyle(t.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                            Text("Describe it in a chat. Rocket builds it and keeps it in your own GitHub.")
+                                .tkFont(17).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        if let code = model.deviceCode {
+                            codeCard(t, code).padding(.top, 26)
+                        } else if model.githubClientId != AppModel.builtInClientId || showCustomId {
+                            clientIdCard(t).padding(.top, 22)
+                        }
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            if !model.signInProblem.isEmpty {
+                                Label(model.signInProblem, systemImage: "exclamationmark.triangle.fill")
+                                    .tkFont(14).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("signInProblem")
+                            }
+                            if model.finishingSignIn && !model.busy {
+                                HStack(spacing: 10) { ProgressView(); Text("Signed in. Finishing up…").tkFont(15) }
+                            }
+                            if model.busy {
+                                HStack(spacing: 10) { ProgressView(); Text("Setting up your private rocket-data…").tkFont(15) }
                             }
                         }
-                        .card()
-                        .transition(.opacity)
+                        .padding(.top, 18)
+                    }
+                    .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12)
+                }
+                .defaultScrollAnchor(.center, for: .alignment)
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaBar(edge: .bottom) {
+                    if model.deviceCode == nil {
+                        VStack(spacing: 2) {
+                            Button { Task { await model.beginSignIn() } } label: {
+                                HStack(spacing: 10) {
+                                    Image("logo-github").renderingMode(.template).resizable().scaledToFit().frame(width: 20, height: 20)
+                                    Text("Continue with GitHub")
+                                }
+                            }
+                            .buttonStyle(AccentButtonStyle(enabled: idValid && !model.busy))
+                            .disabled(!idValid || model.busy)
+                            Button { showToken = true } label: {
+                                Text("Use a token instead").tkFont(15, weight: .medium).foregroundStyle(t.secondary)
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 4)
                     }
                 }
-                .padding(.horizontal, 22).padding(.bottom, 20)
+                .tkPage()
             }
-            .scrollDismissesKeyboard(.interactively)
-            .scrollIndicators(.hidden)
-            .tkPage()
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showSetup) { GitHubAppSetupSheet() }
+            .sheet(isPresented: $showToken) { TokenSheet(showCustomId: $showCustomId) }
         }
     }
 
@@ -139,65 +96,194 @@ struct SignInView: View {
         return false
     }
 
-    private func codeCard(_ code: DeviceCode) -> some View {
+    /// Only when you use your own GitHub App: its Client ID, with the tap-by-tap help.
+    private func clientIdCard(_ t: TK) -> some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Your GitHub App's Client ID").tkFont(15, weight: .semibold).foregroundStyle(t.text)
+            TextField("Iv23li…", text: $model.githubClientId)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .font(.body.monospaced())
+                .focused($idFocused)
+                .padding(.horizontal, 14).frame(minHeight: 50)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.text.opacity(t.dark ? 0.07 : 0.045)))
+                .accessibilityIdentifier("clientId")
+            if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Label(e.message, systemImage: "exclamationmark.triangle.fill").tkFont(13).foregroundStyle(.orange)
+            }
+            Button { showSetup = true } label: {
+                Label("How do I get this? 2 minutes, tap by tap", systemImage: "questionmark.circle")
+                    .tkFont(14, weight: .semibold).foregroundStyle(t.text)
+            }
+            .buttonStyle(.plain)
+            .frame(minHeight: 40)
+        }
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.surface))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+    }
+
+    private func codeCard(_ t: TK, _ code: DeviceCode) -> some View {
         VStack(spacing: 16) {
-            Label("Enter this code on GitHub", systemImage: "number.square.fill").font(.headline)
+            Text("Enter this code on GitHub").tkFont(17, weight: .semibold).foregroundStyle(t.text)
             Text(code.userCode)
                 .font(.system(size: 40, weight: .bold, design: .monospaced))
                 .kerning(4)
+                .foregroundStyle(t.text)
                 .textSelection(.enabled)
-                .padding(.vertical, 12).padding(.horizontal, 18)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(appearance.accentColor.opacity(0.12)))
-            HStack(spacing: 12) {
-                Button {
-                    UIPasteboard.general.string = code.userCode
-                    copied = true
-                } label: { Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                    .buttonStyle(SecondaryButtonStyle())
-                Button {
-                    UIPasteboard.general.string = code.userCode
-                    if let u = URL(string: code.verificationUri) { openURL(u) }
-                } label: { Label("Open GitHub", systemImage: "safari.fill") }
-                    .buttonStyle(AccentButtonStyle())
-            }
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Come back after you approve. Rocket finishes by itself.").font(.footnote).foregroundStyle(.secondary)
-            }
-            Text(model.signInLine).font(.caption).foregroundStyle(model.signInTrouble ? .orange : .secondary)
-                .accessibilityIdentifier("signInLine")
-            Button("I've approved it: check now") { model.checkSignInNow() }
+                .minimumScaleFactor(0.6).lineLimit(1)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(t.text.opacity(t.dark ? 0.08 : 0.05)))
+            Button {
+                UIPasteboard.general.string = code.userCode
+                copied = true
+                if let u = URL(string: code.verificationUri) { openURL(u) }
+            } label: { Label("Copy code and open GitHub", systemImage: "safari") }
+                .buttonStyle(AccentButtonStyle())
+            Button {
+                UIPasteboard.general.string = code.userCode
+                copied = true
+            } label: { Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc") }
                 .buttonStyle(SecondaryButtonStyle())
-                .accessibilityIdentifier("checkNow")
-            Button("Cancel") { model.cancelSignIn() }
-                .font(.subheadline).frame(minHeight: 44)
+            HStack(alignment: .top, spacing: 10) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Come back after you approve. Rocket finishes by itself.").tkFont(14).foregroundStyle(t.secondary)
+                    if !model.signInLine.isEmpty {
+                        Text(model.signInLine).tkFont(13).foregroundStyle(model.signInTrouble ? Color.orange : t.tertiary)
+                            .accessibilityIdentifier("signInLine")
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            HStack {
+                Button("I've approved it: check now") { model.checkSignInNow() }
+                    .tkFont(15, weight: .semibold).foregroundStyle(t.text)
+                    .accessibilityIdentifier("checkNow")
+                Spacer()
+                Button("Cancel") { model.cancelSignIn() }
+                    .tkFont(15).foregroundStyle(t.secondary)
+            }
+            .buttonStyle(.plain)
+            .frame(minHeight: 44)
         }
+        .padding(20)
         .frame(maxWidth: .infinity)
-        .card(padding: 22)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(t.surface))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
     }
 }
 
-/// The Welcome picture: three app cards fanned out, each in its own colour with its name.
-struct WelcomeFan: View {
+/// "Use a token instead": paste a GitHub token, or switch to your own GitHub App.
+struct TokenSheet: View {
+    @Binding var showCustomId: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    @State private var pastedToken = ""
 
     var body: some View {
-        ZStack {
-            card("Pantry Pal", "#D9532B", width: 130).rotationEffect(.degrees(-8)).offset(x: -128, y: 30)
-            card("Split It", "#2457D6", width: 130).rotationEffect(.degrees(8)).offset(x: 128, y: 30)
-            card("Trail Notes", "#2F6B4F", width: 168)
+        let t = TK(scheme: scheme, appearance: appearance)
+        let token = pastedToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("If you'd rather not use the GitHub App yet, paste a GitHub token. It stays on this iPhone, and it's never given to your build computer if it can administer repositories.")
+                        .tkFont(15).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        SecureField("ghp_… or github_pat_…", text: $pastedToken)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button {
+                            pastedToken = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                            .buttonStyle(PillButtonStyle())
+                    }
+                    .padding(.leading, 14).padding(.trailing, 6).frame(minHeight: 52)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.text.opacity(t.dark ? 0.07 : 0.045)))
+                    Button {
+                        Task { await model.signedIn(with: GitHubToken(accessToken: token, kind: "pat")) }
+                        dismiss()
+                    } label: { Text("Use this token") }
+                        .buttonStyle(AccentButtonStyle(enabled: token.count >= 20 && !model.busy))
+                        .disabled(token.count < 20 || model.busy)
+                    if model.githubClientId == AppModel.builtInClientId && !showCustomId {
+                        Button { showCustomId = true; dismiss() } label: {
+                            Text("Use my own GitHub App instead").tkFont(15, weight: .medium).foregroundStyle(t.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 20)
+            }
+            .scrollIndicators(.hidden)
+            .pageHeader("Use a token", leading: .close, inline: true)
+            .tkPage()
         }
-        .frame(maxWidth: .infinity).frame(height: 330)
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// The welcome picture: three app screens fanned out, each in its own colour, with its name where it can be seen.
+struct WelcomeFan: View {
+    var body: some View {
+        ZStack {
+            AppMock(name: "Pantry Pal", icon: "cart.fill", hex: "#D9532B", width: 132, trailing: false)
+                .rotationEffect(.degrees(-9)).offset(x: -116, y: 26)
+            AppMock(name: "Split It", icon: "dollarsign", hex: "#2457D6", width: 132, trailing: true)
+                .rotationEffect(.degrees(9)).offset(x: 116, y: 26)
+            AppMock(name: "Trail Notes", icon: "map.fill", hex: "#2F6B4F", width: 170, trailing: false)
+        }
+        .frame(maxWidth: .infinity).frame(height: 340)
         .accessibilityHidden(true)
     }
+}
 
-    private func card(_ name: String, _ hex: String, width: CGFloat) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: width * 0.16, style: .continuous).fill(Color(RGB(hex: hex)!))
-            Text(name).font(.system(size: width * 0.12, weight: .bold)).foregroundStyle(.white).padding(width * 0.1)
+/// One app screen in the welcome picture: an icon, the app's name and a few list rows.
+/// The side screens line their content up on their outer edge, so the middle screen never covers a name.
+private struct AppMock: View {
+    var name: String
+    var icon: String
+    var hex: String
+    var width: CGFloat
+    var trailing: Bool
+    private static let bars: [CGFloat] = [0.46, 0.34, 0.42, 0.28]
+
+    var body: some View {
+        let color = Color(RGB(hex: hex)!)
+        let align: HorizontalAlignment = trailing ? .trailing : .leading
+        let edge: Alignment = trailing ? .trailing : .leading
+        VStack(alignment: align, spacing: width * 0.07) {
+            Image(systemName: icon)
+                .font(.system(size: width * 0.13, weight: .bold))
+                .foregroundStyle(color)
+                .frame(width: width * 0.26, height: width * 0.26)
+                .background(Circle().fill(Color.white))
+            Text(name)
+                .font(.system(size: width * 0.115, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            VStack(spacing: width * 0.045) {
+                ForEach(0..<4, id: \.self) { i in
+                    HStack(spacing: width * 0.05) {
+                        Circle().fill(Color.white.opacity(0.55)).frame(width: width * 0.07, height: width * 0.07)
+                        Capsule().fill(Color.white.opacity(0.38)).frame(width: width * Self.bars[i], height: width * 0.05)
+                    }
+                    .padding(.horizontal, width * 0.06)
+                    .frame(maxWidth: .infinity, minHeight: width * 0.17, alignment: edge)
+                    .background(RoundedRectangle(cornerRadius: width * 0.06, style: .continuous).fill(Color.white.opacity(0.14)))
+                }
+            }
+            .padding(.top, width * 0.02)
+            Spacer(minLength: 0)
         }
-        .frame(width: width, height: width * 1.9)
-        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.16), radius: 18, y: 10)
+        .padding(width * 0.1)
+        .frame(width: width, height: width * 1.9, alignment: trailing ? .topTrailing : .topLeading)
+        .background(RoundedRectangle(cornerRadius: width * 0.17, style: .continuous).fill(color))
+        .overlay(RoundedRectangle(cornerRadius: width * 0.17, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.35), radius: 22, y: 12)
     }
 }
 
@@ -281,10 +367,12 @@ struct SignedInProblemView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 14) {
-                        IconTile(systemName: "checkmark.seal.fill", size: 64, tint: .green)
-                        Text("You're signed in").font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        Image(systemName: "checkmark.seal.fill").font(.system(size: 30, weight: .semibold)).foregroundStyle(.green)
+                            .frame(width: 64, height: 64)
+                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.green.opacity(0.14)))
+                        Text("You're signed in").tkFont(34, weight: .bold)
                         Text("Rocket couldn't finish setting up. Your sign-in is kept, so you don't need to sign in again.")
-                            .font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .tkFont(17).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 24)
 
@@ -310,12 +398,17 @@ struct SignedInProblemView: View {
                     .disabled(model.busy)
                     .accessibilityIdentifier("tryAgain")
 
-                    Button("Sign in with a different account", role: .destructive) { model.signOut() }
-                        .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                    Button { model.signOut() } label: {
+                        Text("Sign in with a different account").tkFont(15, weight: .medium).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(20)
             }
-            .background(GlowBackground())
+            .scrollIndicators(.hidden)
+            .tkPage()
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 }

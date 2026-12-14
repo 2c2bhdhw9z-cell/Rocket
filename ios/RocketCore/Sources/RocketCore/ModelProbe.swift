@@ -22,15 +22,12 @@ public struct ModelProbeResult: Equatable, Sendable {
         parts.append(chat ? "chat works" : "chat failed")
         parts.append(tools ? "tools work" : "tools failed (can plan, not build)")
         parts.append(vision ? "can see pictures" : "no pictures")
-        if let c = context { parts.append("reads about \(Self.short(c))") }
+        if let c = context { parts.append("reads about \(Self.short(c)) tokens") }
         return parts.joined(separator: ", ")
     }
 
-    static func short(_ n: Int) -> String {
-        if n >= 1_000_000 { return String(format: "%.0fk", Double(n) / 1000) }
-        if n >= 1000 { return "\(n / 1000)k" }
-        return "\(n)"
-    }
+    /// "1M", "200K" (it said "1000k" for a million before).
+    static func short(_ n: Int) -> String { ChatContext.short(n) }
 }
 
 public enum ModelProbe {

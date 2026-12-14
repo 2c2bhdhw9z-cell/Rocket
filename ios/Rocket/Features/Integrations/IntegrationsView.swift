@@ -2,8 +2,12 @@ import SwiftUI
 import UserNotifications
 import RocketCore
 
-/// Everything Rocket can reach: built-in services, connected servers and APIs, skills, and the phone itself.
+/// Connectors: everything Rocket can reach, laid out like the reference apps' Integrations page.
+/// Built in (GitHub, AI models, build computer, Supabase), connectors (MCP servers), web services, skills,
+/// and things on this iPhone (two shown, the rest under More).
 struct IntegrationsView: View {
+    /// The Connectors tab (your picture top left) rather than a page pushed from elsewhere (a back button).
+    var isTab = false
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
@@ -14,71 +18,10 @@ struct IntegrationsView: View {
     @State private var phoneOn = PhoneGroup.on
     @State private var phoneProblem: String?
     @State private var showSkills = false
+    @State private var showAllPhone = LaunchOptions.screen?.hasPrefix("integrations-phone") == true
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("What your build computer can use. Keys are locked away and only go to the services they belong to.")
-                    .tkFont(14).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 6)
-
-                githubCard(t)
-                aiCard(t)
-                HStack(spacing: 10) {
-                    smallCard(t, "Build computer", "hammer", on: model.demo || Keychain.has(.e2bSandboxesProjectKey),
-                              value: model.buildComputer.isReady ? "Running" : nil)
-                    NavigationLink { SupabasePage() } label: {
-                        smallCard(t, "Supabase", "cylinder.split.1x2", on: model.demo || Keychain.has(.supabaseToken))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("supabaseTile")
-                }
-                .padding(.bottom, 6)
-
-                TKCaps("Connectors")
-                services(t, .mcp, "server.rack", add: "Browse connectors…")
-                footnote(t, "Services that offer tools for AI, like Linear or Notion. Rocket asks before using anything that changes things.")
-
-                TKCaps("Web services")
-                services(t, .webapi, "network", add: "Add a web service…")
-                footnote(t, "Any web API by its address. A key is locked away and only goes to that site.")
-
-                TKCaps("Skills")
-                group(t) {
-                    addRow(t, "Add a skill…") { addingSkill = true }
-                    divider(t)
-                    Button { showSkills = true } label: {
-                        HStack(spacing: 14) {
-                            glyph(t, "wand.and.stars")
-                            Text("Skills").tkFont(15, weight: .medium).foregroundStyle(t.text)
-                            Spacer()
-                            Text(skillCount).tkFont(13).foregroundStyle(t.secondary)
-                            Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
-                        }
-                        .padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                TKCaps("On this iPhone")
-                group(t) {
-                    let rows = phoneRows
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                        phoneRow(t, r)
-                        if i < rows.count - 1 { divider(t) }
-                    }
-                }
-                if let phoneProblem {
-                    Text(phoneProblem).tkFont(12).foregroundStyle(.orange).padding(.horizontal, 4)
-                }
-                footnote(t, "Rocket's AI can use these only while Rocket is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
-                FloatingBarClearance()
-            }
-            .padding(.horizontal, 18).padding(.top, 16)
-        }
-        .scrollIndicators(.hidden)
-        .pageHeader("Connectors", leading: .back)
+        withHeader(content)
         .sheet(isPresented: $showSkills) { SkillsListSheet() }
         .sheet(item: $adding) { k in AddServiceSheet(kind: k, demoChecked: model.demo && LaunchOptions.screen == "integrations-add-tool").preferredColorScheme(appearance.palette.scheme) }
         .sheet(isPresented: $addingSkill) { AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill", demoSearch: model.demo && LaunchOptions.screen == "integrations-skill-search") }
@@ -90,6 +33,118 @@ struct IntegrationsView: View {
             let st = await UNUserNotificationCenter.current().notificationSettings()
             notificationsOn = st.authorizationStatus == .authorized || st.authorizationStatus == .provisional || model.demo
         }
+        .task {
+            if model.supabaseProject == nil, Keychain.has(.supabaseToken) { await model.findSupabase() }
+        }
+    }
+
+    private var content: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
+        return ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("What your build computer can use. Keys are locked away and only go to the services they belong to.")
+                        .tkFont(15).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+
+                    TKCaps("Built in")
+                    RKGroup {
+                        NavigationLink { GitHubPage().tkPage() } label: {
+                            RKRow(logo: "logo-github", title: "GitHub", value: model.user.map { "@\($0.login)" } ?? "Not signed in")
+                        }
+                        RKDivider()
+                        NavigationLink { KeysPage(showFuel: true).tkPage() } label: {
+                            RKRow(icon: "sparkles", title: "AI models", value: aiValue, valueColor: aiValueColor)
+                        }
+                        RKDivider()
+                        NavigationLink { BuildComputerPage().tkPage() } label: {
+                            RKRow(icon: "cpu", title: "Build computer", value: buildValue)
+                        }
+                        RKDivider()
+                        NavigationLink { SupabasePage().tkPage() } label: {
+                            RKRow(icon: "cylinder.split.1x2", title: "Supabase",
+                                  value: model.supabaseProject != nil ? "rocket-apps" : (model.demo || Keychain.has(.supabaseToken)) ? "Connected" : "Not set")
+                        }
+                        .accessibilityIdentifier("supabaseTile")
+                    }
+
+                    TKCaps("Connectors")
+                    services(t, .mcp, "server.rack", add: "Browse connectors…")
+                    RKFootnote("Services that offer tools for AI, like Linear or Notion. Rocket asks before using anything that changes things.")
+
+                    TKCaps("Web services")
+                    services(t, .webapi, "network", add: "Add a web service…")
+                    RKFootnote("Any web API by its address. A key is locked away and only goes to that site.")
+
+                    TKCaps("Skills")
+                    RKGroup {
+                        addRow(t, "Add a skill…") { addingSkill = true }
+                        RKDivider()
+                        Button { showSkills = true } label: { RKRow(icon: "wand.and.stars", title: "Skills", value: skillCount) }
+                    }
+                    RKFootnote("Built-in skills are on in every project unless switched off in that project's menu.")
+
+                    TKCaps("On this iPhone")
+                    RKGroup {
+                        let rows = phoneRows
+                        let shown = showAllPhone ? rows : Array(rows.prefix(2))
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { i, r in
+                            phoneRow(t, r)
+                            if i < shown.count - 1 { RKDivider() }
+                        }
+                    }
+                    if !showAllPhone {
+                        Button { withAnimation(.snappy) { showAllPhone = true } } label: {
+                            HStack(spacing: 5) {
+                                Text(moreTitle)
+                                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                            }
+                            .tkFont(14, weight: .medium).foregroundStyle(t.secondary)
+                            .padding(.horizontal, 10).frame(minHeight: 40).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("phoneMore")
+                    }
+                    if let phoneProblem {
+                        Text(phoneProblem).tkFont(13).foregroundStyle(.orange).padding(.horizontal, 6)
+                    }
+                    RKFootnote("Rocket's AI can use these only while Rocket is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 28)
+            }
+            .scrollIndicators(.hidden)
+    }
+
+    @ViewBuilder private func withHeader<V: View>(_ v: V) -> some View {
+        if isTab {
+            v.tabHeader(TabTopBar(title: "Connectors"))
+        } else {
+            v.pageHeader("Connectors", leading: .back)
+        }
+    }
+
+    private var aiValue: String {
+        if let left = model.prepaidFuel.lastSeen { return String(format: "$%.2f fuel", left) }
+        return (model.demo || Keychain.has(.oneproviderKey)) ? "Connected" : "Not set"
+    }
+
+    private var aiValueColor: Color? {
+        model.keyBalance?.warning() != nil || (model.prepaidFuel.fraction ?? 1) <= 0.1 ? Color.orange : nil
+    }
+
+    private var buildValue: String {
+        switch model.buildComputer.status {
+        case .ready: return "Running"
+        case .working: return "Getting ready"
+        case .failed: return "Problem"
+        case .notSetUp: return (model.demo || Keychain.has(.e2bKeysProjectKey)) ? "Paused" : "Not set"
+        }
+    }
+
+    private var moreTitle: String {
+        let hidden = phoneRows.dropFirst(2)
+        let on = hidden.filter(\.on).count
+        return on > 0 ? "More (\(on) on)" : "More"
     }
 
     private var skillCount: String {
@@ -110,74 +165,71 @@ struct IntegrationsView: View {
             glyph(t, r.icon)
             if let g = r.group {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(g.title).tkFont(15, weight: .medium)
-                    Text(g.detail).tkFont(12).foregroundStyle(t.secondary)
+                    Text(g.title).tkFont(17).foregroundStyle(t.text)
+                    Text(g.detail).tkFont(13).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 Toggle(g.title, isOn: Binding(get: { phoneOn.contains(g) }, set: { on in Task { await setPhone(g, on) } }))
                     .labelsHidden()
+                    .tint(.green)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Notifications").tkFont(15, weight: .medium)
-                    Text("Done and needs-you alerts").tkFont(12).foregroundStyle(t.secondary)
+                    Text("Notifications").tkFont(17).foregroundStyle(t.text)
+                    Text("Done and needs-you alerts").tkFont(13).foregroundStyle(t.secondary)
                 }
-                Spacer()
-                Text(notificationsOn ? "On" : "Off").tkFont(13).foregroundStyle(t.secondary)
+                Spacer(minLength: 8)
+                Button {
+                    if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(notificationsOn ? "On" : "Off").tkFont(15).foregroundStyle(t.secondary)
+                        Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(t.tertiary)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Notifications \(notificationsOn ? "on" : "off"). Open the iPhone's Settings")
             }
         }
-        .padding(.horizontal, 16).frame(minHeight: 60)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .frame(minHeight: 60)
     }
 
     @ViewBuilder
     private func services(_ t: TK, _ kind: Integration.Kind, _ icon: String, add: String) -> some View {
         let items = model.integrations.items.filter { $0.kind == kind }
-        group(t) {
+        RKGroup {
             ForEach(items) { item in
                 Button { opened = item.id } label: {
-                    HStack(spacing: 14) {
-                        glyph(t, icon)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name).tkFont(15, weight: .medium).foregroundStyle(t.text).lineLimit(1)
-                            Text(item.host ?? "").tkFont(12).foregroundStyle(t.secondary).lineLimit(1)
-                        }
-                        Spacer()
-                        Text(item.projects.isEmpty ? "Not in use" : "In \(item.projects.count) project\(item.projects.count == 1 ? "" : "s")")
-                            .tkFont(13).foregroundStyle(t.secondary)
-                        Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 60)
-                    .contentShape(Rectangle())
+                    RKRow(icon: icon, title: item.name, subtitle: item.host,
+                          value: item.projects.isEmpty ? "Not in use" : "In \(item.projects.count) project\(item.projects.count == 1 ? "" : "s")")
                 }
                 .buttonStyle(.plain)
-                divider(t)
+                RKDivider()
             }
             addRow(t, add) { adding = kind }
         }
     }
 
+    /// "+ Add …": a plus in a small rounded tile, like the reference apps.
     private func addRow(_ t: TK, _ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                glyph(t, "plus")
-                Text(title).tkFont(15).foregroundStyle(t.text)
+                Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(t.text)
+                    .frame(width: 30, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(t.text.opacity(t.dark ? 0.1 : 0.07)))
+                Text(title).tkFont(17).foregroundStyle(t.text)
                 Spacer()
             }
-            .padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
+            .padding(.horizontal, 14).frame(minHeight: 54).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func footnote(_ t: TK, _ text: String) -> some View {
-        Text(text).tkFont(12).foregroundStyle(t.secondary).padding(.horizontal, 4).padding(.bottom, 4)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func divider(_ t: TK) -> some View { Rectangle().fill(t.hairline).frame(height: 1).padding(.leading, 58) }
-
-    /// A plain monochrome symbol in a fixed column, so the row text lines up.
+    /// A plain outline symbol in a fixed column, so the row text lines up with the other rows.
     private func glyph(_ t: TK, _ icon: String) -> some View {
-        Image(systemName: icon).font(.system(size: 17, weight: .regular)).foregroundStyle(t.text.opacity(0.8))
-            .frame(width: 28, height: 28)
+        Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundStyle(t.text)
+            .frame(width: 26)
     }
 
     private func setPhone(_ g: PhoneGroup, _ on: Bool) async {
@@ -190,84 +242,6 @@ struct IntegrationsView: View {
         if on { s.insert(g) } else { s.remove(g) }
         PhoneGroup.on = s
         phoneOn = s
-    }
-
-    private func group<C: View>(_ t: TK, @ViewBuilder _ c: () -> C) -> some View {
-        VStack(spacing: 0) { c() }
-            .cardSurface(radius: 22)
-    }
-
-    /// GitHub: where every project lives.
-    private func githubCard(_ t: TK) -> some View {
-        let repos = model.projects.projects.filter { !$0.archived }
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 17, weight: .semibold))
-                Text("GitHub").tkFont(20, weight: .bold)
-                Spacer()
-                StatusDot(on: model.user != nil, text: model.user != nil ? "Connected" : "Not set", light: true)
-            }
-            if let u = model.user {
-                Text("@\(u.login)" + (model.githubRepos.map { " · \($0.count) repo\($0.count == 1 ? "" : "s")" } ?? "")).tkFont(14).opacity(0.7)
-            }
-            if !repos.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(repos.prefix(3)) { p in
-                        Text(p.repo).tkFont(12, weight: .medium).lineLimit(1)
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Capsule().fill(.white.opacity(0.12)))
-                    }
-                }
-            }
-        }
-        .foregroundStyle(.white)
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.dark ? Color(white: 0.13) : Color(white: 0.09)))
-        .accessibilityElement(children: .combine)
-    }
-
-    /// AI models: the OneProvider key and how much fuel is left.
-    private func aiCard(_ t: TK) -> some View {
-        let fuel = model.prepaidFuel
-        let on = model.demo || Keychain.has(.oneproviderKey)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: "sparkles").font(.system(size: 17, weight: .semibold))
-                Text("AI models").tkFont(20, weight: .bold)
-                Spacer()
-                StatusDot(on: on, text: on ? "Connected" : "Not set")
-            }
-            if let left = fuel.lastSeen {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(String(format: "$%.2f", left)).tkFont(30, weight: .heavy).monospacedDigit()
-                    Text("fuel left").tkFont(14).foregroundStyle(t.secondary)
-                }
-                if let f = fuel.fraction {
-                    FuelBar(fraction: f, tint: f <= 0.1 ? .orange : t.text, height: 6)
-                }
-            } else {
-                Text("OneProvider key").tkFont(14).foregroundStyle(t.secondary)
-            }
-        }
-        .foregroundStyle(t.text)
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(radius: 24)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func smallCard(_ t: TK, _ title: String, _ icon: String, on: Bool, value: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: icon).font(.system(size: 19, weight: .semibold))
-            Text(title).tkFont(16, weight: .bold).lineLimit(1).minimumScaleFactor(0.8)
-            StatusDot(on: on, text: value ?? (on ? "Connected" : "Not set"))
-        }
-        .foregroundStyle(t.text)
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(radius: 22)
-        .accessibilityElement(children: .combine)
     }
 }
 

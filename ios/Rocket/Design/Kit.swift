@@ -16,7 +16,8 @@ struct TK {
     var surface: Color {
         switch appearance.theme {
         case .softMatcha, .warmPaper: return appearance.palette.surface
-        default: return dark ? Color(red: 0.078, green: 0.078, blue: 0.086) : .white
+        // Cards on the black page: the same grey as the reference apps' grouped rows, so they read as cards.
+        default: return dark ? Color(red: 0.11, green: 0.11, blue: 0.118) : .white
         }
     }
     var raised: Color { dark ? Color(white: 0.176) : .white }

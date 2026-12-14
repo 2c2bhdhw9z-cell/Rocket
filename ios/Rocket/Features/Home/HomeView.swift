@@ -2,195 +2,165 @@ import SwiftUI
 import UniformTypeIdentifiers
 import RocketCore
 
+/// Home: the place to start a new app. Rocket's mark and one question in the middle, a way back into the app
+/// you last worked on, ideas to start from, and the chat box at the bottom (like the reference apps' home).
 struct HomeView: View {
     @Binding var path: NavigationPath
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
-    @State private var renaming: Project?
-    @State private var newName = ""
-    @State private var deleting: Project?
     @State private var importing = ["home-import", "home-import-github"].contains(LaunchOptions.screen ?? "")
-    @State private var settings = LaunchOptions.screen?.hasPrefix("settings") == true
     @State private var prompt = ""
     @State private var attachments: [Attachment] = []
     @State private var creating = false
 
-    @State private var current: String?
-    @State private var searching = false
+    /// Ready-made starts: tap one and its full request goes into the chat box, to send or change.
+    private struct Idea { let icon: String; let title: String; let prompt: String }
+    private static let ideas: [Idea] = [
+        Idea(icon: "checklist", title: "A to-do list", prompt: "Make a to-do list app where I can add tasks, tick them off and delete them. Keep my tasks when I close it."),
+        Idea(icon: "gamecontroller", title: "A simple game", prompt: "Make a simple tap game with a score, a 30-second timer and a best score that's kept."),
+        Idea(icon: "trophy", title: "A club scoreboard", prompt: "Make an app for my club to keep match scores and player stats."),
+        Idea(icon: "fork.knife", title: "A recipe book", prompt: "Make a recipe book where I can save recipes with a photo, the ingredients and the steps."),
+        Idea(icon: "dollarsign.circle", title: "Split the bill", prompt: "Make an app that splits a bill between friends, with tip, and shows who owes what."),
+    ]
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        let list = model.projects.visible.filter(\.pinned) + model.projects.visible.filter { !$0.pinned }
-        let shown = list.first { $0.slug == current } ?? list.first
+        let list = model.projects.visible
+        let last = list.max { $0.updatedAt < $1.updatedAt }
+        let building = list.first { model.buildComputer.isBuilding($0.slug) }
         VStack(spacing: 0) {
-            topBar(t, list)
-                .padding(.horizontal, 16).padding(.top, 4)
-            warnings.padding(.horizontal, 20)
-            if list.isEmpty {
-                Spacer()
-                VStack(spacing: 10) {
-                    Text("Your apps live here").tkFont(26, weight: .bold)
-                    Text("Describe one below. Rocket plans it, builds it and keeps it on your GitHub.")
-                        .tkFont(16).foregroundStyle(t.secondary).multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 40)
-                Spacer()
-            } else {
-                GeometryReader { g in
-                    let cardW = max(120, min(g.size.width * 0.6, (g.size.height - 150) * 390 / 844))
-                    VStack(spacing: 0) {
-                        ScrollView(.horizontal) {
-                            LazyHStack(spacing: 16) {
-                                ForEach(list) { p in
-                                    Button { path.append(p) } label: {
-                                        SitePreview(project: p, width: cardW, radius: cardW * 0.135)
-                                            .shadow(color: .black.opacity(t.dark ? 0.55 : 0.18), radius: 28, y: 18)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .contextMenu { projectMenu(p) }
-                                    .accessibilityLabel("Open \(p.name)")
-                                    .scrollTransition(.interactive, axis: .horizontal) { c, phase in
-                                        c.scaleEffect(phase.isIdentity ? 1 : 0.88)
-                                            .opacity(phase.isIdentity ? 1 : (t.dark ? 0.5 : 0.75))
-                                    }
-                                    .id(p.slug)
-                                }
-                            }
-                            .scrollTargetLayout()
-                            .padding(.vertical, 26)
+            HStack(spacing: 10) {
+                AvatarButton()
+                Spacer(minLength: 0)
+                FuelPill()
+            }
+            .padding(.horizontal, 16).padding(.top, 4)
+            if let building {
+                Button { path.append(building) } label: { BuildingPill(project: building) }
+                    .buttonStyle(.plain)
+                    .padding(.top, 10)
+            }
+            warnings.padding(.horizontal, 16)
+            Spacer(minLength: 16)
+            VStack(spacing: 16) {
+                RocketMark(size: 56)
+                    .padding(.bottom, 4)
+                Text(greeting)
+                    .tkFont(28, weight: .semibold)
+                    .foregroundStyle(t.text)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let last {
+                    Button { path.append(last) } label: {
+                        HStack(spacing: 8) {
+                            AppThumb(project: last, size: 24)
+                            Text("Continue \(Text(last.name).foregroundStyle(t.text))").foregroundStyle(t.secondary)
+                                .tkFont(15, weight: .medium)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(t.tertiary)
                         }
-                        .contentMargins(.horizontal, (g.size.width - cardW) / 2, for: .scrollContent)
-                        .scrollTargetBehavior(.viewAligned)
-                        .scrollPosition(id: $current)
-                        .scrollIndicators(.hidden)
-                        .scrollClipDisabled()
-                        .frame(height: cardW * 844 / 390 + 52)
-                        if let shown { caption(t, shown, list) }
-                        Spacer(minLength: 0)
+                        .padding(.leading, 7).padding(.trailing, 14)
+                        .frame(height: 40)
+                        .background(Capsule().fill(t.text.opacity(t.dark ? 0.1 : 0.07)))
+                        .contentShape(Capsule())
                     }
-                    .frame(width: g.size.width)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Continue \(last.name)")
+                } else {
+                    Button { importing = true } label: {
+                        Label("Bring in a project", systemImage: "tray.and.arrow.down")
+                            .tkFont(15, weight: .medium)
+                            .foregroundStyle(t.text)
+                            .padding(.horizontal, 16)
+                            .frame(height: 40)
+                            .background(Capsule().fill(t.text.opacity(t.dark ? 0.1 : 0.07)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, 32)
+            Spacer(minLength: 16)
         }
+        .frame(maxWidth: .infinity)
         .safeAreaBar(edge: .bottom) {
-            Composer(draft: $prompt, attachments: $attachments, placeholder: "Describe a new app", canSend: !creating) { Task { await make() } }
-                .overlay { if creating { ProgressView().controlSize(.large) } }
-                .padding(.horizontal, 14).padding(.bottom, 6)
+            VStack(spacing: 10) {
+                if prompt.isEmpty && attachments.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(Self.ideas, id: \.title) { idea in
+                                Button { prompt = idea.prompt } label: {
+                                    HStack(spacing: 7) {
+                                        Image(systemName: idea.icon).font(.system(size: 14, weight: .semibold))
+                                        Text(idea.title).tkFont(15, weight: .medium)
+                                    }
+                                    .foregroundStyle(t.text)
+                                    .padding(.horizontal, 15).frame(height: 42)
+                                    .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .rocketGlass(Capsule())
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
+                    .transition(.opacity)
+                }
+                Composer(draft: $prompt, attachments: $attachments, placeholder: "Describe a new app", canSend: !creating) { Task { await make() } }
+                    .overlay { if creating { ProgressView().controlSize(.large) } }
+                    .padding(.horizontal, 14)
+            }
+            .padding(.bottom, 8)
+            .animation(.snappy, value: prompt.isEmpty && attachments.isEmpty)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $searching) {
-            ProjectSearchSheet(projects: list, open: { p in searching = false; path.append(p) }, bringIn: { searching = false; importing = true })
-        }
         .sheet(isPresented: $importing) {
             ImportSheet { p in importing = false; path.append(p) }
         }
-        .sheet(isPresented: $settings) { SettingsSheet().preferredColorScheme(appearance.palette.scheme) }
-        .alert("Rename project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Name", text: $newName)
-            Button("Save") { if let r = renaming { model.rename(r, to: newName) }; renaming = nil }
-            Button("Cancel", role: .cancel) { renaming = nil }
-        }
-        .confirmationDialog(deleting.map { "Delete “\($0.name)”?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-            Button("Delete project", role: .destructive) { if let p = deleting { model.delete(p) }; deleting = nil }
-            Button("Cancel", role: .cancel) { deleting = nil }
-        } message: {
-            Text("Its chats, roadmap and Canvas are removed from Rocket. The app's own GitHub repository is archived, not deleted, so the code is never lost.")
-        }
         .onAppear(perform: openDemoScreen)
-        .task {
-            await model.loadKeyBalance()
-            await model.dailySpendCheck()
-            await model.refreshE2BCredit()
+    }
+
+    private var greeting: String {
+        if let first = model.user?.name?.split(separator: " ").first, !first.isEmpty {
+            return "What are we building, \(first)?"
         }
-        .onChange(of: model.openRequest) { _, slug in
-            guard let slug, let p = model.projects.projects.first(where: { $0.slug == slug }) else { return }
-            model.openRequest = nil
-            path = NavigationPath()
-            path.append(p)
-        }
+        return "What are we building?"
     }
 
     @ViewBuilder private var warnings: some View {
-        if let warning = model.keyBalance?.warning() {
-            Button { settings = true } label: {
-                Label(warning, systemImage: "key.fill")
-                    .tkFont(13).foregroundStyle(.orange)
+        VStack(spacing: 8) {
+            if let warning = model.keyBalance?.warning() {
+                warningRow(warning, "key.fill")
+            }
+            ForEach([model.e2bCredit.warning, model.spendGap].compactMap { $0 }, id: \.self) { w in
+                warningRow(w, "exclamationmark.circle")
+            }
+            CertificateBanner()
+        }
+        .padding(.top, 10)
+    }
+
+    private func warningRow(_ text: String, _ icon: String) -> some View {
+        Button { model.settingsOpen = true } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: icon).foregroundStyle(.orange)
+                Text(text).tkFont(14).foregroundStyle(.primary)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary)
             }
-            .buttonStyle(.plain)
-            .padding(.top, 6).padding(.bottom, 4).padding(.horizontal, 4)
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.orange.opacity(0.12)))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        ForEach([model.e2bCredit.warning, model.spendGap].compactMap { $0 }, id: \.self) { w in
-            Button { settings = true } label: {
-                Label(w, systemImage: "exclamationmark.circle")
-                    .tkFont(13).foregroundStyle(.orange)
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 6).padding(.bottom, 4).padding(.horizontal, 4)
-        }
-        CertificateBanner().padding(.top, 6).padding(.bottom, 4)
+        .buttonStyle(.plain)
     }
 
-    /// Settings, the app that's building (with how far it is) and search, in glass.
-    @ViewBuilder private func topBar(_ t: TK, _ list: [Project]) -> some View {
-        HStack(spacing: 10) {
-            GlassCircle(systemName: "gearshape", size: 46, label: "Settings") { settings = true }
-                .accessibilityIdentifier("settingsButton")
-            Spacer(minLength: 0)
-            if let b = list.first(where: { model.buildComputer.isBuilding($0.slug) }) {
-                Button { path.append(b) } label: { BuildingPill(project: b) }
-                    .buttonStyle(.plain)
-            }
-            Spacer(minLength: 0)
-            GlassCircle(systemName: "magnifyingglass", size: 46, label: "Find an app") { searching = true }
-        }
-    }
-
-    /// The app in the middle: its name, whether it's live or building, and which page this is.
-    @ViewBuilder private func caption(_ t: TK, _ p: Project, _ list: [Project]) -> some View {
-        let running = model.buildComputer.isBuilding(p.slug)
-        let live = model.published[p.slug] != nil
-        let versions = (model.threads[p.slug] ?? []).filter { $0.commitSha != nil }.count
-        VStack(spacing: 6) {
-            Text(p.name).tkFont(26, weight: .bold).foregroundStyle(t.text).lineLimit(1)
-            HStack(spacing: 7) {
-                if running {
-                    ProgressView().controlSize(.mini)
-                    Text(buildPercent(p.slug, model).map { "Building · \($0)%" } ?? "Building…")
-                } else {
-                    if live { Circle().fill(Color.green).frame(width: 7, height: 7) }
-                    Text(([live ? "Live" : nil, versions > 0 ? "version \(versions)" : nil, "edited \(shortAgo(p.updatedAt))"] as [String?])
-                        .compactMap { $0 }.joined(separator: " · ").capitalizedFirst)
-                }
-            }
-            .tkFont(15).foregroundStyle(t.secondary)
-            if list.count > 1 {
-                HStack(spacing: 7) {
-                    ForEach(list.prefix(8)) { q in
-                        Capsule().fill(q.slug == p.slug ? t.text : t.text.opacity(0.25))
-                            .frame(width: q.slug == p.slug ? 18 : 7, height: 7)
-                    }
-                }
-                .padding(.top, 10)
-                .animation(.snappy, value: p.slug)
-                .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 24)
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private func projectMenu(_ p: Project) -> some View {
-        Button { path.append(p) } label: { Label("Open", systemImage: "arrow.up.right") }
-        Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", systemImage: "pin") }
-        Button { newName = p.name; renaming = p } label: { Label("Rename", systemImage: "pencil") }
-        Button(role: .destructive) { deleting = p } label: { Label("Delete", systemImage: "trash") }
-    }
-
-    /// Same as New chat: the project is made at once and the request goes to the build computer.
+    /// The project is made at once and the request goes to the build computer.
     private func make() async {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
@@ -233,7 +203,7 @@ struct BuildingPill: View {
         let pct = buildPercent(project.slug, model)
         HStack(spacing: 9) {
             if let pct { ProgressRing(fraction: Double(pct) / 100, size: 20) } else { ProgressView().controlSize(.small) }
-            (Text(project.name).fontWeight(.semibold).foregroundStyle(t.text) + Text(" is building").foregroundStyle(t.secondary))
+            Text("\(Text(project.name).fontWeight(.semibold).foregroundStyle(t.text)) is building").foregroundStyle(t.secondary)
                 .lineLimit(1)
             if let pct { Text("\(pct)%").fontWeight(.semibold).monospacedDigit().foregroundStyle(t.text) }
         }

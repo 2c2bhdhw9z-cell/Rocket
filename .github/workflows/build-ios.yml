@@ -76,6 +76,8 @@ jobs:
           path: ios/build/${{ env.IPA_NAME }}
           retention-days: 90
       - name: Publish the .ipa itself as a rolling release (tag ipa-latest)
+        # Test builds of other branches (run by hand) never replace the app you install.
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

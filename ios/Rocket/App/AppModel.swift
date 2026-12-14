@@ -46,6 +46,8 @@ final class AppModel {
     var published: [String: URL] = [:]            // slug -> its web address on GitHub Pages
     var spentThisMonth: Double = 0
     var problem: FriendlyError?
+    /// Settings is open (your picture or the fuel pill on any main tab opens it).
+    var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true
     var pendingUndo: PendingUndo?
     /// Deletes waiting out their Undo window, kept on the phone so they still happen after a relaunch.
     var pendingDeletes: [PendingDelete] = PendingDeletes.load() { didSet { PendingDeletes.save(pendingDeletes) } }

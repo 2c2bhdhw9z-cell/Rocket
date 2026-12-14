@@ -80,7 +80,8 @@ struct CircleIconButton: View {
     }
 }
 
-/// Big primary button: accent gradient, soft glow, a little press, and a clearly different disabled state.
+/// The main button: a solid capsule (white on dark, black on light) like the reference apps, a little press,
+/// and a clearly different disabled state.
 struct AccentButtonStyle: ButtonStyle {
     @Environment(Appearance.self) private var appearance
     @Environment(\.isEnabled) private var isEnabled
@@ -89,38 +90,40 @@ struct AccentButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let on = enabled && isEnabled
         configuration.label
-            .font(.headline)
+            .tkFont(17, weight: .semibold)
             .labelStyle(.titleAndIcon)
+            .lineLimit(1)
+            .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(on ? appearance.onAccent : Color.secondary)
-            .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(on ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill)))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(on ? 0.22 : 0), lineWidth: 1))
-            }
+            .background(Capsule().fill(on ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.primary.opacity(0.1))))
+            .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(.snappy(duration: 0.18), value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed && on }
     }
 }
 
-/// Second-level action: a tinted capsule-ish button in the accent.
+/// Second-level action: a soft grey capsule with the text colour.
 struct SecondaryButtonStyle: ButtonStyle {
-    @Environment(Appearance.self) private var appearance
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(isEnabled ? appearance.accentText : Color.secondary)
-            .background((isEnabled ? appearance.accentColor.opacity(configuration.isPressed ? 0.22 : 0.14) : Color(uiColor: .tertiarySystemFill)),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .tkFont(16, weight: .semibold)
+            .lineLimit(1)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+            .background(Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.16 : 0.1)))
+            .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
     }
 }
 
-/// A small pill button (Paste, Check this key).
+/// A small pill button (Paste, Check this key): soft grey, or solid when it's the step to take.
 struct PillButtonStyle: ButtonStyle {
     @Environment(Appearance.self) private var appearance
     @Environment(\.isEnabled) private var isEnabled
@@ -128,11 +131,12 @@ struct PillButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14)
-            .frame(minHeight: 36)
-            .foregroundStyle(!isEnabled ? Color.secondary : prominent ? appearance.onAccent : appearance.accentText)
-            .background(Capsule().fill(!isEnabled ? AnyShapeStyle(Color(uiColor: .tertiarySystemFill)) : prominent ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(appearance.accentColor.opacity(0.15))))
+            .tkFont(15, weight: .semibold)
+            .lineLimit(1)
+            .padding(.horizontal, 15)
+            .frame(minHeight: 38)
+            .foregroundStyle(!isEnabled ? Color.secondary : prominent ? appearance.onAccent : Color.primary)
+            .background(Capsule().fill(!isEnabled ? AnyShapeStyle(Color.primary.opacity(0.06)) : prominent ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.primary.opacity(0.1))))
             .opacity(configuration.isPressed ? 0.8 : 1)
             .contentShape(Capsule())
     }
