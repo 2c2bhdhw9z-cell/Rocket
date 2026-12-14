@@ -100,14 +100,16 @@ private enum RocketMarkArt {
         c.scaleBy(x: unit, y: unit)
 
         let angle = CGFloat.pi / 4
-        let hover = CGFloat(t.map { sin($0 * 2 * .pi / 3.2) * 1.4 } ?? 0)
-        let cx = 58 + hover * sin(angle), cy = 40 - hover * cos(angle)
+        var hover: CGFloat = 0
+        if let t { hover = CGFloat(sin(t * 2 * Double.pi / 3.2) * 1.4) }
+        let cx: CGFloat = 58 + hover * sin(angle)
+        let cy: CGFloat = 40 - hover * cos(angle)
         let k: CGFloat = 0.92
         let place = CGAffineTransform(translationX: cx, y: cy).rotated(by: angle).scaledBy(x: k, y: k)
         func T(_ p: CGPoint) -> CGPoint { p.applying(place) }
 
         // Glow: a soft pink haze behind the rocket.
-        let a = dark ? 0.30 : 0.16
+        let a: Double = dark ? 0.30 : 0.16
         let haze = Gradient(stops: [
             .init(color: glow.opacity(a), location: 0), .init(color: glow.opacity(a * 0.78), location: 0.25),
             .init(color: glow.opacity(a * 0.37), location: 0.5), .init(color: glow.opacity(a * 0.1), location: 0.75),
@@ -120,10 +122,16 @@ private enum RocketMarkArt {
         let dot = dark ? Color.white : Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
         for i in 0..<7 {
             let u = CGFloat(i) / 6, m = 1 - u
-            let x = m * m * p0.x + 2 * m * u * p1.x + u * u * p2.x
-            let y = m * m * p0.y + 2 * m * u * p1.y + u * u * p2.y
-            let shimmer = t.map { 0.75 + 0.25 * cos(2 * .pi * ($0 / 1.8 - Double(i) * 0.18)) } ?? 1
-            c.fill(Path(ellipseIn: circle(x, y, 2.1)), with: .color(dot.opacity((0.95 - Double(i) * 0.13) * shimmer)))
+            let w0: CGFloat = m * m, w1: CGFloat = 2 * m * u, w2: CGFloat = u * u
+            let x: CGFloat = w0 * p0.x + w1 * p1.x + w2 * p2.x
+            let y: CGFloat = w0 * p0.y + w1 * p1.y + w2 * p2.y
+            var shimmer: Double = 1
+            if let t {
+                let phase: Double = t / 1.8 - Double(i) * 0.18
+                shimmer = 0.75 + 0.25 * cos(2 * Double.pi * phase)
+            }
+            let fade: Double = 0.95 - Double(i) * 0.13
+            c.fill(Path(ellipseIn: circle(x, y, 2.1)), with: .color(dot.opacity(fade * shimmer)))
         }
 
         // The rocket, drawn in its own units.
