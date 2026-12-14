@@ -32,7 +32,7 @@ sandboxes key if you added one). No GitHub workflow or repository secret is invo
 
 ## What works / what doesn't yet
 
-A tab bar with Home (start a new app), Apps (a grid of app previews) and Connectors; the chat with the model and effort chip in the composer, Plan Mode, the Roadmap board, Canvas, Skills, Supabase, ZIP import and export, repo cloning, and the weekly backup are built. The look is described in docs/DESIGN.md (System, Dark or Light, neutral colours, the pink Rocket mark). The model is chosen in the chat box, never in Settings. Still to come: iCloud backup, AI-written Helper checks, and Android.
+A tab bar with Home (start a new app), Apps (a grid of app previews) and Connectors; the chat with the model and effort chip in the composer, Plan Mode, the Roadmap board, Canvas, Skills, Supabase, ZIP import and export, repo cloning, and the weekly backup are built. The look is described in docs/DESIGN.md (System, Dark or Light, neutral colours). The model is chosen in the chat box, never in Settings. Still to come: iCloud backup, AI-written Helper checks, and Android.
 
 
 ## GitHub App permissions (fix for "GitHub couldn't create the private repository")

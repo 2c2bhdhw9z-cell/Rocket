@@ -24,10 +24,7 @@ struct SignInView: View {
                             WelcomeFan().padding(.bottom, 34)
                         }
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 6) {
-                                RocketMark(size: 30)
-                                Text("Rocket").tkFont(20, weight: .bold).foregroundStyle(t.text)
-                            }
+                            Text("Rocket").tkFont(20, weight: .bold).foregroundStyle(t.text)
                             Text("Say the app.\nGet the app.")
                                 .font(.system(size: 44, weight: .heavy)).kerning(-1)
                                 .foregroundStyle(t.text)
