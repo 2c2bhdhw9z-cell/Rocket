@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import RocketCore
 
-/// Home: the place to start a new app. One question in the middle, a way back into the app you last
-/// worked on, and the chat box at the bottom.
+/// Home: the place to start a new app. Rocket's logo and one question in the middle, a way back into the
+/// app you last worked on, and the chat box at the bottom.
 struct HomeView: View {
     @Binding var path: NavigationPath
     @Environment(AppModel.self) private var model
@@ -34,6 +34,7 @@ struct HomeView: View {
             warnings.padding(.horizontal, 16)
             Spacer(minLength: 16)
             VStack(spacing: 16) {
+                RocketMark(size: 72, animated: true)
                 Text(greeting)
                     .tkFont(28, weight: .semibold)
                     .foregroundStyle(t.text)
