@@ -2,11 +2,12 @@ import SwiftUI
 import RocketCore
 
 /// The model menu that opens from the chip in the chat box (a glass popover on iOS 26).
-/// Two pages: the first screen (shortlist) and "All models" swapped in right there
-/// (back chevron on the left). No popups or menus anywhere.
-/// - Tap a model (either page): it becomes the current pick, swapping with the current one.
-/// - Hold a model in All models: it is carried back to the first screen, where you drop
-///   it into any slot you choose (tap a row to drop there, or "Drop at end").
+/// Two pages: the first screen (your slots) and "All models" swapped in right there
+/// (back chevron on the left). No popups or menus anywhere. The rules are in `ModelShortlist`:
+/// - Tap a slot: it becomes the pick. The order never changes by itself.
+/// - Tap a model in All models: it becomes the pick and takes the old pick's slot.
+/// - Hold a model in All models: it is carried back to the first screen. Tap a slot to put it there
+///   (that slot is replaced; if the model was already listed, the two swap), or "Drop at end".
 /// The effort (thinking level) control is not in this picker: it sits next to the model
 /// chip in the composer (see `EffortMenu` in Composer.swift) and works for every model.
 struct ModelMenu: View {
@@ -15,13 +16,20 @@ struct ModelMenu: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
     @State private var showingAll = false
-    @State private var pinned: [String] = UserDefaults.standard.stringArray(forKey: "rocket.shortlist.v1") ?? []
+    /// The first screen's slots as you arranged them (nil until the first time the menu has models).
+    @State private var saved: [String]? = UserDefaults.standard.stringArray(forKey: Self.key)
     @State private var carried: String? = nil
     @State private var suppressTap = false
+
+    private static let key = "rocket.shortlist.v2"
+    /// The older pinned list, read once so the first screen looks the same after this update.
+    private static let legacyKey = "rocket.shortlist.v1"
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         let current = model.settings.builderModel.map(Thinking.base)
+        let byId = Dictionary(allModels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let rowIds = rows(current)
         VStack(alignment: .leading, spacing: 4) {
             if showingAll {
                 HStack(spacing: 6) {
@@ -44,7 +52,7 @@ struct ModelMenu: View {
                             ModelRow(m: m, current: current)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
-                                    if suppressTap { suppressTap = false } else { pick(m.id) }
+                                    if suppressTap { suppressTap = false } else { pickFromAll(m.id, current: current, rows: rowIds) }
                                 }
                                 .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in
                                     suppressTap = true
@@ -57,25 +65,41 @@ struct ModelMenu: View {
                 }
                 .frame(maxHeight: 380)
             } else {
-                Text(carried != nil ? "Drop \(ModelName.pretty(carried!)) into a slot" : "Model")
-                    .tkFont(13, weight: .semibold).foregroundStyle(t.secondary).padding(.horizontal, 12).padding(.top, 4)
-                let rows = shortlist(current)
-                ForEach(rows) { m in
-                    let index = rows.firstIndex(where: { $0.id == m.id }) ?? 0
-                    Button { carried != nil ? place(carried!, at: index) : pick(m.id) } label: {
-                        ModelRow(m: m, current: current)
-                            .overlay {
-                                if carried != nil {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(t.text.opacity(0.5), lineWidth: 1.5, antialiased: true)
-                                }
-                            }
+                HStack {
+                    Text(carried.map { "Tap a slot to put \(ModelName.pretty($0)) there" } ?? "Model")
+                        .tkFont(13, weight: .semibold).foregroundStyle(t.secondary)
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    if carried != nil {
+                        Button("Cancel") { withAnimation(.snappy) { carried = nil } }
+                            .tkFont(13, weight: .semibold).foregroundStyle(t.text)
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("cancelCarry")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(m.id == current ? .isSelected : [])
                 }
-                if carried != nil {
-                    Button { place(carried!, at: rows.count) } label: {
+                .padding(.horizontal, 12).padding(.top, 4)
+                ForEach(Array(rowIds.enumerated()), id: \.element) { index, id in
+                    if let m = byId[id] {
+                        Button {
+                            if let c = carried { drop(c, at: index, current: current, rows: rowIds) } else { pickSlot(id, rows: rowIds) }
+                        } label: {
+                            ModelRow(m: m, current: current)
+                                .overlay {
+                                    if carried != nil {
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(t.text.opacity(0.5), lineWidth: 1.5, antialiased: true)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(m.id == current ? .isSelected : [])
+                    }
+                }
+                if let c = carried, ModelShortlist.canAppend(c, to: rowIds) {
+                    Button {
+                        save(ModelShortlist.append(c, to: rowIds))
+                        withAnimation(.snappy) { carried = nil }
+                    } label: {
                         HStack {
                             Image(systemName: "plus").tkFont(13, weight: .semibold).foregroundStyle(t.secondary)
                             Text("Drop at end").tkFont(15).foregroundStyle(t.text)
@@ -100,6 +124,8 @@ struct ModelMenu: View {
         }
         .padding(.vertical, 12).padding(.horizontal, 6)
         .frame(width: 300)
+        .onAppear { freeze() }
+        .onChange(of: model.buildComputer.models.count) { _, _ in freeze() }
     }
 
     /// Every pickable model, in the AI service's order.
@@ -108,40 +134,45 @@ struct ModelMenu: View {
         return model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
     }
 
-    /// The first screen: the current model, then pinned models, filled up to three with
-    /// other models from the same maker, in the AI service's order.
-    private func shortlist(_ current: String?) -> [ProviderModel] {
-        let listed = Set(Thinking.listed(model.buildComputer.models.map(\.id)))
-        let all = model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
-        let byId = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
-        var ids: [String] = []
-        if let current, byId[current] != nil { ids.append(current) }
-        for p in pinned where p != current && byId[p] != nil && !ids.contains(p) { ids.append(p) }
-        if let current, let mine = byId[current] {
-            let maker = ModelName.maker(mine.id, ownedBy: mine.ownedBy)
-            let others = all.filter { $0.id != current && !ids.contains($0.id) && ModelName.maker($0.id, ownedBy: $0.ownedBy) == maker }
-            for o in others where ids.count < 3 { ids.append(o.id) }
-        } else {
-            for m in all where ids.count < 3 && !ids.contains(m.id) { ids.append(m.id) }
-        }
-        return ids.prefix(3).compactMap { byId[$0] }
+    private func rows(_ current: String?) -> [String] {
+        let makers = Dictionary(allModels.map { ($0.id, ModelName.maker($0.id, ownedBy: $0.ownedBy)) }, uniquingKeysWith: { a, _ in a })
+        return ModelShortlist.rows(saved: saved, legacyPinned: UserDefaults.standard.stringArray(forKey: Self.legacyKey) ?? [],
+                                   current: current, available: allModels.map(\.id), maker: { makers[$0] ?? ModelName.maker($0) })
     }
 
-    /// Tap: make it the current pick (swaps with the current model).
-    private func pick(_ id: String) {
+    /// The first time the menu has models, its slots are saved as they look, so they never shift by themselves.
+    private func freeze() {
+        guard saved == nil, !allModels.isEmpty else { return }
+        save(rows(model.settings.builderModel.map(Thinking.base)))
+    }
+
+    private func save(_ r: [String]) {
+        saved = r
+        UserDefaults.standard.set(r, forKey: Self.key)
+    }
+
+    /// Tap a slot: it becomes the pick; nothing moves.
+    private func pickSlot(_ id: String, rows: [String]) {
+        save(rows)
+        setPick(id)
+    }
+
+    /// Tap in All models: it becomes the pick and takes the old pick's slot.
+    private func pickFromAll(_ id: String, current: String?, rows: [String]) {
+        save(ModelShortlist.picked(id, previous: current, in: rows))
+        setPick(id)
+    }
+
+    /// Drop the held model on a slot: that slot is replaced (or the two swap if it was already listed).
+    private func drop(_ id: String, at index: Int, current: String?, rows: [String]) {
+        let r = ModelShortlist.drop(id, at: index, in: rows, current: current)
+        save(r.rows)
+        if let p = r.pick { setPick(p) }
+        withAnimation(.snappy) { carried = nil }
+    }
+
+    private func setPick(_ id: String) {
         Task { await model.updateSettings("rocket: builder model") { $0.builderModel = Thinking.base(id) } }
-    }
-
-    /// Drop the carried model into the first screen at the tapped row's position.
-    private func place(_ id: String, at displayIndex: Int) {
-        var p = pinned
-        p.removeAll { $0 == id }
-        let hasCurrent = model.settings.builderModel != nil
-        let pinnedIndex = max(0, min(displayIndex - (hasCurrent ? 1 : 0), p.count))
-        p.insert(id, at: pinnedIndex)
-        pinned = p
-        UserDefaults.standard.set(p, forKey: "rocket.shortlist.v1")
-        carried = nil
     }
 }
 
