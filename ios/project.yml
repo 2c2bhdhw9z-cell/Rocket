@@ -23,6 +23,10 @@ targets:
     sources:
       - path: Rocket
       - path: Shared
+      # The built-in skills, so the app can list them before the build computer starts.
+      - path: ../skills
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: RocketCore
       - target: RocketWidgets

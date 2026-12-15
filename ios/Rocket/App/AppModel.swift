@@ -86,7 +86,8 @@ final class AppModel {
     var canvases: [String: RocketCore.Canvas] = [:]
     var previewURLs: [String: URL] = [:]
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
-    var skills: [SkillInfo] = []
+    /// Built-in skills from the app until the build computer answers with the full list (yours included).
+    var skills: [SkillInfo] = SkillInfo.bundled
     var integrations = IntegrationsFile()
     /// The signed-in account's GitHub repos (owner and collaborator, private included), newest push first.
     var githubRepos: [GitHubRepo]?

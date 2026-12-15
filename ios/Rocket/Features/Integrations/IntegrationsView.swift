@@ -42,10 +42,6 @@ struct IntegrationsView: View {
         let t = TK(scheme: scheme, appearance: appearance)
         return ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("What your build computer can use. Keys are locked away and only go to the services they belong to.")
-                        .tkFont(15).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
-
                     TKCaps("Built in")
                     RKGroup {
                         NavigationLink { GitHubPage().tkPage() } label: {
@@ -68,20 +64,31 @@ struct IntegrationsView: View {
                     }
 
                     TKCaps("Connectors")
-                    services(t, .mcp, "server.rack", add: "Browse connectors…")
-                    RKFootnote("Services that offer tools for AI, like Linear or Notion. Rocket asks before using anything that changes things.")
-
-                    TKCaps("Web services")
-                    services(t, .webapi, "network", add: "Add a web service…")
-                    RKFootnote("Any web API by its address. A key is locked away and only goes to that site.")
+                    RKGroup {
+                        serviceRows(t, .mcp, "server.rack")
+                        serviceRows(t, .webapi, "network")
+                        addRow(t, "Browse connectors…") { adding = .mcp }
+                        RKDivider()
+                        addRow(t, "Add a web service…") { adding = .webapi }
+                    }
 
                     TKCaps("Skills")
                     RKGroup {
                         addRow(t, "Add a skill…") { addingSkill = true }
-                        RKDivider()
-                        Button { showSkills = true } label: { RKRow(icon: "wand.and.stars", title: "Skills", value: skillCount) }
                     }
-                    RKFootnote("Built-in skills are on in every project unless switched off in that project's menu.")
+                    RKGroup {
+                        Button { showSkills = true } label: {
+                            RKRow(icon: "wand.and.stars", title: "Built-in skills", value: countLabel(builtinSkills.count, "skill"))
+                        }
+                        if !ownSkills.isEmpty {
+                            RKDivider()
+                            Button { showSkills = true } label: {
+                                RKRow(icon: "person.crop.square", title: "Your skills", value: countLabel(ownSkills.count, "skill"))
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
+                    RKFootnote("On in every project unless switched off in its menu.")
 
                     TKCaps("On this iPhone")
                     RKGroup {
@@ -107,7 +114,6 @@ struct IntegrationsView: View {
                     if let phoneProblem {
                         Text(phoneProblem).tkFont(13).foregroundStyle(.orange).padding(.horizontal, 6)
                     }
-                    RKFootnote("Rocket's AI can use these only while Rocket is open on this iPhone. Reads show you what's shared first; adding anything asks first.")
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 28)
@@ -147,11 +153,10 @@ struct IntegrationsView: View {
         return on > 0 ? "More (\(on) on)" : "More"
     }
 
-    private var skillCount: String {
-        let builtin = model.skills.filter { $0.scope == "builtin" }.count, own = model.skills.count - builtin
-        if model.skills.isEmpty { return "None yet" }
-        return own == 0 ? "\(builtin) built in" : "\(builtin) built in · \(own) yours"
-    }
+    private var builtinSkills: [SkillInfo] { model.skills.filter { $0.scope == "builtin" } }
+    private var ownSkills: [SkillInfo] { model.skills.filter { $0.scope != "builtin" } }
+
+    private func countLabel(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 
     private struct PhoneRow: Identifiable { var id: String; var title: String; var icon: String; var on: Bool; var group: PhoneGroup? }
     private var phoneRows: [PhoneRow] {
@@ -195,19 +200,16 @@ struct IntegrationsView: View {
         .frame(minHeight: 60)
     }
 
+    /// The connectors or web services you've added, each with a divider under it (the add rows follow).
     @ViewBuilder
-    private func services(_ t: TK, _ kind: Integration.Kind, _ icon: String, add: String) -> some View {
-        let items = model.integrations.items.filter { $0.kind == kind }
-        RKGroup {
-            ForEach(items) { item in
-                Button { opened = item.id } label: {
-                    RKRow(icon: icon, title: item.name, subtitle: item.host,
-                          value: item.projects.isEmpty ? "Not in use" : "In \(item.projects.count) project\(item.projects.count == 1 ? "" : "s")")
-                }
-                .buttonStyle(.plain)
-                RKDivider()
+    private func serviceRows(_ t: TK, _ kind: Integration.Kind, _ icon: String) -> some View {
+        ForEach(model.integrations.items.filter { $0.kind == kind }) { item in
+            Button { opened = item.id } label: {
+                RKRow(icon: icon, title: item.name, subtitle: item.host,
+                      value: item.projects.isEmpty ? "Not in use" : "In \(item.projects.count) project\(item.projects.count == 1 ? "" : "s")")
             }
-            addRow(t, add) { adding = kind }
+            .buttonStyle(.plain)
+            RKDivider()
         }
     }
 

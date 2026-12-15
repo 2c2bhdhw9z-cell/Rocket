@@ -51,6 +51,29 @@ struct SkillInfo: Equatable, Identifiable {
     var id: String { name }
 }
 
+extension SkillInfo {
+    /// The built-in skills shipped inside Rocket (the repo's skills/ folder, copied in at build time),
+    /// so Connectors and the chat's / list show them before the build computer has started.
+    static let bundled: [SkillInfo] = {
+        guard let dir = Bundle.main.url(forResource: "skills", withExtension: nil),
+              let folders = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return [] }
+        return folders.sorted().compactMap { folder in
+            let file = dir.appendingPathComponent(folder).appendingPathComponent("SKILL.md")
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+            let lines = text.components(separatedBy: "\n")
+            guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return nil }
+            var name = folder, about = ""
+            for line in lines.dropFirst() {
+                let l = line.trimmingCharacters(in: .whitespaces)
+                if l == "---" { break }
+                if l.hasPrefix("name:") { name = String(l.dropFirst(5)).trimmingCharacters(in: .whitespaces) }
+                if l.hasPrefix("description:") { about = String(l.dropFirst(12)).trimmingCharacters(in: .whitespaces) }
+            }
+            return SkillInfo(name: name, description: about, scope: "builtin", trust: "builtin", off: false)
+        }
+    }()
+}
+
 struct DataLayout: Equatable {
     struct Table: Equatable, Identifiable { var name: String; var columns: [String]; var id: String { name } }
     struct Migration: Equatable, Identifiable { var name: String; var sql: String; var destructive: Bool; var id: String { name } }
