@@ -9,6 +9,8 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
+    /// Compact when the phone is sideways: a smaller logo so everything fits above the chat box.
+    @Environment(\.verticalSizeClass) private var verticalSize
     @State private var importing = ["home-import", "home-import-github"].contains(LaunchOptions.screen ?? "")
     @State private var prompt = ""
     @State private var attachments: [Attachment] = []
@@ -33,8 +35,8 @@ struct HomeView: View {
             }
             warnings.padding(.horizontal, 16)
             Spacer(minLength: 16)
-            VStack(spacing: 16) {
-                RocketMark(size: 72, animated: true)
+            VStack(spacing: verticalSize == .compact ? 8 : 16) {
+                RocketMark(size: verticalSize == .compact ? 40 : 72, animated: true)
                 Text(greeting)
                     .tkFont(28, weight: .semibold)
                     .foregroundStyle(t.text)
