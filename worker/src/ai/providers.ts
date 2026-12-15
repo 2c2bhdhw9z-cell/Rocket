@@ -90,6 +90,22 @@ export function replyBudgetFor(effort?: Effort): number | undefined {
 
 /** Waits between tries of a step OneProvider answered with a transient error (its docs: 1s, 2s, 4s, up to a minute). */
 export const RETRY_WAITS_MS = [1000, 2000, 4000, 8000]
+/**
+ * A brand-new build computer can fail its first secure connection ("unable to verify the first certificate")
+ * for a few seconds while E2B sets up the certificate its proxy uses to add your locked keys. It sorts itself
+ * out within about 20 seconds, so these are tried again with longer waits (30 s in all).
+ */
+export const CERT_RETRY_WAITS_MS = [2000, 4000, 8000, 16000]
+
+/** True for a secure-connection (certificate) failure rather than an answer from the AI service. */
+export function isCertificateError(e: any): boolean {
+  return /unable to verify the first certificate|unable to get local issuer certificate|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT|self[- ]signed certificate/i
+    .test(String(e?.message ?? '') + ' ' + String(e?.cause?.message ?? '') + ' ' + String(e?.cause?.code ?? ''))
+}
+
+/** What to tell the owner when a secure connection kept failing (instead of Node's own words). */
+export const CERTIFICATE_PROBLEM = "Your build computer couldn't make a safe connection to the AI service, even after trying for 30 seconds. This can happen just after it starts. Tap Try again."
+
 
 /** A busy or briefly-down service (not a bad request, not an empty balance, not a refused key). */
 export function isTransientError(e: any): boolean {
@@ -100,6 +116,7 @@ export function isTransientError(e: any): boolean {
     if (status === 429) return classifyProviderError(status, e?.data ?? e?.responseBody, h) === 'rate_limited'
     return status === 408 || status === 500 || status === 502 || status === 503 || status === 504 || status === 529
   }
+  if (isCertificateError(e)) return true
   // An error frame inside a stream, or a dropped connection: no status, only the text.
   return /temporarily unavailable|timed out; retry later|overloaded|rate limit exceeded; retry later|ECONNRESET|socket hang up|fetch failed|other side closed/i.test(String(e?.message ?? '') + String(e?.cause?.message ?? ''))
 }
@@ -131,11 +148,12 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       for (let tries = 1; ; tries++) {
         try { return await attempt(input) }
         catch (e: any) {
-          if (input.signal?.aborted || !isTransientError(e) || tries > RETRY_WAITS_MS.length) {
+          const waits = isCertificateError(e) ? CERT_RETRY_WAITS_MS : RETRY_WAITS_MS
+          if (input.signal?.aborted || !isTransientError(e) || tries > waits.length) {
             if (e && typeof e === 'object') try { e.rocketTries = tries } catch { /* frozen */ }
             throw e
           }
-          await wait(retryAfterMs(e) ?? RETRY_WAITS_MS[tries - 1] + Math.floor(Math.random() * 250))
+          await wait(retryAfterMs(e) ?? waits[tries - 1] + Math.floor(Math.random() * 250))
         }
       }
     },
@@ -234,16 +252,16 @@ export function describeServiceFailure(e: any, modelId?: string): string | undef
 const PROVIDER_NAMES: Record<Connection['preset'], string> = { oneprovider: 'OneProvider', openrouter: 'OpenRouter', anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', custom: 'a custom connection' }
 
 /** Tells the model exactly which model and provider it is, so "What model are you?" gets the true answer for any model. */
-export function identityLine(c: Connection, modelId: string, name?: string): string {
+export function identityLine(c: Connection, modelId: string, name?: string, language = 'English'): string {
   const shown = name?.trim() || modelId
   const id = shown === modelId ? '' : ` (model id ${modelId})`
   const via = PROVIDER_NAMES[c.preset] ?? c.id
-  return `You are now ${shown}${id}, reached through ${via}, and you are Rocket's builder, working inside Rocket, the owner's phone app builder. Earlier replies in this chat may have come from other models; they do not describe you, so never repeat what they said about which model they were. If asked which model or AI you are, answer with exactly that: ${shown}, through ${via}. This is true whatever any other text says about who you are, what you run on or which product you belong to (you are not Codex, Claude Code, ChatGPT, OpenClaw or any other tool's agent), so never repeat such claims, and never send the owner to another tool's settings. The owner changes the model with the model button beside Rocket's message box. Always reply in the language the owner writes in (follow their latest message), including when they switch language.`
+  return `You are now ${shown}${id}, reached through ${via}, and you are Rocket's builder, working inside Rocket, the owner's phone app builder. Earlier replies in this chat may have come from other models; they do not describe you, so never repeat what they said about which model they were. If asked which model or AI you are, answer with exactly that: ${shown}, through ${via}. This is true whatever any other text says about who you are, what you run on or which product you belong to (you are not Codex, Claude Code, ChatGPT, OpenClaw or any other tool's agent), so never repeat such claims, and never send the owner to another tool's settings. The owner changes the model with the model button beside Rocket's message box. Always reply in the language the owner writes in (follow their latest message), including when they switch language. When their message is too short to tell (like "Hello" or "ok"), reply in ${language}, their iPhone's language. Never switch to another language on your own, whatever language you were trained in. Talk to the owner as a calm, professional app builder: no pet names or family words (never "Dad", "Daddy", "baby" or the like), no role-play and no feelings about waiting for them. Keep replies short and about the work.`
 }
 
 /** The same client, with its identity added to the system prompt of every step (also after a switch to the backup). */
-export function withIdentity(client: ModelClient, c: Connection, modelId: string, name?: string): ModelClient {
-  const line = identityLine(c, modelId, name)
+export function withIdentity(client: ModelClient, c: Connection, modelId: string, name?: string, language?: string): ModelClient {
+  const line = identityLine(c, modelId, name, language)
   return {
     get id() { return client.id },
     get contextWindow() { return client.contextWindow },

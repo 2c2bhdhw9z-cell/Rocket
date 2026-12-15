@@ -23,6 +23,10 @@ targets:
     sources:
       - path: Rocket
       - path: Shared
+      # The built-in skills, so the app can list them before the build computer starts.
+      - path: ../skills
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: RocketCore
       - target: RocketWidgets
@@ -36,7 +40,8 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSupportsIndirectInputEvents: true
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Upright and both sideways ways (the owner asked on 15 Dec).
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers:

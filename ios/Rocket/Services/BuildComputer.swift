@@ -286,13 +286,24 @@ final class BuildComputer {
         req.timeoutInterval = 60
         if let t = sandbox?.trafficAccessToken { req.setValue(t, forHTTPHeaderField: "e2b-traffic-access-token") }
         req.setValue(Keychain.get(.workerSecret), forHTTPHeaderField: "x-rocket-secret")
-        if let body {
+        if var body {
+            // Every request says which language the owner reads, so the AI never answers in another one.
+            if var dict = body as? [String: Any], dict["ownerLanguage"] == nil {
+                dict["ownerLanguage"] = Self.ownerLanguage
+                body = dict
+            }
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             // Big attachments: a minute per 10 MB on top.
             if let n = req.httpBody?.count, n > 2_000_000 { req.timeoutInterval = 60 + Double(n / 10_000_000 + 1) * 60 }
         }
         return req
+    }
+
+    /// The iPhone's first language, named in English ("English", "Spanish"), for the AI's replies.
+    static var ownerLanguage: String {
+        let code = Locale.preferredLanguages.first.map { Locale(identifier: $0).language.languageCode?.identifier ?? "en" } ?? "en"
+        return Locale(identifier: "en").localizedString(forLanguageCode: code) ?? "English"
     }
 
     /// The worker asks for one preview host to be allowed out before it can reach the preview (rule 2).

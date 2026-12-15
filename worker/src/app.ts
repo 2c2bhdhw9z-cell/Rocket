@@ -7,7 +7,8 @@ import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } fr
 import { writeQuickChecklist, runQuickChecklist, readQuickChecklist } from './features/quickChecklist.js'
 import { runTurn, asData, BASE_RULES, type HarnessEvent, type EventSink, type HMessage, type ModelClient } from './ai/harness.js'
 import { Budget, monthKey, type Price, type Usage } from './ai/spending.js'
-import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, describeServiceFailure, withIdentity, PLAIN_PROBLEM } from './ai/providers.js'
+import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, describeServiceFailure, withIdentity, PLAIN_PROBLEM, isCertificateError, CERTIFICATE_PROBLEM } from './ai/providers.js'
+import { withOwnerLanguage, cleanLanguage } from './ai/language.js'
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
@@ -145,6 +146,8 @@ interface RunningJob { id: string; slug: string; kind: string; status: string; r
 
 interface AiRequest {
   slug: string; capUsd?: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
+  /** The owner's iPhone language, named in English ("English"); replies use it when the owner's message doesn't show one. */
+  ownerLanguage?: string
   /** Plan Mode: a plan only, no changes (the owner taps Implement next). */
   planOnly?: boolean
   /** effort: OpenAI `reasoning_effort` or Claude `output_config.effort`; the phone only sends a level the model takes. */
@@ -458,13 +461,15 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
   function models(b: AiRequest, role: 'build' | 'plan' = 'build', onSwitch?: (why: string) => void) {
     const conn: Connection = b.connection ?? ONEPROVIDER_ANTHROPIC
+    const lang = cleanLanguage(b.ownerLanguage)
     // No price from the phone: reserve as if it were the dearest text model, so the cap holds.
     const main = role === 'plan' && b.planner
-      ? withIdentity(makeModel(b.planner.connection ?? conn, b.planner.id, b.planner.price ?? UNKNOWN_PRICE, b.planner.context), b.planner.connection ?? conn, b.planner.id, b.planner.name)
-      : withIdentity(makeModel(conn, b.model?.id ?? 'claude-sonnet-5', b.model?.price ?? UNKNOWN_PRICE, b.model?.context, effortFor(conn, b.model?.effort)), conn, b.model?.id ?? 'claude-sonnet-5', b.model?.name)
-    const backup = b.backup ? withIdentity(makeModel(b.backup.connection, b.backup.model.id, b.backup.model.price ?? UNKNOWN_PRICE, b.backup.model.context), b.backup.connection, b.backup.model.id, b.backup.model.name) : undefined
-    const model = withBackup(main, backup, onSwitch)
+      ? withIdentity(makeModel(b.planner.connection ?? conn, b.planner.id, b.planner.price ?? UNKNOWN_PRICE, b.planner.context), b.planner.connection ?? conn, b.planner.id, b.planner.name, lang)
+      : withIdentity(makeModel(conn, b.model?.id ?? 'claude-sonnet-5', b.model?.price ?? UNKNOWN_PRICE, b.model?.context, effortFor(conn, b.model?.effort)), conn, b.model?.id ?? 'claude-sonnet-5', b.model?.name, lang)
+    const backup = b.backup ? withIdentity(makeModel(b.backup.connection, b.backup.model.id, b.backup.model.price ?? UNKNOWN_PRICE, b.backup.model.context), b.backup.connection, b.backup.model.id, b.backup.model.name, lang) : undefined
     const cheap = b.cheap ? makeModel(conn, b.cheap.id, b.cheap.price ?? UNKNOWN_PRICE, b.cheap.context) : undefined
+    // A finished reply in the wrong language (some models answer in Chinese whatever they're told) is rewritten.
+    const model = withOwnerLanguage(withBackup(main, backup, onSwitch), cheap ?? main, lang)
     return { model, cheap }
   }
 
@@ -534,7 +539,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const status = e?.statusCode ?? e?.status
         const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
         const service = describeServiceFailure(e, b?.model?.id)
-        const message = job.stop ? 'Stopped.' : service ? service : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
+        const message = job.stop ? 'Stopped.' : service ? service : isCertificateError(e) ? CERTIFICATE_PROBLEM : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
         Object.assign(job, { status: 'failed', error: message })
         if (data) await data.apply({ kind: 'error_log', entry: { at: isoNow(now()), job: id, kind, message, slug } }).catch(() => undefined)
         emit({ type: 'failed', message })

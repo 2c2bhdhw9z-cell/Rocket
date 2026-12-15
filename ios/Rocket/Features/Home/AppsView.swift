@@ -32,8 +32,10 @@ struct AppsView: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: max(0, g.size.height * 0.8))
                 } else {
-                    let w = max(120, floor((g.size.width - 32 - 14) / 2))
-                    LazyVGrid(columns: [GridItem(.fixed(w), spacing: 14, alignment: .top), GridItem(.fixed(w), spacing: 14, alignment: .top)],
+                    // Two across when upright; sideways, as many as fit at about 200 points each.
+                    let cols = max(2, Int((g.size.width - 32) / 200))
+                    let w = max(120, floor((g.size.width - 32 - 14 * CGFloat(cols - 1)) / CGFloat(cols)))
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 14, alignment: .top), count: cols),
                               alignment: .leading, spacing: 24) {
                         ForEach(list) { p in
                             Button { path.append(p) } label: { AppCard(project: p, width: w) }

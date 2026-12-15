@@ -7,6 +7,8 @@ struct SignInView: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.openURL) private var openURL
+    /// Sideways the screen is short, so the welcome picture steps aside.
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     @State private var showSetup = false
     @State private var showToken = false
@@ -20,7 +22,7 @@ struct SignInView: View {
             WithTK { t in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        if model.deviceCode == nil {
+                        if model.deviceCode == nil && verticalSize != .compact {
                             WelcomeFan().padding(.bottom, 34)
                         }
                         VStack(alignment: .leading, spacing: 12) {
