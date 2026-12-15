@@ -76,11 +76,23 @@ export function effortFor(c: Connection, effort: unknown): Effort | undefined {
   return allowed.includes(effort as Effort) ? (effort as Effort) : undefined
 }
 
-/** The provider options generateText gets for that level. */
-export function reasoningOptions(c: Connection, effort?: Effort): Record<string, Record<string, string | boolean>> | undefined {
+/** OpenAI's own models (GPT, o-series, Codex), which understand the "developer" message role. */
+export function isOpenAIModel(modelId: string): boolean {
+  const plain = (modelId.split('/').pop() ?? modelId).toLowerCase()
+  return /^(gpt-|o\d|codex|chatgpt-)/.test(plain)
+}
+
+/**
+ * The provider options generateText gets for that level.
+ * forceReasoning makes the SDK send the system prompt as a "developer" message, which only OpenAI's own
+ * models understand. Kimi, DeepSeek, GLM, Qwen and others behind OneProvider can drop it, so they never saw
+ * Rocket's instructions (who they are, the app's name, the language). Everyone else gets a plain system message.
+ */
+export function reasoningOptions(c: Connection, effort?: Effort, modelId = ''): Record<string, Record<string, string | boolean>> | undefined {
   const e = effortFor(c, effort)
   if (!e) return undefined
-  return c.protocol === 'openai' ? { openai: { reasoningEffort: e, forceReasoning: true } } : { anthropic: { effort: e } }
+  if (c.protocol !== 'openai') return { anthropic: { effort: e } }
+  return { openai: { reasoningEffort: e, forceReasoning: true, ...(isOpenAIModel(modelId) ? {} : { systemMessageMode: 'system' }) } }
 }
 
 /** Thinking tokens count against max_tokens, so higher levels get more room (and the spending check reserves for it). */
@@ -137,7 +149,7 @@ export const STREAM_LIMITS = { firstMs: 10 * 60_000, gapMs: 5 * 60_000 }
 
 export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number, effort?: Effort, fetch?: typeof globalThis.fetch, wait: (ms: number) => Promise<void> = sleep, limits = STREAM_LIMITS): ModelClient {
   const model = languageModel(c, modelId, undefined, fetch)
-  const providerOptions = reasoningOptions(c, effort)
+  const providerOptions = reasoningOptions(c, effort, modelId)
   return {
     id: modelId,
     price,
