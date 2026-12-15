@@ -10,7 +10,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["ios/**", ".github/workflows/build-ios.yml"]
+    # The app runs the build computer from the exact commit it was built from, so changes to the worker,
+    # the built-in skills or the starter app need a new IPA too.
+    paths: ["ios/**", "worker/**", "skills/**", "templates/**", ".github/workflows/build-ios.yml"]
 
 permissions:
   contents: read
