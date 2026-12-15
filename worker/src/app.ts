@@ -9,6 +9,8 @@ import { runTurn, asData, BASE_RULES, type HarnessEvent, type EventSink, type HM
 import { Budget, monthKey, type Price, type Usage } from './ai/spending.js'
 import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, describeServiceFailure, withIdentity, PLAIN_PROBLEM, isCertificateError, CERTIFICATE_PROBLEM } from './ai/providers.js'
 import { withOwnerLanguage, cleanLanguage } from './ai/language.js'
+import { checkPublicHttps } from './security/urls.js'
+import { WEB_TOOLS, WebAllowList, searchUrl, parseSearch, searchAnswer, pageAnswer, pageText, parseFetched, type FetchedPage } from './features/web.js'
 import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
@@ -124,6 +126,8 @@ export interface AppDeps {
   listRepos?: () => Promise<string[]>
   /** How long clone_repo waits for the phone's repository list before trying the name as given. */
   repoListWaitMs?: number
+  /** Tests: what the phone would fetch for web_search and web_open. */
+  webFetch?: (url: string) => Promise<FetchedPage | string>
   makeModel?: (c: Connection, id: string, price: Price, context?: number, effort?: Effort) => ModelClient
   allowFileProtocol?: boolean
   now?: () => number
@@ -263,6 +267,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
   // ---- Shared context for every AI turn (rules 32, 65, 66-70) ----
   async function turnContext(slug: string, request: string, b: AiRequest, emit?: (e: object) => void) {
+    // The build computer can't reach the open internet (rule 2), so web pages are fetched by the iPhone.
+    const fetchOnPhone = async (url: string): Promise<FetchedPage | string> => {
+      if (d.webFetch) return d.webFetch(url)
+      if (!emit) return 'Web lookups run on the owner\'s iPhone, and this task has no phone connected.'
+      const a = await askPhone('web_fetch', { url }, emit, 45_000)
+      if (!a.ok) return a.error ?? "The iPhone couldn't open that address."
+      return parseFetched(a.result) ?? "The iPhone's answer couldn't be read."
+    }
     // Canvas files are release assets on the project repo. The build computer has no GitHub API
     // access (rule 50: only git), so the phone fetches and uploads them for it.
     const o = owners.get(slug)
@@ -270,7 +282,15 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       projectDir: projectDir(slug),
       describe: describeFile,
       inspect: d.inspector ? (title, bytes) => d.inspector!.inspect(title, bytes) : inspectFile,
-      fetchLink: (url) => fetchPublicPage(url, d.fetchImpl ?? fetch),
+      fetchLink: async (url) => {
+        if (d.fetchImpl) return fetchPublicPage(url, d.fetchImpl)
+        const bad = checkPublicHttps(url)
+        if (bad) throw new Error(bad)
+        const p = await fetchOnPhone(url)
+        if (typeof p === 'string') throw new Error(p)
+        if (p.status >= 400) throw new Error(`the page answered ${p.status}`)
+        return /html/i.test(p.contentType || 'text/html') ? pageText(p.body, 80_000).text : p.body.slice(0, 80_000)
+      },
       read: async (assetRef) => {
         if (d.readCanvasFile && o) return d.readCanvasFile(o.owner, o.repo, assetRef)
         if (!emit || !o) return undefined
@@ -431,7 +451,29 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return phoneResult(t.name, answer)
       })
     }
-    const chosen = relevantTools(tools, request)
+    // Looking things up on the web. The build computer can't reach the open internet (rule 2), so the iPhone
+    // makes the request. web_open only opens search results from this task or addresses the owner wrote.
+    const ownerTexts = [request, ...((b as any).history ?? []).filter((m: any) => m?.role === 'user').map((m: any) => String(m?.text ?? m?.content ?? ''))]
+    const web = new WebAllowList(ownerTexts)
+    handlers.set('web_search', (input) => outside(async () => {
+      const q = String(input.query ?? '').trim()
+      if (!q) return 'Say what to search for.'
+      const page = await fetchOnPhone(searchUrl(q))
+      if (typeof page === 'string') return page
+      const results = parseSearch(page.body)
+      for (const r of results) web.add(r.url)
+      if (!results.length && page.status >= 400) return `The search engine answered ${page.status}. Try again in a moment.`
+      return searchAnswer(q, results)
+    }))
+    handlers.set('web_open', (input) => outside(async () => {
+      const c = web.check(String(input.url ?? ''))
+      if (!c.url) return c.problem!
+      const page = await fetchOnPhone(c.url)
+      if (typeof page === 'string') return page
+      return pageAnswer(page, c.url)
+    }))
+    // Always offered (looking something up is never filtered out by the tool shortlist).
+    const chosen = [...relevantTools(tools, request), ...WEB_TOOLS]
     const picked = b.skill ? skills.find((s) => s.meta.name === b.skill) : undefined
     const extraProtected = [
       ...canvasPrompt(canvas.current),

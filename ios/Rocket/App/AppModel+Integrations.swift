@@ -158,6 +158,14 @@ extension AppModel {
     func phoneRequested(_ r: PhoneRequest) {
         if r.tool == "canvas_file_get" || r.tool == "canvas_file_put" { Task { await canvasFileForBuildComputer(r) }; return }
         if r.tool == "github_repos" { Task { await reposForBuildComputer(r) }; return }
+        // Looking something up for the AI (web search, a web page, a Canvas link): no sheet, it just happens.
+        if r.tool == "web_fetch" {
+            Task {
+                let out = await WebFetch.run(r.input["url"] ?? "")
+                answerPhone(r, ok: out.ok, result: out.result, error: out.error, files: nil)
+            }
+            return
+        }
         guard let group = r.group, PhoneGroup.on.contains(group) else {
             answerPhone(r, ok: false, result: nil, error: "That's switched off under On this iPhone.", files: nil); return
         }

@@ -300,6 +300,15 @@ final class BuildComputer {
         return req
     }
 
+    /// "Searching the web for …" or "Reading example.com" for a web request in the chat's steps.
+    static func webLine(_ raw: String?) -> String {
+        guard let raw, let u = URLComponents(string: raw), let host = u.host else { return "Looking it up on the web" }
+        if host.hasSuffix("duckduckgo.com"), let q = u.queryItems?.first(where: { $0.name == "q" })?.value, !q.isEmpty {
+            return "Searching the web for “\(q.prefix(60))”"
+        }
+        return "Reading \(host.replacingOccurrences(of: "www.", with: ""))"
+    }
+
     /// The iPhone's first language, named in English ("English", "Spanish"), for the AI's replies.
     static var ownerLanguage: String {
         let code = Locale.preferredLanguages.first.map { Locale(identifier: $0).language.languageCode?.identifier ?? "en" } ?? "en"
@@ -529,6 +538,7 @@ final class BuildComputer {
             guard let r = PhoneRequest(obj) else { return }
             ev.text = r.tool == "canvas_file_get" ? "Reading a Canvas file" : r.tool == "canvas_file_put" ? "Adding a file to the Canvas"
                 : r.tool == "github_repos" ? "Looking through your GitHub repositories"
+                : r.tool == "web_fetch" ? Self.webLine(r.input["url"])
                 : "Asking your iPhone (\(r.tool.replacingOccurrences(of: "phone_", with: "").replacingOccurrences(of: "_", with: " ")))"
             app.phoneRequested(r)
         default: return
