@@ -26,7 +26,8 @@
 - File picking uses `asCopy: true` from UIKit (`ios/Rocket/Design/DocumentPicker.swift`), the way the owner's Continuum- app does it. Open-in-place doesn't work for a re-signed sideloaded app.
 
 ## Open items (as of 16 Dec 2026)
-- Owner to check on build 149: Kimi says its real model name, that the app is Rocket, and its role.
+- Build 149: every model (Claude, GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok, MiniMax, MiMo) gets the identity block and the reminder on chat, Plan Mode and Roadmap planning (checked 16 Dec by capturing the requests). Real replies not seen yet: no OneProvider key here. Never frame a fix as for one model.
+- Cost: this agent's chat costs more per message as it grows and can't be compacted by hand in Kiro Web. Keep tool calls lean; offer a fresh chat (these notes carry over).
 - Owner to check on build 148: adding files to the chat and the Canvas works.
 - Offered, not answered yet: rewrite the AI's instructions as a proper senior app engineer (understand before changing, build fully, test, report plainly), keeping the safety rules.
 - Waiting on a reference picture for the logo.
