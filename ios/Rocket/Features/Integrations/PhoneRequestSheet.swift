@@ -60,9 +60,7 @@ struct PhoneRequestSheet: View {
         }
         .padding(20)
         .interactiveDismissDisabled(busy)
-        .sheet(isPresented: $pickingFiles) {
-            DocumentPicker(multiple: request.limit > 1, folders: false) { f in files = Array(f.prefix(request.limit)) }.ignoresSafeArea()
-        }
+        .filePicker(isPresented: $pickingFiles, multiple: request.limit > 1) { f in files = Array(f.prefix(request.limit)) }
     }
 
     private var title: String {

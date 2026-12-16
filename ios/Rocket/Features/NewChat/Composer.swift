@@ -213,13 +213,10 @@ struct Composer: View {
                 photoItems = []
             }
         }
-        .sheet(isPresented: $pickingFiles) {
-            DocumentPicker { picked in
-                for f in picked {
-                    if f.isPicture, UIImage(data: f.data) != nil { add(f.data) } else { addFile(f) }
-                }
+        .filePicker(isPresented: $pickingFiles) { picked in
+            for f in picked {
+                if f.isPicture, UIImage(data: f.data) != nil { add(f.data) } else { addFile(f) }
             }
-            .ignoresSafeArea()
         }
         .fullScreenCover(isPresented: $camera) {
             CameraPicker { img in if let d = img.jpegData(compressionQuality: 0.85) { add(d) } }.ignoresSafeArea()
