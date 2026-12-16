@@ -52,7 +52,7 @@ struct CanvasTab: View {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }
                 }
-                Button { importingFile = true } label: { Label("Files or folder", systemImage: "folder") }
+                Button { importingFile = true } label: { Label("Files", systemImage: "folder") }
                 Button { paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
                 if canvas.items.count > 1 {
                     Divider()
@@ -81,14 +81,11 @@ struct CanvasTab: View {
                 photos = []
             }
         }
-        .sheet(isPresented: $importingFile) {
-            // Every file type, several at once; a folder arrives as a .zip.
-            DocumentPicker { picked in
-                let big = picked.filter { $0.data.count > 100 * 1024 * 1024 }
-                if !big.isEmpty { model.problem = FriendlyError("\(big.map(\.name).joined(separator: ", ")) is over 100 MB, so it wasn't added.", action: "OK") }
-                Task { for f in picked where f.data.count <= 100 * 1024 * 1024 { await model.addFile(project.slug, name: f.name, data: f.data) } }
-            }
-            .ignoresSafeArea()
+        // Every file type, several at once (zip a folder in Files to add it).
+        .filePicker(isPresented: $importingFile) { picked in
+            let big = picked.filter { $0.data.count > 100 * 1024 * 1024 }
+            if !big.isEmpty { model.problem = FriendlyError("\(big.map(\.name).joined(separator: ", ")) is over 100 MB, so it wasn't added.", action: "OK") }
+            Task { for f in picked where f.data.count <= 100 * 1024 * 1024 { await model.addFile(project.slug, name: f.name, data: f.data) } }
         }
         .alert("New note", isPresented: $addingNote) {
             TextField("Title", text: $noteTitle)

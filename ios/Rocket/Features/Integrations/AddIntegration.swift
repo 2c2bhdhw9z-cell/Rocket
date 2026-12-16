@@ -417,7 +417,7 @@ struct IntegrationDetailSheet: View {
     }
 }
 
-/// Add a skill from a GitHub link or from Files (a folder, a .zip or a SKILL.md). The build computer
+/// Add a skill from a GitHub link or from Files (a .zip of its folder or a SKILL.md). The build computer
 /// reads it first and shows what it found; nothing is added until you approve that exact version.
 struct AddSkillSheet: View {
     @Environment(AppModel.self) private var model
@@ -474,7 +474,7 @@ struct AddSkillSheet: View {
                         .disabled(!link.hasPrefix("https://github.com/") || busy)
                     Button { picking = true } label: { Label("Pick from Files", systemImage: "folder") }.disabled(busy)
                 } footer: {
-                    Text("A skill is a folder with a SKILL.md that teaches Rocket how to do something. Pick the folder, a .zip of it, or just the SKILL.md.")
+                    Text("A skill is a folder with a SKILL.md that teaches Rocket how to do something. Pick a .zip of the folder, or just the SKILL.md.")
                 }
                 }
                 if let r = review {
@@ -520,29 +520,16 @@ struct AddSkillSheet: View {
                     else { Button("Add") { Task { await install() } }.disabled(review == nil || review?.verdict == "cannot") }
                 }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .item]) { result in
-                guard case .success(let url) = result else { return }
-                do { let s = try Self.load(url); Task { await read(s) } } catch { problem = "Rocket couldn't open that." }
+            .filePicker(isPresented: $picking, multiple: false) { picked in
+                guard let f = picked.first else { return }
+                Task { await read(Self.load(f)) }
             }
         }
     }
 
-    private static func load(_ url: URL) throws -> SkillSource {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        if url.pathExtension.lowercased() == "zip" { return .zip(try Data(contentsOf: url)) }
-        var isDir: ObjCBool = false
-        _ = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
-        if !isDir.boolValue { return .files(["SKILL.md": try Data(contentsOf: url)]) }
-        var files: [String: Data] = [:]
-        let base = url.standardizedFileURL.path
-        let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
-        while let f = e?.nextObject() as? URL, files.count < 200 {
-            guard (try? f.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
-            let rel = String(f.standardizedFileURL.path.dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            files[rel] = try Data(contentsOf: f)
-        }
-        return .files(files)
+    /// A .zip of the skill folder, or the SKILL.md on its own (folders can't be picked in copy mode).
+    private static func load(_ f: PickedFile) -> SkillSource {
+        (f.name as NSString).pathExtension.lowercased() == "zip" ? .zip(f.data) : .files(["SKILL.md": f.data])
     }
 
     /// skills.sh only knows owner/repo and the skill's name: find its folder, then review it as usual.
