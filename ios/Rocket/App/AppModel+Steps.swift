@@ -95,7 +95,7 @@ extension AppModel {
         if let b = p.branch { open["branch"] = b }
         try await buildComputer.call("POST", "/projects/open", open)
         openedProjects.insert(slug)
-        // The fuel gauge starts at zero each launch; the build computer keeps the real monthly ledger.
+        // The build computer keeps the real monthly ledger; take it if it is higher than what this phone recorded.
         if let r = try? await buildComputer.call("GET", "/usage"),
            let s = r["spentUsd"] as? Double { spentThisMonth = max(spentThisMonth, s) }
     }

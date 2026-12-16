@@ -111,11 +111,11 @@ extension AppModel {
     /// Once a day: did the OneProvider balance drop by what Rocket recorded?
     func dailySpendCheck() async {
         guard !demo, let b = keyBalance?.balanceUsd else { return }
-        let last = UserDefaults.standard.data(forKey: "spendCheck").flatMap { try? JSONCoding.decoder.decode(SpendCheck.self, from: $0) }
+        let last = UserDefaults.standard.data(forKey: "spendCheck2").flatMap { try? JSONCoding.decoder.decode(SpendCheck.self, from: $0) }
         let now = Date()
         if let last, !last.isDue(now: now) { return }
         if let last { spendGap = last.gap(balanceNow: b, recordedNow: spentThisMonth) }
         let snap = SpendCheck(at: now, balance: b, recorded: spentThisMonth)
-        UserDefaults.standard.set(try? JSONCoding.encoder.encode(snap), forKey: "spendCheck")
+        UserDefaults.standard.set(try? JSONCoding.encoder.encode(snap), forKey: "spendCheck2")
     }
 }

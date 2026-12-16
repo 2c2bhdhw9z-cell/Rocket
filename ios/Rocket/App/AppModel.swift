@@ -44,7 +44,19 @@ final class AppModel {
     }
     var jobThreads: [String: String] = [:]        // job id -> the chat it answers in
     var published: [String: URL] = [:]            // slug -> its web address on GitHub Pages
-    var spentThisMonth: Double = 0
+    /// What Rocket recorded spending this month, kept across launches. It used to start at zero on every launch (every
+    /// new install), so the daily balance check blamed "something else" for Rocket's own spending.
+    var spentThisMonth: Double = AppModel.savedSpend() {
+        didSet { if !demo { UserDefaults.standard.set(["month": Self.monthKey(), "usd": spentThisMonth], forKey: "spentThisMonth") } }
+    }
+    static func monthKey(_ d: Date = Date()) -> String {
+        let c = Calendar.current.dateComponents([.year, .month], from: d)
+        return String(format: "%04d-%02d", c.year ?? 0, c.month ?? 0)
+    }
+    static func savedSpend() -> Double {
+        guard let d = UserDefaults.standard.dictionary(forKey: "spentThisMonth"), d["month"] as? String == monthKey() else { return 0 }
+        return d["usd"] as? Double ?? 0
+    }
     var problem: FriendlyError?
     /// Settings is open (your picture or the fuel pill on any main tab opens it).
     var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true
