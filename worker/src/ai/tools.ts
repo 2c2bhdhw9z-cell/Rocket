@@ -4,7 +4,8 @@ import { safeProjectPath, PathError } from '../security/paths.js'
 import { isSecretFile, scrub } from '../security/scrub.js'
 
 /**
- * Rule 14: a tool allow-list only. Files in the project; allow-listed commands in the preview.
+ * Rule 14: a tool allow-list only. Files in the project; commands on the project's own computer (the preview computer,
+ * which holds no keys): any shell command, as the owner asked on 16 Dec, with the internet open while it runs.
  * Planning chats get read-only tools plus milestone tools (rule 22).
  */
 export interface ToolSpec {
@@ -21,16 +22,16 @@ export interface ToolSpec {
 
 export const FILE_TOOLS: ToolSpec[] = [
   { name: 'list_files', description: 'List files in the project (relative paths from the project folder). Repositories copied in with clone_repo are folders of the project, so list or read them as e.g. Continuum-/src/main.rs (list_files with dir "Continuum-" shows just that repository).', write: false,
-    input: { type: 'object', properties: { dir: { type: 'string' } }, additionalProperties: false } },
+    input: { type: 'object', properties: { dir: { type: 'string' }, path: { type: 'string', description: 'Same as dir.' } }, additionalProperties: false } },
   { name: 'read_file', description: 'Read one text file from the project. The path is relative to the project folder and never absolute; a file inside a repository copied in with clone_repo starts with that folder name (Continuum-/README.md). Long files come in parts of about 60,000 characters; give from (a character count) to read the next part.', write: false,
     input: { type: 'object', properties: { path: { type: 'string' }, from: { type: 'number' } }, required: ['path'], additionalProperties: false } },
   { name: 'search_files', description: 'Search the text of every file in the project, including repositories copied in with clone_repo (they are folders such as Continuum-/), and file or folder names, for a word or phrase (any case). Gives matching paths and lines. Use this FIRST whenever the owner asks about something by name (a feature, an app, a person, a word): search the project before the Canvas or the GitHub repository list. dir limits it to one folder.', write: false,
-    input: { type: 'object', properties: { query: { type: 'string' }, dir: { type: 'string' } }, required: ['query'], additionalProperties: false } },
+    input: { type: 'object', properties: { query: { type: 'string' }, dir: { type: 'string' }, path: { type: 'string', description: 'Same as dir.' } }, required: ['query'], additionalProperties: false } },
   { name: 'write_file', description: 'Create or replace one file in the project.', write: true,
     input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'], additionalProperties: false } },
   { name: 'delete_file', description: 'Delete one file in the project.', write: true,
     input: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false } },
-  { name: 'run_command', description: 'Run an allow-listed command in the preview computer: npm install <pkg>, npm run build, npm test, npx tsc --noEmit.', write: true,
+  { name: 'run_command', description: 'Run any shell command (bash) on the project\'s own Linux computer, in the project folder, with the internet open while it runs. It has Debian, Node 24, npm, Rust (cargo, rustc, rustfmt, clippy), Python 3, gcc, make, git and sudo, so install whatever else the work needs (sudo apt-get install -y …, npm, pip, cargo install, curl). Use it to build, run and test the work yourself (cargo test, npm test, make…). A command may take up to 20 minutes; the last 20,000 characters of its output come back. Files you create here are not saved to the project: write project files with write_file.', write: true,
     input: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'], additionalProperties: false } },
 ]
 
@@ -46,6 +47,15 @@ export const MILESTONE_TOOLS: ToolSpec[] = [
     input: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } }, required: ['ids'], additionalProperties: false } },
 ]
 
+/** A command for run_command: any shell command, as long as it is one (no empty or giant text). */
+export function checkCommand(cmd: string): string {
+  const c = String(cmd ?? '').trim()
+  if (!c) throw new ToolInputError('command is empty')
+  if (c.length > 8000 || c.includes('\0')) throw new ToolInputError('command is too long')
+  return c
+}
+
+/** The short check commands helpers and Guided steps may run on their own (not run_command, which takes anything). */
 export const ALLOWED_COMMANDS: RegExp[] = [
   /^npm install(?: --save-dev)? (?:@?[a-z0-9][a-z0-9._\/-]*(?:@[a-z0-9.^~-]+)?)( @?[a-z0-9][a-z0-9._\/-]*(?:@[a-z0-9.^~-]+)?)*$/,
   /^npm run (build|test|lint)$/,

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { git } from './git.js'
 import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type TurnResult, type ImageInput , type ExecuteResult } from './ai/harness.js'
-import { FileTools, toolsFor, ALLOWED_COMMANDS, type ToolSpec } from './ai/tools.js'
+import { FileTools, toolsFor, checkCommand, type ToolSpec } from './ai/tools.js'
 import { Budget } from './ai/spending.js'
 
 export interface QuickBuildInput {
@@ -73,15 +73,13 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
     execute: async ({ name, input }) => {
       if (!allowed.has(name)) throw new Error('Plan Mode is on: nothing changes until the owner taps Implement')
       switch (name) {
-        case 'list_files': return files.list(input.dir ?? '.')
-        case 'search_files': return files.search(input.query, input.dir)
+        case 'list_files': return files.list(input.dir ?? input.path ?? '.')
+        case 'search_files': return files.search(input.query, input.dir ?? input.path)
         case 'read_file': return files.read(input.path, input.from)
         case 'write_file': return files.write(input.path, input.content)
         case 'delete_file': return files.remove(input.path)
         case 'run_command': {
-          const cmd = String(input.command).trim()
-          if (!ALLOWED_COMMANDS.some((re) => re.test(cmd))) throw new Error('that command is not on the allow-list')
-          return i.runCommand(cmd)
+          return i.runCommand(checkCommand(input.command))
         }
         default:
           if (i.extraExecute) return i.extraExecute(name, input)

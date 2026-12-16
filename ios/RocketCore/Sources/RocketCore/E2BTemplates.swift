@@ -45,7 +45,9 @@ public enum E2BTemplates {
         ]
     }
 
-    /// Preview computers: Node 24 with the starter app installed and the preview agent beside Vite.
+    /// Preview computers (each project's own computer): Node 24 with the starter app and the preview agent beside Vite,
+    /// plus the tools to build and test any project: Rust (cargo, clippy, rustfmt), Python 3, gcc, cmake and sudo,
+    /// so the AI can install whatever else it needs.
     public static func preview(ref: String) -> [String: Any] {
         [
             "fromImage": "node:24",
@@ -53,7 +55,14 @@ public enum E2BTemplates {
             "readyCmd": ready(port: 5173),
             "force": false,
             "steps": [
-                run(apt + "git ca-certificates postgresql-client"),
+                run(apt + "git ca-certificates postgresql-client sudo build-essential cmake pkg-config libssl-dev python3 python3-pip python3-venv"),
+                run("echo 'user ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/rocket-user && chmod 0440 /etc/sudoers.d/rocket-user"),
+                env("RUSTUP_HOME", "/usr/local/rustup"),
+                env("CARGO_HOME", "/usr/local/cargo"),
+                run("curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path -c rustfmt -c clippy && chmod -R a+rwX /usr/local/rustup /usr/local/cargo"),
+                env("PATH", "/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
+                // A project's own vite.config can leave E2B's address out of allowedHosts; Vite adds this one anyway.
+                env("__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS", ".e2b.app"),
                 run(checkout(ref)),
                 run("rm -rf /opt/rocket/worker && cp -r /opt/rocket/src/worker /opt/rocket/worker && cd /opt/rocket/worker && npm ci --ignore-scripts && npm run build && npm prune --omit=dev"),
                 run("mkdir -p /home/user && rm -rf /home/user/app && cp -r /opt/rocket/src/templates/preview-starter /home/user/app && cd /home/user/app && npm ci --ignore-scripts && (npx -y playwright@1 install --with-deps chromium || true) && (chown -R user:user /home/user/app /opt/rocket || chmod -R a+rwX /home/user/app /opt/rocket)"),

@@ -59,6 +59,8 @@ struct UsagePopover: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            // The app tint is white in dark mode, which made the switch white on white when on.
+            .tint(TK.done)
             .accessibilityIdentifier("planModeToggle")
             Divider()
             FuelGauge(fuel: model.prepaidFuel)

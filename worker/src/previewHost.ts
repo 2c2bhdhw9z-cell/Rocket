@@ -31,12 +31,15 @@ export abstract class AgentPreviewHost implements PreviewHost {
   protected abstract agentBase(e: Entry): string
   protected async setInstalling(_e: Entry, _on: boolean): Promise<void> {}
 
-  protected async agent(slug: string, p: string, body?: unknown): Promise<any> {
+  /** Keeps the preview computer from pausing while a long command runs. */
+  protected async keepAwake(_e: Entry, _seconds: number): Promise<void> {}
+
+  protected async agent(slug: string, p: string, body?: unknown, timeoutMs = 10 * 60_000): Promise<any> {
     const e = this.entries.get(slug)
     if (!e) throw new Error('no preview computer for this project yet')
     const headers: Record<string, string> = { 'content-type': 'application/json', 'x-rocket-secret': e.agentSecret }
     if (e.traffic) headers['e2b-traffic-access-token'] = e.traffic
-    const r = await fetch(this.agentBase(e) + p, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(10 * 60_000) })
+    const r = await fetch(this.agentBase(e) + p, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) })
     const j = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error((j as any).error ?? `preview computer answered ${r.status}`)
     return j
@@ -82,15 +85,15 @@ export abstract class AgentPreviewHost implements PreviewHost {
     return this.agent(slug, '/export-site', { base })
   }
 
+  /** Any command; the internet is open while it runs (installs, downloads), and closed again after. */
   async run(slug: string, command: string): Promise<string> {
     const e = this.entries.get(slug)
-    const installing = command.startsWith('npm install')
-    if (e && installing) await this.setInstalling(e, true)
+    if (e) { await this.keepAwake(e, 25 * 60); await this.setInstalling(e, true) }
     try {
-      const r = await this.agent(slug, '/run', { command })
+      const r = await this.agent(slug, '/run', { command }, 22 * 60_000)
       return `exit ${r.code}\n${r.output}`
     } finally {
-      if (e && installing) await this.setInstalling(e, false)
+      if (e) await this.setInstalling(e, false)
     }
   }
 }
@@ -146,8 +149,18 @@ export class E2BPreviewHost extends AgentPreviewHost {
   agentHost(slug: string) { const e = this.entries.get(slug); return e ? `8081-${e.sandboxId}.${e.domain}` : null }
   url(slug: string) { const e = this.entries.get(slug); return e ? `https://5173-${e.sandboxId}.${e.domain}` : null }
 
+  /** While a command runs: the whole internet (no deny list); otherwise nothing out. */
   protected async setInstalling(e: Entry, on: boolean) {
-    await this.call('PUT', `/sandboxes/${e.sandboxId}/network`, { allowPublicTraffic: true, allowOut: previewAllowOut(on), denyOut: ['0.0.0.0/0'], dnsServers: ['8.8.8.8'] }).catch(() => undefined)
+    const put = (network: Record<string, unknown>) => this.call('PUT', `/sandboxes/${e.sandboxId}/network`, network)
+    if (!on) { await put({ allowPublicTraffic: true, allowOut: previewAllowOut(false), denyOut: ['0.0.0.0/0'], dnsServers: ['8.8.8.8'] }).catch(() => undefined); return }
+    // No deny list is E2B's default (all traffic); if that's refused, every web address on ports 80 and 443 (E2B's catch-all).
+    await put({ allowPublicTraffic: true, allowOut: [], denyOut: [] })
+      .catch(() => put({ allowPublicTraffic: true, allowOut: ['*'], denyOut: ['0.0.0.0/0'], dnsServers: ['8.8.8.8'] }))
+      .catch(() => undefined)
+  }
+
+  protected async keepAwake(e: Entry, seconds: number) {
+    await this.call('POST', `/sandboxes/${e.sandboxId}/timeout`, { timeout: seconds }).catch(() => undefined)
   }
 
   async pause(slug: string) {

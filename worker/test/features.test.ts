@@ -146,7 +146,7 @@ describe('guided build (step 5)', () => {
 })
 
 describe('previews (step 2)', () => {
-  it('the preview agent is claimed once, syncs files and runs only allow-listed commands', async () => {
+  it('the preview agent is claimed once, syncs files and runs shell commands in the app folder', async () => {
     const app = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-'))
     let secret: string | null = null
     const agent = createPreviewAgent(app, { get: () => secret, claim: (s) => { secret = s } })
@@ -162,7 +162,12 @@ describe('previews (step 2)', () => {
     await host.sync('demo', proj)
     expect(fs.readFileSync(path.join(app, 'index.html'), 'utf8')).toBe('hello')
     expect(fs.existsSync(path.join(app, '.env'))).toBe(false)
-    await expect(host.run('demo', 'rm -rf /')).rejects.toThrow(/allow-list/)
+    const out = await host.run('demo', 'echo hi-from-$((40+2)) && ls')
+    expect(out).toMatch(/^exit 0\n/)
+    expect(out).toContain('hi-from-42')
+    expect(out).toContain('index.html')
+    expect(await host.run('demo', 'exit 3')).toMatch(/^exit 3/)
+    await expect(host.run('demo', '  ')).rejects.toThrow(/empty/)
     const other = await fetch(`http://127.0.0.1:${port}/claim`, { method: 'POST', headers: { 'x-rocket-secret': 'x'.repeat(40) } })
     expect(other.status).toBe(409)
     agent.server.close()
