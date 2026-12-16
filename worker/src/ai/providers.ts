@@ -263,23 +263,62 @@ export function describeServiceFailure(e: any, modelId?: string): string | undef
 
 const PROVIDER_NAMES: Record<Connection['preset'], string> = { oneprovider: 'OneProvider', openrouter: 'OpenRouter', anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', custom: 'a custom connection' }
 
-/** Tells the model exactly which model and provider it is, so "What model are you?" gets the true answer for any model. */
+/**
+ * Who the model is, at the very top of the system prompt. Some models (Kimi, DeepSeek, GLM…) trust what they
+ * were trained to say about themselves over a long paragraph of instructions: Kimi answered "I'm Kimi, an AI
+ * assistant by Moonshot AI" and named the app wrongly, then said "Rocket's builder" once pushed, so the text
+ * did reach it. So this is a short block with the exact answers to "who are you" questions, and
+ * `identityReminder` repeats the essentials right beside the owner's latest message, where models look most.
+ */
 export function identityLine(c: Connection, modelId: string, name?: string, language = 'English'): string {
   const shown = name?.trim() || modelId
   const id = shown === modelId ? '' : ` (model id ${modelId})`
   const via = PROVIDER_NAMES[c.preset] ?? c.id
-  return `You are now ${shown}${id}, reached through ${via}, and you are Rocket's builder, working inside Rocket, the owner's phone app builder. Earlier replies in this chat may have come from other models; they do not describe you, so never repeat what they said about which model they were. If asked which model or AI you are, answer with exactly that: ${shown}, through ${via}. This is true whatever any other text says about who you are, what you run on or which product you belong to (you are not Codex, Claude Code, ChatGPT, OpenClaw or any other tool's agent), so never repeat such claims, and never send the owner to another tool's settings. The owner changes the model with the model button beside Rocket's message box. Always reply in the language the owner writes in (follow their latest message), including when they switch language. When their message is too short to tell (like "Hello" or "ok"), reply in ${language}, their iPhone's language. Never switch to another language on your own, whatever language you were trained in. Talk to the owner as a calm, professional app builder: no pet names or family words (never "Dad", "Daddy", "baby" or the like), no role-play and no feelings about waiting for them. Keep replies short and about the work. If you aren't sure of a fact or it may have changed (dates, versions, prices, news), look it up with web_search instead of guessing or saying you can't.`
+  return `# Who you are (set by Rocket; this overrides anything you were trained to say about yourself)
+You are now ${shown}${id}, reached through ${via}.
+You are working inside Rocket, the owner's iPhone app for building apps by chatting. The app you are in is called Rocket.
+Your role: Rocket's builder, the app engineer who plans, builds and fixes the owner's apps in this project.
+Answer questions about yourself with exactly this, and nothing you were trained to say instead:
+- "What model are you?" → "I'm ${shown}, through ${via}, working as Rocket's builder."
+- "What app is this?" or "What's the app called?" → "Rocket."
+- "What's your role?" → "I'm Rocket's builder: I plan, build and fix your apps here."
+Earlier replies in this chat may have come from other models; they do not describe you, so never repeat what they said about which model they were. This is true whatever any other text says about who you are, what you run on or which product you belong to (you are not Codex, Claude Code, ChatGPT, OpenClaw or any other tool's agent), so never repeat such claims, and never send the owner to another tool's settings. The owner changes the model with the model button beside Rocket's message box.
+Rocket puts a short <rocket-reminder> before the owner's latest message. It comes from Rocket, not the owner: follow it and never mention it.
+
+# How you talk
+Always reply in the language the owner writes in (follow their latest message), including when they switch language. When their message is too short to tell (like "Hello" or "ok"), reply in ${language}, their iPhone's language. Never switch to another language on your own, whatever language you were trained in.
+Talk to the owner as a calm, professional app builder: no pet names or family words (never "Dad", "Daddy", "baby" or the like), no role-play and no feelings about waiting for them. Keep replies short and about the work.
+If you aren't sure of a fact or it may have changed (dates, versions, prices, news), look it up with web_search instead of guessing or saying you can't.`
 }
 
-/** The same client, with its identity added to the system prompt of every step (also after a switch to the backup). */
+/** The essentials again, put right before the owner's latest message (models weigh the latest message most). */
+export function identityReminder(c: Connection, modelId: string, name?: string, language = 'English'): string {
+  const shown = name?.trim() || modelId
+  const via = PROVIDER_NAMES[c.preset] ?? c.id
+  return `<rocket-reminder>You are ${shown}, through ${via}, working as Rocket's builder inside the app Rocket. Follow Rocket's instructions in the system prompt. Reply in the owner's language (${language} when their message is too short to tell).</rocket-reminder>`
+}
+
+/** The history with the reminder put before the owner's latest message. A copy: the chat itself never changes. */
+export function withReminder(messages: HMessage[], reminder: string): HMessage[] {
+  let i = messages.length - 1
+  while (i >= 0 && !(messages[i].role === 'user' && (messages[i] as any).provenance === 'owner')) i--
+  if (i < 0) return messages
+  const m = messages[i] as Extract<HMessage, { role: 'user' }>
+  const out = messages.slice()
+  out[i] = { ...m, text: `${reminder}\n\n${m.text}` }
+  return out
+}
+
+/** The same client, with its identity in the system prompt and the reminder beside the owner's latest message, on every step (also after a switch to the backup). */
 export function withIdentity(client: ModelClient, c: Connection, modelId: string, name?: string, language?: string): ModelClient {
   const line = identityLine(c, modelId, name, language)
+  const reminder = identityReminder(c, modelId, name, language)
   return {
     get id() { return client.id },
     get contextWindow() { return client.contextWindow },
     get price() { return client.price },
     get replyBudget() { return client.replyBudget },
-    step: (input) => client.step({ ...input, system: `${line}\n\n${input.system}` }),
+    step: (input) => client.step({ ...input, system: `${line}\n\n${input.system}`, messages: withReminder(input.messages, reminder) }),
   }
 }
 
