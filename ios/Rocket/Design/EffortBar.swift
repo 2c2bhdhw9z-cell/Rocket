@@ -55,7 +55,11 @@ struct EffortBar: View {
         let power = ThinkingChoice.power(of: choices.indices.contains(sel) ? choices[sel].label : nil, in: choices)
         let lo = Self.y(0, n: n, h: h), hi = Self.y(n - 1, n: n, h: h)
         let y = dragY.map { min(lo, max(hi, $0)) } ?? Self.y(sel, n: n, h: h)
-        let fill = power < 0 && dragY == nil ? 0 : h - y
+        // Filled up to the rocket's nose; the top level fills the whole bar (it blends in over the last step).
+        let f = lo > hi ? (lo - y) / (lo - hi) : 1
+        let blend = n > 1 ? min(1, max(0, (f - CGFloat(n - 2) / CGFloat(n - 1)) * CGFloat(n - 1))) : 1
+        let top = (y - SpaceRocket.rocketHeight / 2) * (1 - blend)
+        let fill = power < 0 && dragY == nil ? 0 : h - top
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return ZStack(alignment: .topLeading) {
             shape.fill(LinearGradient(colors: [Color(red: 0.05, green: 0.06, blue: 0.16), Color(red: 0.01, green: 0.01, blue: 0.04)], startPoint: .top, endPoint: .bottom))
@@ -181,9 +185,9 @@ struct SpaceRocket: View {
     var power: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let rocketHeight: CGFloat = 46
+    static let rocketHeight: CGFloat = 54
     static let boxWidth: CGFloat = 60
-    static let boxHeight: CGFloat = 92
+    static let boxHeight: CGFloat = 108
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || power < 0)) { tl in
