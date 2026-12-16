@@ -169,13 +169,13 @@ struct Composer: View {
                 }
                 if !thinkingChoices.isEmpty {
                     Button { effortMenu = true } label: {
-                        HStack(spacing: 4) {
-                            EffortRocket(power: ThinkingChoice.power(of: effortTitle, in: thinkingChoices), size: 12)
+                        HStack(spacing: 6) {
+                            EffortMeter(power: ThinkingChoice.power(of: effortTitle, in: thinkingChoices))
                             Text(effortTitle).lineLimit(1)
                             Image(systemName: "chevron.down").tkFont(10, weight: .bold).foregroundStyle(t.secondary)
                         }
                         .tkFont(14, weight: .medium).foregroundStyle(t.text)
-                        .padding(.leading, 6).padding(.trailing, 12).frame(height: 36)
+                        .padding(.leading, 11).padding(.trailing, 12).frame(height: 36)
                         .background(Capsule().fill(t.text.opacity(0.07)))
                         .overlay(Capsule().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
                     }
@@ -183,7 +183,7 @@ struct Composer: View {
                     .accessibilityLabel("Effort: \(effortTitle)")
                     .accessibilityIdentifier("effortPill")
                     .popover(isPresented: $effortMenu, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-                        EffortMenu(slug: slug)
+                        EffortBar(slug: slug)
                             .presentationCompactAdaptation(.popover)
                     }
                 }
@@ -310,54 +310,6 @@ struct Composer: View {
         let thumb = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 120 * image.size.height / w))
             .image { c in image.draw(in: CGRect(origin: .zero, size: c.format.bounds.size)) }
         return Attachment(jpeg: jpeg, thumb: thumb)
-    }
-}
-
-/// The effort (thinking level) choices for the current model, in a small popover that opens from the pill
-/// next to the model's picture. The levels go up, highest at the top, each with its rocket taking off.
-struct EffortMenu: View {
-    var slug: String? = nil
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id), listed: model.buildComputer.models.effortTable) } ?? []
-        let chosen = model.thinking(slug)?.label
-        VStack(alignment: .leading, spacing: 2) {
-            Text(thinking.contains { $0.effort != nil } ? "Effort" : "Thinking")
-                .tkFont(13, weight: .semibold).foregroundStyle(t.secondary).padding(.horizontal, 12).padding(.bottom, 2)
-            ForEach(Array(thinking.reversed()), id: \.label) { c in
-                let on = c.label == chosen
-                Button {
-                    model.setThinking(c.label, for: slug)
-                    dismiss()
-                } label: {
-                    HStack(spacing: 10) {
-                        EffortRocket(power: ThinkingChoice.power(of: c.label, in: thinking), size: 19)
-                        Text(c.label).tkFont(16, weight: on ? .semibold : .medium)
-                            .foregroundStyle(on ? t.text : t.text.opacity(0.75))
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                        Spacer(minLength: 8)
-                        if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(t.text) }
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 50)
-                    .background {
-                        if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(t.text.opacity(0.12)) }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(c.label)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .accessibilityIdentifier("effortPicker")
-        .padding(.vertical, 12).padding(.horizontal, 8)
-        .frame(width: 210)
     }
 }
 
