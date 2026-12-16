@@ -34,10 +34,10 @@ final class ThinkingTests: XCTestCase {
     // Every model gets levels; one nobody lists gets Low, Medium and High (what OpenAI-style services take).
     func testModelsWithoutAKnownSwitchStillGetTheStandardLevels() {
         XCTAssertEqual(Thinking.choices(for: "claude-sonnet-4-5", catalog: catalog).map(\.label), ["Low", "Medium", "High"])
-        XCTAssertEqual(Thinking.choices(for: "gemini-4-neon", catalog: catalog).map(\.effort), ["low", "medium", "high"])
-        XCTAssertTrue(Thinking.choices(for: "gemini-4-neon", catalog: catalog).allSatisfy { $0.modelId == "gemini-4-neon" })
-        XCTAssertEqual(Thinking.resolve(model: "gemini-4-neon", catalog: catalog, remembered: "High")?.effort, "high")
-        XCTAssertEqual(Thinking.resolve(model: "gemini-4-neon", catalog: catalog, remembered: nil)?.effort, "medium")
+        XCTAssertEqual(Thinking.choices(for: "qwen3.7-plus", catalog: catalog).map(\.effort), ["low", "medium", "high"])
+        XCTAssertTrue(Thinking.choices(for: "qwen3.7-plus", catalog: catalog).allSatisfy { $0.modelId == "qwen3.7-plus" })
+        XCTAssertEqual(Thinking.resolve(model: "qwen3.7-plus", catalog: catalog, remembered: "High")?.effort, "high")
+        XCTAssertEqual(Thinking.resolve(model: "qwen3.7-plus", catalog: catalog, remembered: nil)?.effort, "medium")
     }
 
     func testResolveRemembersAndFallsBackToTheModelsDefault() {
@@ -56,20 +56,39 @@ final class ThinkingTests: XCTestCase {
         XCTAssertEqual(Thinking.listed(["claude-haiku-4-5-thinking"]), ["claude-haiku-4-5-thinking"])
     }
 
-    func testDeepSeekHasLowHighMaxOnly() {
+    func testEachMakersOwnSettings() {
+        func labels(_ id: String) -> [String] { Thinking.choices(for: id, catalog: catalog).map(\.label) }
         for id in ["deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4-pro", "deepseek-v4-pro-0813"] {
-            XCTAssertEqual(Thinking.choices(for: id, catalog: catalog).map(\.effort), ["low", "high", "max"], id)
+            XCTAssertEqual(labels(id), ["Off", "Low", "High", "Max"], id)
         }
-        XCTAssertEqual(Thinking.choices(for: "deepseek-v4.1-flash-uncensored", catalog: catalog).map(\.effort), ["low", "medium", "high"])
-        // No Medium: its default is High.
+        XCTAssertEqual(Thinking.choices(for: "deepseek-v4.1-flash", catalog: catalog).map(\.effort), ["none", "low", "high", "max"])
+        XCTAssertEqual(labels("deepseek-v4.1-flash-uncensored"), ["Low", "Medium", "High"])
+        XCTAssertEqual(labels("kimi-k3.1-pro"), ["Low", "High", "Max"])
+        XCTAssertEqual(labels("kimi-k3"), ["Low", "High", "Max"])
+        XCTAssertEqual(labels("glm-5.4"), ["Low", "High", "Max"])
+        XCTAssertEqual(labels("glm-5.2"), ["High", "Max"])
+        XCTAssertEqual(labels("minimax-m4"), ["Low", "Medium", "High", "X-High", "Max"])
+        XCTAssertEqual(labels("grok-4.6"), ["Low", "Medium", "High", "X-High"])
+        XCTAssertEqual(labels("grok-4.5"), ["Low", "Medium", "High"])
+        XCTAssertEqual(labels("gemini-4-neon"), ["Low", "Medium", "High", "X-High"])
+        XCTAssertEqual(labels("gemini-4-argon"), ["Low", "Medium", "High"])
+        XCTAssertEqual(labels("gemini-3.6-flash"), ["Minimal", "Low", "Medium", "High"])
+        XCTAssertEqual(labels("qwen3.8-max"), ["Off", "Low", "Medium", "High"])
+        XCTAssertEqual(labels("mimo-v2.6-pro"), ["Off", "On"])
+        XCTAssertEqual(labels("gpt-6.3-astra"), ["Low", "Medium", "High", "X-High", "Max"])
+        XCTAssertEqual(labels("claude-opus-5-5"), ["Low", "Medium", "High", "X-High", "Max"])
+        XCTAssertEqual(labels("claude-fable-5-2"), ["Low", "Medium", "High", "X-High", "Max"])
+        // Each one starts where its maker does when nothing is sent.
         XCTAssertEqual(Thinking.resolve(model: "deepseek-v4.1-flash", catalog: catalog, remembered: nil)?.effort, "high")
+        XCTAssertEqual(Thinking.resolve(model: "deepseek-v4.1-flash", catalog: catalog, remembered: "Medium")?.effort, "high")
         XCTAssertEqual(Thinking.resolve(model: "deepseek-v4.1-flash", catalog: catalog, remembered: "Max")?.effort, "max")
+        XCTAssertEqual(Thinking.resolve(model: "kimi-k3.1-pro", catalog: catalog, remembered: nil)?.effort, "max")
+        XCTAssertEqual(Thinking.resolve(model: "gemini-4-neon", catalog: catalog, remembered: nil)?.effort, "high")
     }
 
-    func testTheServicesOwnListComesFirst() {
-        let listed = ["grok-4.7": ["low", "medium", "high", "xhigh"], "glm-5.3": ["low", "high", "max"]]
-        XCTAssertEqual(Thinking.choices(for: "grok-4.7", catalog: catalog, listed: listed).map(\.label), ["Low", "Medium", "High", "X-High"])
-        XCTAssertEqual(Thinking.choices(for: "glm-5.3", catalog: catalog, listed: listed).map(\.label), ["Low", "High", "Max"])
+    func testTheServicesOwnListCoversModelsNobodyElseDocuments() {
+        let listed = ["some-new-model": ["low", "high", "max"]]
+        XCTAssertEqual(Thinking.choices(for: "some-new-model", catalog: catalog, listed: listed).map(\.label), ["Low", "High", "Max"])
         let models = ModelCatalog.parse(Data(#"{"data":[{"id":"glm-5.3","reasoning_efforts":["low","high","max"]},{"id":"kimi-k3","reasoning_efforts":null}]}"#.utf8))
         XCTAssertEqual(models.effortTable, ["glm-5.3": ["low", "high", "max"]])
     }

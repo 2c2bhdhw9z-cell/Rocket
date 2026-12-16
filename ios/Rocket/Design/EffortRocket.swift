@@ -3,7 +3,8 @@ import RocketCore
 
 /// A rocket taking off, for the effort levels: the more effort, the bigger and wilder its flames, the more it
 /// shakes and climbs, with speed streaks from High up and smoke at the top level. Low is a small, calm flame.
-/// `power` runs from 0 (the lowest level) to 1 (the highest). The rocket is Apple's own emoji, turned to point up.
+/// `power` runs from 0 (the lowest level) to 1 (the highest); below 0 is Off (no flames, standing still).
+/// The rocket is Apple's own emoji, turned to point up.
 struct EffortRocket: View {
     var power: Double
     /// The rocket's size; the view is 1.5× as wide and 2.5× as tall (room for the flames).
@@ -11,9 +12,9 @@ struct EffortRocket: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || power < 0)) { tl in
             let t = reduceMotion ? 0.3 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
-            Canvas { ctx, box in Self.draw(&ctx, box, t: t, p: min(1, max(0, power)), s: size) }
+            Canvas { ctx, box in Self.draw(&ctx, box, t: t, p: power, s: size) }
         }
         .frame(width: size * 1.5, height: size * 2.5)
         .accessibilityHidden(true)
@@ -23,7 +24,17 @@ struct EffortRocket: View {
     private static let flameMid = Gradient(colors: [Color(red: 1, green: 0.88, blue: 0.35), Color(red: 1, green: 0.6, blue: 0.12).opacity(0)])
     private static let flameCore = Gradient(colors: [.white, Color(red: 1, green: 0.96, blue: 0.65).opacity(0)])
 
-    static func draw(_ ctx: inout GraphicsContext, _ box: CGSize, t: Double, p pd: Double, s: CGFloat) {
+    static func draw(_ ctx: inout GraphicsContext, _ box: CGSize, t: Double, p raw: Double, s: CGFloat) {
+        // Off: the rocket just stands there.
+        guard raw >= 0 else {
+            let rocket = ctx.resolve(Text("🚀").font(.system(size: s)))
+            var r = ctx
+            r.translateBy(x: box.width / 2, y: s * 0.75)
+            r.rotate(by: .degrees(-45))
+            r.draw(rocket, at: .zero, anchor: .center)
+            return
+        }
+        let pd = min(1, raw)
         let p = CGFloat(pd)
         let tau = 2 * Double.pi
         func wave(_ hz: Double, _ phase: Double = 0) -> CGFloat { CGFloat(sin(t * tau * hz + phase)) }
@@ -112,8 +123,12 @@ struct EffortRocket: View {
 
 extension ThinkingChoice {
     /// How strong a level is among the model's levels: 0 for the lowest, 1 for the highest.
+    /// Off is -1 (no flames).
     static func power(of label: String?, in choices: [ThinkingChoice]) -> Double {
-        guard choices.count > 1, let label, let i = choices.firstIndex(where: { $0.label == label }) else { return choices.count == 1 ? 1 : 0 }
-        return Double(i) / Double(choices.count - 1)
+        guard let label, let c = choices.first(where: { $0.label == label }) else { return 0 }
+        if c.effort == "none" { return -1 }
+        let on = choices.filter { $0.effort != "none" }
+        guard on.count > 1, let i = on.firstIndex(where: { $0.label == label }) else { return 1 }
+        return Double(i) / Double(on.count - 1)
     }
 }

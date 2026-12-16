@@ -95,9 +95,10 @@ function sdkTools(tools: ToolSpec[]) {
  * Claude: Anthropic's `output_config.effort` on /v1/messages (low, medium, high, xhigh, max), which OneProvider
  * passes through as-is. The phone only sends a level the chosen model takes.
  */
-export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
-// GPT-6 and DeepSeek V4 take max as well; the phone only offers the levels each model takes.
-const OPENAI_EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
+export type Effort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+// GPT-6, DeepSeek, Kimi, GLM and MiniMax take max; Qwen and MiMo take none (thinking off), Gemini 3.6 Flash minimal.
+// The phone only offers the levels each model takes.
+const OPENAI_EFFORTS: Effort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 const CLAUDE_EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /** A known level for this connection's protocol, or nothing. */
@@ -136,6 +137,8 @@ export function reasoningOptions(c: Connection, effort?: Effort, modelId = '', h
     return { openai: { ...(e ? { reasoningEffort: e } : {}), reasoningSummary: 'auto', store: false, include: ['reasoning.encrypted_content'] } }
   }
   if (!e) return undefined
+  // DeepSeek switches thinking off with `thinking: {type: "disabled"}`, not an effort (added to the body by aiSdkClient).
+  if (e === 'none' && isDeepSeek(modelId)) return undefined
   return { openai: { reasoningEffort: e, forceReasoning: true, ...(isOpenAIModel(modelId) ? {} : { systemMessageMode: 'system' }) } }
 }
 
@@ -229,10 +232,15 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
   let sink: ((t: string) => void) | undefined
   let reading: Promise<void>[] = []
   const base = fetch ?? globalThis.fetch
+  /** DeepSeek with Off chosen. */
+  const thinkingOff = c.protocol === 'openai' && effortFor(c, effort) === 'none' && isDeepSeek(modelId)
   /** Thinking to hand back, one per assistant message of the request (models on Chat Completions). */
   let thoughtsBack: string[] | undefined
   const teeFetch = (async (input: any, init?: any) => {
-    if (thoughtsBack && typeof init?.body === 'string') init = { ...init, body: withThoughtsBack(init.body, thoughtsBack) }
+    if (typeof init?.body === 'string') {
+      if (thoughtsBack) init = { ...init, body: withThoughtsBack(init.body, thoughtsBack) }
+      if (thinkingOff) init = { ...init, body: withThinkingOff(init.body) }
+    }
     const res = await base(input, init)
     const add = sink
     if (!add || !res.body || !/event-stream/i.test(res.headers.get('content-type') ?? '')) return res
@@ -370,6 +378,19 @@ export function thinkingOf(parts: any[], streamed: string): { reasoning?: string
   // Read off the stream (Chat Completions): kept so it can go back as reasoning_content in the tool loop.
   if (!reasoningParts.length && streamed.trim()) reasoningParts.push({ text: streamed.trim().slice(0, 40_000), meta: { chatCompletions: true } })
   return { ...(text ? { reasoning: text.slice(0, 40_000) } : {}), ...(reasoningParts.length ? { reasoningParts } : {}) }
+}
+
+const isDeepSeek = (modelId: string) => /^deepseek-/i.test(modelId.split('/').pop() ?? modelId)
+
+/** DeepSeek's off switch (its Thinking Mode guide): `thinking: {type: "disabled"}` and no effort. */
+export function withThinkingOff(body: string): string {
+  try {
+    const b = JSON.parse(body)
+    if (!b || typeof b !== 'object' || !Array.isArray(b.messages)) return body
+    delete b.reasoning_effort
+    b.thinking = { type: 'disabled' }
+    return JSON.stringify(b)
+  } catch { return body }
 }
 
 /** Adds each earlier thought to its assistant message as `reasoning_content`; the body is left as it was if they don't line up. */
