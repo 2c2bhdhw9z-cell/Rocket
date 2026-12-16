@@ -20,6 +20,12 @@ struct ChatTab: View {
     /// Sending while a run is going: Steer, Queue or Stop & send.
     @State private var choosingSend = LaunchOptions.screen == "workspace-steer"
 
+    /// Changes as the running job's steps come in (a new step, or about two more lines of thinking).
+    private var liveTick: Int {
+        let evs = model.buildComputer.events[project.slug] ?? []
+        return evs.count * 1000 + (evs.last?.text.count ?? 0) / 120
+    }
+
     var body: some View {
         let milestone = model.roadmap(for: project.slug).milestones.first { $0.id == openMilestoneId }
         VStack(spacing: 0) {
@@ -86,6 +92,11 @@ struct ChatTab: View {
                 else if distance < 60 { if showScrollDown { withTransaction(t) { showScrollDown = false } } }
                 var t2 = Transaction(); t2.disablesAnimations = true
                 withTransaction(t2) { nearBottom = distance < 120 }
+            }
+            .onChange(of: liveTick) { _, _ in
+                // The live steps grow (thinking streams in): stay with them if the owner is at the bottom.
+                guard nearBottom, !userScrolling else { return }
+                proxy.scrollTo("chatBottom", anchor: .bottom)
             }
             .onChange(of: model.visibleThread(project.slug).count) { old, new in
                 // A new message scrolls into view only if the user was already at the bottom and isn't scrolling.
@@ -565,8 +576,8 @@ struct RoadmapEventRow: View {
     }
 }
 
-/// Live progress of one change: "Working for 36s", then the AI's steps as they happen (thoughts, what it did,
-/// notes), a spinner for what it's on now, Ask First cards and Stop.
+/// Live progress of one change: "Working for 36s", then the AI's steps as they happen (its thinking word by word,
+/// what it did, notes) in a box that keeps the newest line in view, a spinner, Ask First cards and Stop.
 struct WorkingCard: View {
     let slug: String
     @Environment(AppModel.self) private var model
@@ -610,7 +621,7 @@ struct WorkingCard: View {
             if let s = StepLines.summary(items.map(\.step)) {
                 Text(s).tkFont(13).foregroundStyle(t.tertiary).padding(.top, -6)
             }
-            if !folded { StepRows(items: items) }
+            if !folded, !items.isEmpty { StepBox(items: items) }
             if asks.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small).frame(width: 22, height: 22)

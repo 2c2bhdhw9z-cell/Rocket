@@ -13,7 +13,7 @@
 ## How to ship a change
 - `main` is the only branch. Work on a short branch, run `build-ios.yml` (and `worker.yml` for worker changes) with workflow_dispatch, squash-merge into main, delete the branch. Leave no branches or open pull requests.
 - A push to main builds the IPA and replaces the `ipa-latest` release. Check the IPA's Info.plist (build number, `RocketCommit`) before handing it over.
-- The app runs its build computer from the exact commit it was built from (`RocketCommit`), so worker, skills or template changes need a new IPA. The first message after an update takes 3 to 6 minutes while the build computer rebuilds.
+- The app runs its build computer from the exact commit it was built from (`RocketCommit`), so worker, skills or template changes need a new IPA. After an update the build computer sets itself up again in under a minute (the owner checked; never say minutes).
 - Kiro's GitHub access can't rename, create or delete repositories. For that, ask the owner to approve a one-time device code (GitHub CLI's client id) and do it with that token in memory only.
 
 ## The app
@@ -25,11 +25,11 @@
 - Web search and page reading run on the iPhone (`web_fetch` phone request), because the build computer is kept off the open internet.
 - The owner uses the newest models (Opus 5.5, Fable 5.2, GPT 6.2/6.3 Astra, DeepSeek V4.1 Pro/Flash…). Design and test for those first; don't spend the owner's attention on older models.
 - One model does everything: no hidden "helper"/cheap model (removed 16 Dec; the owner said no other app has one). The worker falls back to the main model when no `cheap` is sent.
-- Steps and thinking: every run shows "Working for Xs" with Thought rows (tap to read), tool steps and notes; the reply keeps "Worked for …" (`steps`, `worked_ms` saved with the message). Thinking comes from: Claude `thinking: adaptive, display: summarized`; GPT via `/v1/responses` with a reasoning summary (falls back to chat completions if refused); other models' `reasoning_content` read from a copy of the stream. Some models send no thinking at all.
+- Steps and thinking: every run shows "Working for Xs" with the AI's thinking streaming in word by word (italic, like Kiro's own chat), tool steps and notes, in a box that keeps the newest line in view; the owner wants to watch it think live, not after; the reply keeps "Worked for …" (`steps`, `worked_ms` saved with the message). Thinking comes from: Claude `thinking: adaptive, display: summarized`; GPT via `/v1/responses` with a reasoning summary (falls back to chat completions if refused); other models' `reasoning_content` read from a copy of the stream. Some models send no thinking at all.
 - File picking uses `asCopy: true` from UIKit (`ios/Rocket/Design/DocumentPicker.swift`), the way the owner's Continuum- app does it. Open-in-place doesn't work for a re-signed sideloaded app.
 
 ## Open items (as of 16 Dec 2026)
-- Build with the step list and thinking: owner to check it on the newest models.
+- Build with live thinking: owner to check it on the newest models.
 - Build 149: every model (Claude, GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok, MiniMax, MiMo) gets the identity block and the reminder on chat, Plan Mode and Roadmap planning (checked 16 Dec by capturing the requests). Real replies not seen yet: no OneProvider key here. Never frame a fix as for one model.
 - Cost: this agent's chat costs more per message as it grows and can't be compacted by hand in Kiro Web. Keep tool calls lean; offer a fresh chat (these notes carry over).
 - Owner to check on build 148: adding files to the chat and the Canvas works.

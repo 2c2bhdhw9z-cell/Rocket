@@ -278,7 +278,7 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       }
     },
   }
-  async function attempt({ system, messages, tools, maxTokens, signal }: Parameters<ModelClient['step']>[0]): Promise<StepResult> {
+  async function attempt({ system, messages, tools, maxTokens, signal, onThinking }: Parameters<ModelClient['step']>[0]): Promise<StepResult> {
     {
       // Streamed: OneProvider cuts off a non-streamed request that hasn't started answering in 6 minutes,
       // which a high thinking level can reach. Errors keep their HTTP status for classifyProviderError.
@@ -294,11 +294,20 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       signal?.addEventListener('abort', onStop, { once: true })
       let streamed = ''
       reading = []
-      sink = c.protocol === 'openai' && !responses ? (t) => { if (streamed.length < 40_000) streamed += t } : undefined
+      // Models on Chat Completions: their thinking is read off the copy of the stream (the SDK leaves it out).
+      const chatRoute = c.protocol === 'openai' && !responses
+      sink = chatRoute ? (t) => { if (streamed.length < 40_000) streamed += t; onThinking?.(t) } : undefined
       const passBack = c.protocol === 'anthropic' ? 'anthropic' : c.protocol === 'openai' && responses ? 'openai' : undefined
       const s = streamText({
         abortSignal: quiet.signal,
-        onChunk: () => { silentFor = limits.gapMs; arm() },
+        onChunk: ({ chunk }) => {
+          silentFor = limits.gapMs; arm()
+          // Claude and GPT on Responses: the SDK hands over the thinking as it streams.
+          if (onThinking && !chatRoute && chunk.type === 'reasoning-delta') {
+            const t = (chunk as { text?: string; delta?: string }).text ?? (chunk as { delta?: string }).delta
+            if (t) onThinking(t)
+          }
+        },
         model,
         system,
         messages: toModelMessages(messages, passBack),

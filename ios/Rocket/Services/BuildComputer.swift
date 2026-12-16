@@ -31,6 +31,8 @@ struct WorkerEvent: Identifiable, Equatable {
     /// The finished run's step list and how long it took (they go on the reply).
     var steps: [ChatStep]?
     var workedMs: Int?
+    /// A thought still streaming in (more of it arrives until the step ends).
+    var streaming = false
 }
 
 /// The phone's side of the build computer (build step 2): creates, wakes and talks to it.
@@ -188,7 +190,7 @@ final class BuildComputer {
 
     private func ensureTemplate(_ e2b: E2BAPI, force: Bool) async throws {
         if !force, (try? await e2b.templateExists(name: Self.templateID)) == true { return }
-        let first = "Building your build computer on E2B (once per Rocket update, about 3–6 minutes)…"
+        let first = "Setting up your build computer (once per Rocket update, usually under a minute)…"
         status = .working(first)
         try await e2b.buildTemplate(name: Self.templateID, cpuCount: 1, memoryMB: 1024,
                                     template: E2BTemplates.worker(ref: Self.commit)) { [weak self] line in
@@ -502,10 +504,32 @@ final class BuildComputer {
                 ev.target = e["target"] as? String
                 jobTools[jobId, default: []].append(tool)
                 ev.text = RunOutcome.stepLabel(tool: tool, ok: ev.ok, detail: e["detail"] as? String ?? "")
+            case "thinking.delta":
+                // The AI is thinking right now: its words go into the live thought as they arrive.
+                let piece = e["text"] as? String ?? ""
+                guard !piece.isEmpty else { return }
+                var list = events[slug, default: []]
+                if let i = list.lastIndex(where: { $0.jobId == jobId }), list[i].kind == "thought", list[i].streaming {
+                    list[i].text += piece
+                } else {
+                    ev.kind = "thought"; ev.text = piece; ev.streaming = true
+                    list.append(ev)
+                    // The Lock Screen hears once per thought, not once per word.
+                    live.update(job: jobId, line: "Thinking", needsYou: false)
+                }
+                events[slug] = list
+                return
             case "thinking":
                 ev.kind = "thought"
                 ev.text = e["text"] as? String ?? ""
                 guard !ev.text.isEmpty else { return }
+                // The step ended: its whole thought replaces what streamed in.
+                if var list = events[slug], let i = list.lastIndex(where: { $0.jobId == jobId }), list[i].kind == "thought", list[i].streaming {
+                    list[i].text = ev.text
+                    list[i].streaming = false
+                    events[slug] = list
+                    return
+                }
             case "compacted": ev.kind = "note"; ev.text = "Earlier messages summed up"
             case "steered": ev.kind = "note"; ev.text = "Got your note: \((e["text"] as? String ?? "").prefix(80))"
             case "text":

@@ -1,13 +1,13 @@
 import SwiftUI
 import RocketCore
 
-/// The AI's steps in the chat: its thinking ("Thought", tap to read it), what it did ("Read src/App.tsx",
-/// "Ran npm test") and the short lines it wrote between steps. Used live ("Working for 36s") and on the reply ("Worked for 1m 12s").
+/// The AI's steps in the chat: its thinking (shown as it thinks), what it did ("Read src/App.tsx", "Ran npm test")
+/// and the short lines it wrote between steps. Used live ("Working for 36s") and on the reply ("Worked for 1m 12s").
 struct StepRows: View {
     struct Item: Identifiable { let id: String; let step: ChatStep }
     let items: [Item]
     /// Older steps fold away past this many (one tap shows them).
-    var visible = 12
+    var visible = 40
     @State private var showAll = false
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
@@ -15,7 +15,7 @@ struct StepRows: View {
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         let hidden = showAll ? 0 : max(0, items.count - visible)
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 12) {
             if hidden > 0 {
                 Button { withAnimation(.snappy) { showAll = true } } label: {
                     HStack(spacing: 10) {
@@ -32,7 +32,32 @@ struct StepRows: View {
     }
 }
 
-/// One step. Thoughts open and close; long notes open too.
+/// The steps in a box of their own that keeps the newest line in view (it scrolls once it's full).
+struct StepBox: View {
+    let items: [StepRows.Item]
+    var maxHeight: CGFloat = 360
+    @State private var height: CGFloat = 0
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
+        ScrollView {
+            StepRows(items: items)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(max(height, 1), maxHeight))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(t.text.opacity(t.dark ? 0.05 : 0.035)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+    }
+}
+
+/// One step. A thought is its own words in italics; long notes open with a tap.
 struct StepRow: View {
     let step: ChatStep
     @State private var open = false
@@ -43,28 +68,10 @@ struct StepRow: View {
         let t = TK(scheme: scheme, appearance: appearance)
         switch step.kind {
         case "thought":
-            VStack(alignment: .leading, spacing: 7) {
-                Button { withAnimation(.snappy) { open.toggle() } } label: {
-                    HStack(spacing: 10) {
-                        StepIcon(name: "brain", t: t)
-                        Text("Thought").tkFont(15, weight: .medium).foregroundStyle(t.text.opacity(0.85))
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
-                            .rotationEffect(.degrees(open ? 90 : 0))
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: 28)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(open ? "Hide what it thought" : "Show what it thought")
-                if open {
-                    Text(MessageRow.rich(step.text ?? "")).tkFont(14).lineSpacing(2).foregroundStyle(t.secondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 32)
-                        .transition(.opacity)
-                }
-            }
+            Text(MessageRow.rich(step.text ?? "")).italic().tkFont(14).lineSpacing(2).foregroundStyle(t.secondary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Thought: \(step.text ?? "")")
         case "tool":
             let name = step.name ?? ""
             let v = StepLines.verb(tool: name)
@@ -81,15 +88,11 @@ struct StepRow: View {
             .frame(minHeight: 28)
             .accessibilityElement(children: .combine)
         default:
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                StepIcon(name: "text.bubble", t: t)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
-                Text(MessageRow.rich(step.text ?? "")).tkFont(14).lineSpacing(2).foregroundStyle(t.secondary)
-                    .lineLimit(open ? nil : 3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { withAnimation(.snappy) { open.toggle() } }
+            Text(MessageRow.rich(step.text ?? "")).tkFont(14).lineSpacing(2).foregroundStyle(t.text.opacity(0.8))
+                .lineLimit(open ? nil : 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation(.snappy) { open.toggle() } }
         }
     }
 }
@@ -103,7 +106,7 @@ struct StepIcon: View {
     }
 }
 
-/// Under a finished reply: "Worked for 1m 12s ›", which opens the run's steps.
+/// Above a finished reply: "Worked for 1m 12s ›", which opens what it thought and did.
 struct WorkedRow: View {
     let steps: [ChatStep]
     let workedMs: Int?
@@ -114,15 +117,18 @@ struct WorkedRow: View {
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         let title = workedMs.map { "Worked for \(StepLines.duration(Int(($0 + 500) / 1000)))" } ?? "Steps"
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Button { withAnimation(.snappy) { open.toggle() } } label: {
-                HStack(spacing: 6) {
-                    Text(title).tkFont(14, weight: .medium).foregroundStyle(t.secondary)
-                    if !steps.isEmpty {
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
-                            .rotationEffect(.degrees(open ? 90 : 0))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(title).tkFont(14, weight: .medium).foregroundStyle(t.secondary)
+                        if !steps.isEmpty {
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
+                                .rotationEffect(.degrees(open ? 90 : 0))
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    if let s = StepLines.summary(steps) { Text(s).tkFont(12).foregroundStyle(t.tertiary).lineLimit(1) }
                 }
                 .frame(minHeight: 30)
                 .contentShape(Rectangle())
@@ -131,12 +137,8 @@ struct WorkedRow: View {
             .disabled(steps.isEmpty)
             .accessibilityLabel(steps.isEmpty ? title : open ? "\(title). Hide the steps" : "\(title). Show the steps")
             if open {
-                VStack(alignment: .leading, spacing: 11) {
-                    if let s = StepLines.summary(steps) { Text(s).tkFont(13).foregroundStyle(t.tertiary) }
-                    StepRows(items: steps.enumerated().map { StepRows.Item(id: "\($0.offset)", step: $0.element) })
-                }
-                .padding(.leading, 2)
-                .transition(.opacity)
+                StepBox(items: steps.enumerated().map { StepRows.Item(id: "\($0.offset)", step: $0.element) }, maxHeight: 440)
+                    .transition(.opacity)
             }
         }
     }
