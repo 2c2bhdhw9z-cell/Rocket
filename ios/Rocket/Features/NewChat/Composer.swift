@@ -169,7 +169,7 @@ struct Composer: View {
                 }
                 if !thinkingChoices.isEmpty {
                     Button { effortMenu = true } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 6) {
                             EffortMeter(power: ThinkingChoice.power(of: effortTitle, in: thinkingChoices))
                             Text(effortTitle).lineLimit(1)
                             Image(systemName: "chevron.down").tkFont(10, weight: .bold).foregroundStyle(t.secondary)
