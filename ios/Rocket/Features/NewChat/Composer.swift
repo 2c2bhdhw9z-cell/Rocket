@@ -151,18 +151,20 @@ struct Composer: View {
                             .presentationCompactAdaptation(.popover)
                     }
                 }
+                // Just the model's picture; its name is in the menu it opens.
                 Button { modelMenu = true } label: {
-                    HStack(spacing: 7) {
+                    Group {
                         if let id = model.settings.builderModel {
-                            ProviderLogo(maker: ModelName.maker(id, ownedBy: model.buildComputer.models.first { $0.id == id }?.ownedBy), size: 16)
+                            ProviderLogo(maker: ModelName.maker(id, ownedBy: model.buildComputer.models.first { $0.id == id }?.ownedBy), size: 20)
+                        } else {
+                            Image(systemName: "cpu").font(.system(size: 17, weight: .medium))
                         }
-                        Text(modelTitle).lineLimit(1)
-                        Image(systemName: "chevron.down").tkFont(10, weight: .bold).foregroundStyle(t.secondary)
                     }
-                    .tkFont(14, weight: .medium).foregroundStyle(t.text)
-                    .padding(.leading, 10).padding(.trailing, 12).frame(height: 36)
-                    .background(Capsule().fill(t.text.opacity(0.07)))
-                    .overlay(Capsule().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
+                    .foregroundStyle(t.text)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(t.text.opacity(0.07)))
+                    .overlay(Circle().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
+                    .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("AI model: \(modelTitle)")
@@ -174,11 +176,12 @@ struct Composer: View {
                 if !thinkingChoices.isEmpty {
                     Button { effortMenu = true } label: {
                         HStack(spacing: 4) {
+                            EffortRocket(power: ThinkingChoice.power(of: effortTitle, in: thinkingChoices), size: 12)
                             Text(effortTitle).lineLimit(1)
                             Image(systemName: "chevron.down").tkFont(10, weight: .bold).foregroundStyle(t.secondary)
                         }
                         .tkFont(14, weight: .medium).foregroundStyle(t.text)
-                        .padding(.leading, 10).padding(.trailing, 12).frame(height: 36)
+                        .padding(.leading, 6).padding(.trailing, 12).frame(height: 36)
                         .background(Capsule().fill(t.text.opacity(0.07)))
                         .overlay(Capsule().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
                     }
@@ -306,48 +309,51 @@ struct Composer: View {
     }
 }
 
-/// The effort (thinking level) choices for the current model, in a small popover that opens
-/// from the pill next to the model chip in the composer (moved out of the model picker).
+/// The effort (thinking level) choices for the current model, in a small popover that opens from the pill
+/// next to the model's picture. The levels go up, highest at the top, each with its rocket taking off.
 struct EffortMenu: View {
     var slug: String? = nil
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id)) } ?? []
         let chosen = model.thinking(slug)?.label
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(thinking.contains { $0.effort != nil } ? "Effort" : "Thinking")
-                .tkFont(13, weight: .semibold).foregroundStyle(t.secondary).padding(.horizontal, 12).padding(.top, 4)
-            HStack(spacing: 2) {
-                ForEach(thinking, id: \.label) { c in
-                    let on = c.label == chosen
-                    Button { model.setThinking(c.label, for: slug) } label: {
-                        Text(c.label).tkFont(13, weight: on ? .semibold : .medium)
-                            .foregroundStyle(on ? t.text : t.secondary)
+                .tkFont(13, weight: .semibold).foregroundStyle(t.secondary).padding(.horizontal, 12).padding(.bottom, 2)
+            ForEach(Array(thinking.reversed()), id: \.label) { c in
+                let on = c.label == chosen
+                Button {
+                    model.setThinking(c.label, for: slug)
+                    dismiss()
+                } label: {
+                    HStack(spacing: 10) {
+                        EffortRocket(power: ThinkingChoice.power(of: c.label, in: thinking), size: 19)
+                        Text(c.label).tkFont(16, weight: on ? .semibold : .medium)
+                            .foregroundStyle(on ? t.text : t.text.opacity(0.75))
                             .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                            .background {
-                                if on {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(t.text.opacity(0.14))
-                                        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
-                                }
-                            }
-                            .contentShape(Rectangle())
+                        Spacer(minLength: 8)
+                        if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(t.text) }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 50)
+                    .background {
+                        if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(t.text.opacity(0.12)) }
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(c.label)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
-            .padding(3)
-            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(t.text.opacity(0.06)))
-            .padding(.horizontal, 8).padding(.top, 2)
-            .accessibilityIdentifier("effortPicker")
         }
-        .padding(.vertical, 12).padding(.horizontal, 6)
-        .frame(width: 280)
+        .accessibilityIdentifier("effortPicker")
+        .padding(.vertical, 12).padding(.horizontal, 8)
+        .frame(width: 210)
     }
 }
 
