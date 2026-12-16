@@ -8,15 +8,21 @@ public struct ThinkingChoice: Equatable, Sendable {
     public let effort: String?
 }
 
-/// How hard the AI thinks, as OneProvider offers it:
-/// - OpenAI models take `reasoning_effort` on /v1/chat/completions (low, medium, high, and xhigh on newer ones, shown as Max).
-/// - Claude models that support Anthropic's effort take `output_config.effort` on /v1/messages
-///   (low, medium, high, then xhigh and max where the model has them, shown as X-High and Max). Source: Anthropic's Effort page.
-/// - Older Claude models without effort think when you ask for their `-thinking` model id (Standard / Thinking).
-/// - Anything else still offers the standard effort levels (Low/Medium/High/Max); the service may ignore them.
+/// How hard the AI thinks. Each model shows the levels it really takes, from the first source that knows:
+/// 1. OneProvider's own model list (`reasoning_efforts`, e.g. DeepSeek V4: low, high, max; Grok 4.7: up to xhigh).
+/// 2. OpenAI's models (GPT-6 family: low to max), from the AI SDK's per-model table (ThinkingTable.swift).
+/// 3. Claude's `output_config.effort` levels, from Anthropic's Effort page.
+/// 4. DeepSeek's own V4 / V4.1 models: low, high and max (its Thinking Mode guide; medium and xhigh only map to high).
+/// 5. Older Claude models without effort think when you ask for their `-thinking` model id (Standard / Thinking).
+/// 6. Any other model gets Low, Medium and High, the levels OpenAI-style services take.
 public enum Thinking {
-    static let labels = ["low": "Low", "medium": "Medium", "high": "High", "xhigh": "Max"]
-    static let claudeLabels = ["low": "Low", "medium": "Medium", "high": "High", "xhigh": "X-High", "max": "Max"]
+    static let order = ["minimal", "low", "medium", "high", "xhigh", "max"]
+    static let names = ["minimal": "Minimal", "low": "Low", "medium": "Medium", "high": "High", "xhigh": "X-High", "max": "Max"]
+
+    /// DeepSeek's own V4 models (not the uncensored or experimental copies).
+    static func deepSeekEfforts(_ id: String) -> [String]? {
+        id.range(of: #"^deepseek-v4(\.\d+)?-(flash|pro)(-\d{4})?$"#, options: .regularExpression) != nil ? ["low", "high", "max"] : nil
+    }
 
     /// Claude models with Anthropic's effort parameter (platform.claude.com/docs/en/build-with-claude/effort, 30 Nov 2026).
     /// All take low/medium/high; every one but Opus 4.5 also takes max.
@@ -46,39 +52,39 @@ public enum Thinking {
         id.hasSuffix("-thinking") ? String(id.dropLast("-thinking".count)) : id
     }
 
-    /// The choices for a model, given every model id the AI service lists. Never empty for a listed model.
-    public static func choices(for id: String, catalog: [String]) -> [ThinkingChoice] {
+    /// The choices for a model, given every model id the AI service lists and the levels it lists for some of them.
+    /// Never empty for a listed model.
+    public static func choices(for id: String, catalog: [String], listed: [String: [String]] = [:]) -> [ThinkingChoice] {
         let b = base(id)
         let plain = b.split(separator: "/").last.map(String.init) ?? b
-        if let efforts = openAIEfforts[plain] {
-            return efforts.compactMap { e in labels[e].map { ThinkingChoice(label: $0, modelId: b, effort: e) } }
+        func make(_ efforts: [String]) -> [ThinkingChoice] {
+            order.filter(efforts.contains).compactMap { e in names[e].map { ThinkingChoice(label: $0, modelId: b, effort: e) } }
         }
-        if let efforts = claudeEfforts(plain) {
-            return efforts.compactMap { e in claudeLabels[e].map { ThinkingChoice(label: $0, modelId: b, effort: e) } }
-        }
+        if let e = listed[b] ?? listed[plain], make(e).count >= 2 { return make(e) }
+        if let e = openAIEfforts[plain] ?? claudeEfforts(plain) ?? deepSeekEfforts(plain) { return make(e) }
         let thinking = b + "-thinking"
         if catalog.contains(thinking) {
             return [ThinkingChoice(label: "Standard", modelId: b, effort: nil),
                     ThinkingChoice(label: "Thinking", modelId: thinking, effort: nil)]
         }
-        // Any other model still gets the standard effort levels (Low/Medium/High/Max); the service may ignore them.
-        return ["low", "medium", "high", "xhigh"].compactMap { e in labels[e].map { ThinkingChoice(label: $0, modelId: b, effort: e) } }
+        return make(["low", "medium", "high"])
     }
 
-    /// The choice in use: the remembered label if this model has it, otherwise the model's own default
-    /// (what it does when nothing is sent: Medium for OpenAI; High for Claude, Medium on Opus 5.5 and Haiku 5.5;
-    /// for a `-thinking` twin, whichever id was picked).
-    public static func resolve(model id: String, catalog: [String], remembered: String?) -> ThinkingChoice? {
-        let c = choices(for: id, catalog: catalog)
+    /// The choice in use: the remembered label if this model has it (an old "Max" means its top level), otherwise
+    /// the model's own default (Medium for OpenAI; High for Claude, Medium on Opus 5.5 and Haiku 5.5; High for
+    /// DeepSeek, which has no Medium; for a `-thinking` twin, whichever id was picked).
+    public static func resolve(model id: String, catalog: [String], remembered: String?, listed: [String: [String]] = [:]) -> ThinkingChoice? {
+        let c = choices(for: id, catalog: catalog, listed: listed)
         guard !c.isEmpty else { return nil }
         if let r = remembered, let hit = c.first(where: { $0.label == r }) { return hit }
+        if remembered == "Max", c.contains(where: { $0.effort != nil }) { return c.last }
         if let exact = c.first(where: { $0.modelId == id && $0.effort == nil }) { return exact }
         let plain = base(id).split(separator: "/").last.map(String.init) ?? id
         if claudeEfforts(plain) != nil {
             let def = ["claude-opus-5-5", "claude-haiku-5-5"].contains(plain) ? "medium" : "high"
             return c.first(where: { $0.effort == def }) ?? c.first
         }
-        return c.first(where: { $0.effort == "medium" }) ?? c.first
+        return c.first(where: { $0.effort == "medium" }) ?? c.first(where: { $0.effort == "high" }) ?? c.first
     }
 
     /// Model ids worth listing in the picker: a `-thinking` twin is hidden when its plain model is listed,

@@ -91,12 +91,13 @@ function sdkTools(tools: ToolSpec[]) {
 }
 
 /**
- * How hard the AI thinks. OpenAI models: `reasoning_effort` on /v1/chat/completions (low, medium, high, xhigh).
+ * How hard the AI thinks. OpenAI-style models: `reasoning_effort` (low, medium, high, xhigh, and max on GPT-6 and DeepSeek V4).
  * Claude: Anthropic's `output_config.effort` on /v1/messages (low, medium, high, xhigh, max), which OneProvider
  * passes through as-is. The phone only sends a level the chosen model takes.
  */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
-const OPENAI_EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh']
+// GPT-6 and DeepSeek V4 take max as well; the phone only offers the levels each model takes.
+const OPENAI_EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const CLAUDE_EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /** A known level for this connection's protocol, or nothing. */
@@ -228,7 +229,10 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
   let sink: ((t: string) => void) | undefined
   let reading: Promise<void>[] = []
   const base = fetch ?? globalThis.fetch
+  /** Thinking to hand back, one per assistant message of the request (models on Chat Completions). */
+  let thoughtsBack: string[] | undefined
   const teeFetch = (async (input: any, init?: any) => {
+    if (thoughtsBack && typeof init?.body === 'string') init = { ...init, body: withThoughtsBack(init.body, thoughtsBack) }
     const res = await base(input, init)
     const add = sink
     if (!add || !res.body || !/event-stream/i.test(res.headers.get('content-type') ?? '')) return res
@@ -296,6 +300,12 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       reading = []
       // Models on Chat Completions: their thinking is read off the copy of the stream (the SDK leaves it out).
       const chatRoute = c.protocol === 'openai' && !responses
+      // DeepSeek (and Kimi, GLM…) want their earlier thinking back as `reasoning_content` in a tool loop; DeepSeek
+      // turns a tool request without it down. GPT on Chat Completions has no such field.
+      const back = chatRoute && !isOpenAIModel(modelId)
+        ? messages.filter((m) => m.role === 'assistant').map((m) => ((m as { reasoning?: ReasoningPart[] }).reasoning ?? []).filter((r) => (r.meta as any)?.chatCompletions).map((r) => r.text).join('\n\n'))
+        : []
+      thoughtsBack = back.some(Boolean) ? back : undefined
       sink = chatRoute ? (t) => { if (streamed.length < 40_000) streamed += t; onThinking?.(t) } : undefined
       const passBack = c.protocol === 'anthropic' ? 'anthropic' : c.protocol === 'openai' && responses ? 'openai' : undefined
       const s = streamText({
@@ -330,6 +340,7 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
         // The copy of the stream ends with the stream itself; never wait long for it.
         await Promise.race([Promise.all(reading), sleep(1500)])
         sink = undefined
+        thoughtsBack = undefined
       }
       if (signal?.aborted) throw new Error('stopped by owner')
       if (quiet.signal.aborted) throw new Error('The AI service went quiet and timed out; retry later.')
@@ -355,8 +366,21 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
 export function thinkingOf(parts: any[], streamed: string): { reasoning?: string; reasoningParts?: ReasoningPart[] } {
   const kept = parts.filter((p) => p && p.type === 'reasoning')
   const text = kept.map((p) => (typeof p.text === 'string' ? p.text : '')).filter((t) => t.trim()).join('\n\n').trim() || streamed.trim()
-  const reasoningParts = kept.filter((p) => p.providerMetadata).map((p) => ({ text: typeof p.text === 'string' ? p.text : '', meta: p.providerMetadata as Record<string, unknown> }))
+  const reasoningParts: ReasoningPart[] = kept.filter((p) => p.providerMetadata).map((p) => ({ text: typeof p.text === 'string' ? p.text : '', meta: p.providerMetadata as Record<string, unknown> }))
+  // Read off the stream (Chat Completions): kept so it can go back as reasoning_content in the tool loop.
+  if (!reasoningParts.length && streamed.trim()) reasoningParts.push({ text: streamed.trim().slice(0, 40_000), meta: { chatCompletions: true } })
   return { ...(text ? { reasoning: text.slice(0, 40_000) } : {}), ...(reasoningParts.length ? { reasoningParts } : {}) }
+}
+
+/** Adds each earlier thought to its assistant message as `reasoning_content`; the body is left as it was if they don't line up. */
+export function withThoughtsBack(body: string, thoughts: string[]): string {
+  try {
+    const b = JSON.parse(body)
+    const said = Array.isArray(b?.messages) ? b.messages.filter((m: any) => m?.role === 'assistant') : []
+    if (!said.length || said.length !== thoughts.length) return body
+    said.forEach((m: any, i: number) => { if (thoughts[i] && m.reasoning_content == null) m.reasoning_content = thoughts[i] })
+    return JSON.stringify(b)
+  } catch { return body }
 }
 
 const statusOf = (e: any) => Number(e?.statusCode ?? e?.status ?? 0)

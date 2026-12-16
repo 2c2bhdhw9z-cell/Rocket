@@ -153,13 +153,7 @@ struct Composer: View {
                 }
                 // Just the model's picture; its name is in the menu it opens.
                 Button { modelMenu = true } label: {
-                    Group {
-                        if let id = model.settings.builderModel {
-                            ProviderLogo(maker: ModelName.maker(id, ownedBy: model.buildComputer.models.first { $0.id == id }?.ownedBy), size: 20)
-                        } else {
-                            Image(systemName: "cpu").font(.system(size: 17, weight: .medium))
-                        }
-                    }
+                    modelPicture
                     .foregroundStyle(t.text)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(t.text.opacity(0.07)))
@@ -264,7 +258,17 @@ struct Composer: View {
         return Int((memory * 100).rounded())
     }
 
-    /// Just the model name on the chip; the effort level has its own pill next to it.
+    /// The chosen model's maker logo (the whole model pill).
+    @ViewBuilder private var modelPicture: some View {
+        if let id = model.settings.builderModel {
+            let owner = model.buildComputer.models.first { $0.id == id }?.ownedBy
+            ProviderLogo(maker: ModelName.maker(id, ownedBy: owner), size: 20)
+        } else {
+            Image(systemName: "cpu").font(.system(size: 17, weight: .medium))
+        }
+    }
+
+    /// The model's name, for VoiceOver (the pill itself shows only its picture).
     private var modelTitle: String {
         guard let id = model.settings.builderModel else { return "Choose model" }
         return ModelName.pretty(Thinking.base(id))
@@ -273,7 +277,7 @@ struct Composer: View {
     /// The effort (thinking level) choices for the current model; empty means no control.
     private var thinkingChoices: [ThinkingChoice] {
         guard let id = model.settings.builderModel else { return [] }
-        return Thinking.choices(for: id, catalog: model.buildComputer.models.map(\.id))
+        return Thinking.choices(for: id, catalog: model.buildComputer.models.map(\.id), listed: model.buildComputer.models.effortTable)
     }
 
     private var effortTitle: String {
@@ -320,7 +324,7 @@ struct EffortMenu: View {
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id)) } ?? []
+        let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id), listed: model.buildComputer.models.effortTable) } ?? []
         let chosen = model.thinking(slug)?.label
         VStack(alignment: .leading, spacing: 2) {
             Text(thinking.contains { $0.effort != nil } ? "Effort" : "Thinking")
@@ -371,7 +375,7 @@ struct ModelPickerSheet: View {
         let listed = Set(Thinking.listed(model.buildComputer.models.map(\.id)))
         let all = model.buildComputer.models.filter { $0.supportsTools != false && listed.contains($0.id) }
         let current = model.settings.builderModel.map(Thinking.base)
-        let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id)) } ?? []
+        let thinking = model.settings.builderModel.map { Thinking.choices(for: $0, catalog: model.buildComputer.models.map(\.id), listed: model.buildComputer.models.effortTable) } ?? []
         let shown = all.filter { search.isEmpty || ModelName.pretty($0.id).localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search) }
         let sections = ModelName.grouped(shown)
         NavigationStack {
@@ -454,7 +458,7 @@ struct ModelPickerSheet: View {
         let base = Thinking.base(id)
         Task { await model.updateSettings("rocket: builder model") { $0.builderModel = base } }
         // Stay open when the new model has a thinking switch, so it can be set right away.
-        if Thinking.choices(for: base, catalog: model.buildComputer.models.map(\.id)).isEmpty { dismiss() }
+        if Thinking.choices(for: base, catalog: model.buildComputer.models.map(\.id), listed: model.buildComputer.models.effortTable).isEmpty { dismiss() }
     }
 }
 

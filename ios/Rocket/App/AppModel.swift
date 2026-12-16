@@ -822,7 +822,7 @@ final class AppModel {
     func thinking(_ slug: String?) -> ThinkingChoice? {
         guard let id = settings.builderModel else { return nil }
         let remembered = slug.flatMap { thinkingPicks[$0] } ?? thinkingPicks["default"]
-        return Thinking.resolve(model: id, catalog: buildComputer.models.map(\.id), remembered: remembered)
+        return Thinking.resolve(model: id, catalog: buildComputer.models.map(\.id), remembered: remembered, listed: buildComputer.models.effortTable)
     }
 
     func setThinking(_ label: String, for slug: String?) {

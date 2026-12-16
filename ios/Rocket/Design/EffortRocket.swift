@@ -1,4 +1,5 @@
 import SwiftUI
+import RocketCore
 
 /// A rocket taking off, for the effort levels: the more effort, the bigger and wilder its flames, the more it
 /// shakes and climbs, with speed streaks from High up and smoke at the top level. Low is a small, calm flame.

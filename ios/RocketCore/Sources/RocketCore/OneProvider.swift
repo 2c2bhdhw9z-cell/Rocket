@@ -53,11 +53,20 @@ public struct ProviderModel: Codable, Equatable, Identifiable, Sendable {
     public var supportsImages: Bool?
     /// The company behind it, when the model list says (OpenAI-style `owned_by`).
     public var ownedBy: String?
+    /// The effort levels the AI service says this model takes (OneProvider's `reasoning_efforts`), when it says.
+    public var reasoningEfforts: [String]?
 
     public init(id: String, contextLength: Int? = nil, price: ModelPrice? = nil, supportsTools: Bool? = nil,
                 supportsVision: Bool? = nil, supportsImages: Bool? = nil) {
         self.id = id; self.contextLength = contextLength; self.price = price
         self.supportsTools = supportsTools; self.supportsVision = supportsVision; self.supportsImages = supportsImages
+    }
+}
+
+extension Array where Element == ProviderModel {
+    /// Each model's effort levels, as the AI service lists them (for Thinking.choices).
+    public var effortTable: [String: [String]] {
+        Dictionary(compactMap { m in m.reasoningEfforts.flatMap { $0.isEmpty ? nil : (m.id, $0) } }, uniquingKeysWith: { a, _ in a })
     }
 }
 
@@ -139,6 +148,7 @@ public struct ModelCatalog: Sendable {
                                  supportsTools: caps["tools"] as? Bool, supportsVision: caps["vision"] as? Bool,
                                  supportsImages: caps["image_generation"] as? Bool)
             pm.ownedBy = (m["owned_by"] as? String) ?? (m["provider"] as? String) ?? (m["owner"] as? String)
+            pm.reasoningEfforts = (m["reasoning_efforts"] as? [Any])?.compactMap { $0 as? String }
             return pm
         }
     }
