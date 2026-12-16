@@ -23,6 +23,14 @@ struct WorkerEvent: Identifiable, Equatable {
     /// The job's own result status (paused_cap, passed…).
     var status: String?
     var roadmapFinished = false
+    /// A progress line's place in the step list: "thought", "tool" or "note".
+    var kind: String?
+    /// What a tool step was about (a path, a command, a search).
+    var target: String?
+    var ok = true
+    /// The finished run's step list and how long it took (they go on the reply).
+    var steps: [ChatStep]?
+    var workedMs: Int?
 }
 
 /// The phone's side of the build computer (build step 2): creates, wakes and talks to it.
@@ -255,13 +263,10 @@ final class BuildComputer {
             }
             models = applied
             let builderGone = app.settings.builderModel.map { id in applied.first { $0.id == id }?.supportsTools == false } ?? false
-            if app.settings.builderModel == nil || app.settings.cheapModel == nil || builderGone {
+            // One model does everything, the one the owner picked (no hidden helper model for small jobs).
+            if app.settings.builderModel == nil || builderGone {
                 let b = ModelPick.builder(from: applied)?.id
-                let c = ModelPick.cheap(from: applied)?.id
-                await app.updateSettings("rocket: pick models") { s in
-                    if s.builderModel == nil || builderGone { s.builderModel = b }
-                    if s.cheapModel == nil { s.cheapModel = c }
-                }
+                await app.updateSettings("rocket: pick models") { s in s.builderModel = b }
             }
         }
     }
@@ -444,10 +449,14 @@ final class BuildComputer {
         }
     }
 
+    /// When each job started working, for "Working for 36s".
+    var jobStarted: [String: Date] = [:]
+
     /// Marks a job as this project's running one, unless it already ended (a quick job's end can arrive before its start reply).
     func track(_ job: String, for slug: String, building: Bool = false) {
         guard !endedJobs.contains(job) else { return }
         if building { buildJobs.insert(job) }
+        if jobStarted[job] == nil { jobStarted[job] = Date() }
         runningJob[slug] = job
     }
 
@@ -488,11 +497,22 @@ final class BuildComputer {
             case "tool":
                 let tool = e["name"] as? String ?? ""
                 ev.tool = tool
+                ev.kind = "tool"
+                ev.ok = (e["ok"] as? Bool) ?? true
+                ev.target = e["target"] as? String
                 jobTools[jobId, default: []].append(tool)
-                ev.text = RunOutcome.stepLabel(tool: tool, ok: (e["ok"] as? Bool) ?? true, detail: e["detail"] as? String ?? "")
-            case "compacted": ev.text = "Earlier messages summed up"
-            case "steered": ev.text = "Got your note: \((e["text"] as? String ?? "").prefix(80))"
-            case "text": ev.text = e["text"] as? String ?? ""
+                ev.text = RunOutcome.stepLabel(tool: tool, ok: ev.ok, detail: e["detail"] as? String ?? "")
+            case "thinking":
+                ev.kind = "thought"
+                ev.text = e["text"] as? String ?? ""
+                guard !ev.text.isEmpty else { return }
+            case "compacted": ev.kind = "note"; ev.text = "Earlier messages summed up"
+            case "steered": ev.kind = "note"; ev.text = "Got your note: \((e["text"] as? String ?? "").prefix(80))"
+            case "text":
+                // The reply itself arrives with "done"; only the lines written between steps go in the list.
+                if e["final"] as? Bool == true { return }
+                ev.kind = "note"
+                ev.text = e["text"] as? String ?? ""
             default: return
             }
         case "needs_answer":
@@ -517,6 +537,7 @@ final class BuildComputer {
             ev.plan = obj["plan"] as? Bool ?? false
             ev.status = obj["status"] as? String
             ev.roadmapFinished = obj["roadmapFinished"] as? Bool ?? false
+            worked(&ev, obj)
             app.recordRunTools(job: jobId, tools: jobTools.removeValue(forKey: jobId) ?? [])
             app.finishChat(slug: slug, event: ev)
             app.notifyIfAway(slug: slug, job: jobId, done: true, text: ev.text)
@@ -529,10 +550,15 @@ final class BuildComputer {
             if runningJob[slug] == jobId { runningJob[slug] = nil }
             buildJobs.remove(jobId)
             ev.text = obj["message"] as? String ?? "That didn't work."
+            worked(&ev, obj)
             app.finishChat(slug: slug, event: ev)
             app.notifyIfAway(slug: slug, job: jobId, done: false, text: ev.text)
         case "context":
             if let n = obj["tokens"] as? Int { app.recordContext((obj["threadId"] as? String) ?? app.chatKey(slug), slug: slug, tokens: n) }
+            return
+        case "started":
+            // It was waiting behind another change; the clock starts now.
+            jobStarted[jobId] = Date()
             return
         case "phone_request":
             guard let r = PhoneRequest(obj) else { return }
@@ -548,14 +574,23 @@ final class BuildComputer {
             live.finish(job: jobId, ok: type == "done", line: ev.text)
             // The live lines were only for the working card; a finished job's lines go, so the list never grows without end.
             events[slug]?.removeAll { $0.jobId == jobId }
+            jobStarted[jobId] = nil
             return
-        default: live.update(job: jobId, line: ev.text, needsYou: type == "needs_answer")
+        default:
+            // The Lock Screen gets a short line, never a whole thought.
+            live.update(job: jobId, line: ev.kind == "thought" ? "Thinking" : ev.text, needsYou: type == "needs_answer")
         }
         var list = events[slug, default: []]
         if type == "needs_answer", let r = ev.requestId, list.contains(where: { $0.type == "needs_answer" && $0.requestId == r }) { return }
         list.append(ev)
         if list.count > 400 { list.removeFirst(list.count - 400) }
         events[slug] = list
+    }
+
+    /// The finished run's steps and time, for the reply's "Worked for" line (the phone's own clock when the build computer sent none).
+    private func worked(_ ev: inout WorkerEvent, _ obj: [String: Any]) {
+        ev.steps = ChatStep.list(obj["steps"])
+        ev.workedMs = (obj["workedMs"] as? Int) ?? jobStarted[ev.jobId].map { Int(Date().timeIntervalSince($0) * 1000) }
     }
 
     /// The build computer's own rule for "deleting data can only be approved inside the app".

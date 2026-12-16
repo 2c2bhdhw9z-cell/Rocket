@@ -39,6 +39,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var sourceLimitsConfirmed: Bool = false
     /// Role routing (rule 13). nil = Rocket picks a mid-priced model from the list.
     public var builderModel: String?
+    /// No longer used (one model does everything); kept so older settings files still read.
     public var cheapModel: String?
     /// Plans, roadmaps and Guided documents (nil = the builder). Card pictures (nil = gpt-image-2).
     public var planningModel: String?
@@ -218,11 +219,48 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Hashable, Sendable 
     public var text: String
     public var commitSha: String?
     public var createdAt: Date
+    /// A reply's "Worked for" list: what the AI thought and did on the way (saved by the build computer).
+    public var steps: [ChatStep]?
+    /// How long the reply's run took, in milliseconds.
+    public var workedMs: Int?
 
     public init(id: String = UUID().uuidString.lowercased(), threadId: String, parentId: String?, role: Role,
-                provenance: Provenance, text: String, commitSha: String? = nil, createdAt: Date = Date()) {
+                provenance: Provenance, text: String, commitSha: String? = nil, createdAt: Date = Date(),
+                steps: [ChatStep]? = nil, workedMs: Int? = nil) {
         self.id = id; self.threadId = threadId; self.parentId = parentId; self.role = role
         self.provenance = provenance; self.text = text; self.commitSha = commitSha; self.createdAt = createdAt
+        self.steps = steps; self.workedMs = workedMs
+    }
+}
+
+/// One line of a reply's step list: `thought` (the AI's thinking), `tool` (something it did) or `note`
+/// (a short line it wrote between steps). Decoding never fails, so an odd step can't hide its message.
+public struct ChatStep: Codable, Equatable, Hashable, Sendable {
+    public var kind: String
+    public var text: String?
+    public var name: String?
+    public var ok: Bool?
+    public var target: String?
+
+    public init(kind: String, text: String? = nil, name: String? = nil, ok: Bool? = nil, target: String? = nil) {
+        self.kind = kind; self.text = text; self.name = name; self.ok = ok; self.target = target
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, text, name, ok, target }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? c.decode(String.self, forKey: .kind)) ?? "note"
+        text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? nil
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil
+        ok = (try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? nil
+        target = (try? c.decodeIfPresent(String.self, forKey: .target)) ?? nil
+    }
+
+    /// Steps as the build computer sends them in a job's end (plain JSON).
+    public static func list(_ any: Any?) -> [ChatStep]? {
+        guard let arr = any as? [Any], !arr.isEmpty, let d = try? JSONSerialization.data(withJSONObject: arr) else { return nil }
+        return try? JSONDecoder().decode([ChatStep].self, from: d)
     }
 }
 

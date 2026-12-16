@@ -740,7 +740,6 @@ final class AppModel {
             if !send.images.isEmpty { body["images"] = send.images.map { ["mime": "image/jpeg", "b64": $0.base64EncodedString()] } }
             if !send.files.isEmpty { body["files"] = send.files.map { ["name": $0.name, "b64": $0.data.base64EncodedString()] } }
             addBuilder(slug, to: &body)
-            if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             let r = try await bc.call("POST", "/quick-build", body)
             if let job = r["jobId"] as? String { jobThreads[job] = key; bc.track(job, for: slug) }
         } catch {
@@ -768,7 +767,8 @@ final class AppModel {
         var text = event.text
         if let sha = event.commitSha { text += "\n\nSaved as a checkpoint (\(sha.prefix(7)))." }
         let reply = ChatMessage(id: event.replyId ?? UUID().uuidString.lowercased(), threadId: key, parentId: list.last?.id, role: .assistant, provenance: .agent,
-                                text: SecretScrubber.scrub(text), commitSha: event.commitSha)
+                                text: SecretScrubber.scrub(text), commitSha: event.commitSha,
+                                steps: event.steps, workedMs: event.workedMs)
         if event.commitSha != nil, !RunOutcome.madeNewVersion(commitSha: event.commitSha, tools: runTools.removeValue(forKey: event.jobId) ?? []) {
             notVersions.insert(reply.id)
             UserDefaults.standard.set(Array(notVersions.suffix(500)), forKey: "notVersions")

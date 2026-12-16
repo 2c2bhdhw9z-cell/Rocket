@@ -54,7 +54,6 @@ extension AppModel {
             }
             var body: [String: Any] = ["slug": slug, "threadId": key, "throughId": part.throughId, "history": history,
                                        "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
-            if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             addBuilder(slug, to: &body)
             let r = try await buildComputer.call("POST", "/chats/compact", body)
             guard let summary = r["summary"] as? String else { return }

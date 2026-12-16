@@ -372,6 +372,11 @@ struct MessageRow: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
+                        // "Worked for 1m 12s ›": what the AI thought and did for this reply.
+                        let steps = message.steps ?? []
+                        if !steps.isEmpty || (message.workedMs ?? 0) >= 1000 {
+                            WorkedRow(steps: steps, workedMs: message.workedMs)
+                        }
                         ForEach(Array(MessageSegment.split(shownText).enumerated()), id: \.offset) { _, seg in
                             switch seg {
                             case .text(let s):
@@ -560,42 +565,58 @@ struct RoadmapEventRow: View {
     }
 }
 
-/// Live progress of one change: Rocket's steps as a check list (with the file it is on), Ask First cards and Stop.
+/// Live progress of one change: "Working for 36s", then the AI's steps as they happen (thoughts, what it did,
+/// notes), a spinner for what it's on now, Ask First cards and Stop.
 struct WorkingCard: View {
     let slug: String
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
+    @State private var folded = false
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        let job = model.buildComputer.runningJob[slug]
-        let evs = (model.buildComputer.events[slug] ?? []).filter { $0.jobId == job }
-        let lines = Array(evs.filter { $0.type != "needs_answer" }.suffix(5))
+        let bc = model.buildComputer
+        let job = bc.runningJob[slug]
+        let evs = (bc.events[slug] ?? []).filter { $0.jobId == job }
+        let items = Self.items(evs)
         let asks = evs.filter { $0.type == "needs_answer" }.suffix(2)
-        VStack(alignment: .leading, spacing: 13) {
-            if lines.isEmpty {
-                step(.working, "Starting…", t: t)
-            }
-            ForEach(Array(lines.enumerated()), id: \.element.id) { i, ev in
-                VStack(alignment: .leading, spacing: 8) {
-                    // Tool steps are reported once the tool has finished, so they get a check; the spinner is the row below.
-                    step(.done, ev.text, t: t)
-                    if let file = Self.file(in: ev.text) {
-                        HStack(spacing: 7) {
-                            Image(systemName: "doc.text").font(.system(size: 12, weight: .medium))
-                            Text(file).tkFont(13, design: .monospaced).lineLimit(1).truncationMode(.middle)
+        // A phone step (reading a web page, the calendar) says what it's waiting on instead of "Thinking…".
+        let now = evs.last.flatMap { $0.type == "phone_request" ? $0.text : nil }
+        VStack(alignment: .leading, spacing: 12) {
+            Button { withAnimation(.snappy) { folded.toggle() } } label: {
+                HStack(spacing: 6) {
+                    if let start = job.flatMap({ bc.jobStarted[$0] }) {
+                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                            Text("Working for \(StepLines.duration(Int(ctx.date.timeIntervalSince(start))))")
+                                .monospacedDigit()
                         }
-                        .foregroundStyle(t.secondary)
-                        .padding(.horizontal, 11).frame(height: 30)
-                        .background(Capsule().fill(t.text.opacity(0.06)))
-                        .overlay(Capsule().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
-                        .padding(.leading, 32)
+                    } else {
+                        Text("Working")
                     }
+                    if !items.isEmpty {
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
+                            .rotationEffect(.degrees(folded ? 0 : 90))
+                    }
+                    Spacer(minLength: 0)
                 }
+                .tkFont(15, weight: .semibold).foregroundStyle(t.text)
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
             }
-            if asks.isEmpty, !lines.isEmpty {
-                step(.working, "Working…", t: t)
+            .buttonStyle(.plain)
+            .disabled(items.isEmpty)
+            .accessibilityLabel(folded ? "Working. Show the steps" : "Working. Hide the steps")
+            if let s = StepLines.summary(items.map(\.step)) {
+                Text(s).tkFont(13).foregroundStyle(t.tertiary).padding(.top, -6)
+            }
+            if !folded { StepRows(items: items) }
+            if asks.isEmpty {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small).frame(width: 22, height: 22)
+                    Text(now ?? (items.isEmpty ? "Starting…" : "Thinking…")).tkFont(15, weight: .medium).foregroundStyle(t.text)
+                        .lineLimit(2)
+                }
             }
             ForEach(Array(asks)) { ev in
                 VStack(alignment: .leading, spacing: 8) {
@@ -621,31 +642,21 @@ struct WorkingCard: View {
         .padding(.horizontal, 4)
     }
 
-    private enum StepState { case done, working }
-
-    private func step(_ s: StepState, _ text: String, t: TK) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Group {
-                if s == .done {
-                    Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy))
-                        .foregroundStyle(t.dark ? Color.black : Color.white)
-                        .frame(width: 22, height: 22).background(Circle().fill(t.text.opacity(0.85)))
-                } else {
-                    ProgressView().controlSize(.small).frame(width: 22, height: 22)
+    /// The live lines as steps: thoughts, tool steps, notes, and a build's "Step 2: …" lines.
+    static func items(_ evs: [WorkerEvent]) -> [StepRows.Item] {
+        evs.compactMap { ev -> StepRows.Item? in
+            let id = ev.id.uuidString
+            switch ev.type {
+            case "progress":
+                switch ev.kind {
+                case "thought": return .init(id: id, step: ChatStep(kind: "thought", text: ev.text))
+                case "tool": return .init(id: id, step: ChatStep(kind: "tool", name: ev.tool, ok: ev.ok, target: ev.target))
+                default: return ev.text.isEmpty ? nil : .init(id: id, step: ChatStep(kind: "note", text: ev.text))
                 }
+            case "step": return .init(id: id, step: ChatStep(kind: "note", text: ev.text))
+            default: return nil
             }
-            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
-            Text(text).tkFont(16, weight: s == .working ? .medium : .regular)
-                .foregroundStyle(s == .working ? t.text : t.text.opacity(0.78))
-                .lineLimit(2)
         }
-    }
-
-    /// A file path the step mentions (e.g. "Writing src/Scores.tsx"), shown as a chip.
-    static func file(in text: String) -> String? {
-        let pattern = #"[A-Za-z0-9_\-./]+\.(?:tsx|ts|jsx|js|swift|css|scss|html|json|md|py|svelte|vue|sql|yml|yaml|toml)\b"#
-        guard let r = text.range(of: pattern, options: .regularExpression) else { return nil }
-        return String(text[r])
     }
 }
 
