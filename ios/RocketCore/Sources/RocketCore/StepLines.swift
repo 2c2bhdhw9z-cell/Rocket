@@ -35,13 +35,15 @@ public enum StepLines {
         !tool.hasPrefix("milestone_") && !tool.hasPrefix("canvas_") && tool != "checklist_write"
     }
 
-    /// "Ran 3 commands, read 4 files": what the run did, counted.
+    /// "Thought 4 times, ran 3 commands, read 4 files": what the run did, counted.
     public static func summary(_ steps: [ChatStep]) -> String? {
         let tools = steps.filter { $0.kind == "tool" }.compactMap(\.name)
-        guard !tools.isEmpty else { return nil }
+        let thoughts = steps.filter { $0.kind == "thought" }.count
+        guard !tools.isEmpty || thoughts > 0 else { return nil }
         func n(_ names: Set<String>) -> Int { tools.filter { names.contains($0) }.count }
         func plural(_ k: Int, _ one: String, _ many: String) -> String { "\(k) \(k == 1 ? one : many)" }
         var parts: [String] = []
+        if thoughts > 0 { parts.append("thought " + (thoughts == 1 ? "once" : "\(thoughts) times")) }
         let ran = n(["run_command"]), read = n(["read_file"]), edited = n(["write_file", "delete_file"])
         let searched = n(["search_files", "list_files", "search_old_messages"]), web = n(["web_search", "web_open"])
         if ran > 0 { parts.append("ran " + plural(ran, "command", "commands")) }
@@ -52,7 +54,7 @@ public enum StepLines {
         let other = tools.count - ran - read - edited - searched - web
         if other > 0 { parts.append(plural(other, "other step", "other steps")) }
         guard let first = parts.first else { return nil }
-        return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst().prefix(2)).joined(separator: ", ")
+        return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst().prefix(3)).joined(separator: ", ")
     }
 
     /// 9s, 1m 12s, 1h 4m.

@@ -32,7 +32,8 @@ export interface ModelClient {
   /** Room for one reply; higher thinking levels need more (thinking tokens count against it). */
   replyBudget?: number
   /** `signal`: the owner tapped Stop; the call ends at once instead of finishing (and costing) the reply. */
-  step(input: { system: string; messages: HMessage[]; tools: ToolSpec[]; maxTokens: number; signal?: AbortSignal }): Promise<StepResult>
+  /** `onThinking`: the model's thinking as it streams in, a piece at a time (shown live in the chat). */
+  step(input: { system: string; messages: HMessage[]; tools: ToolSpec[]; maxTokens: number; signal?: AbortSignal; onThinking?: (text: string) => void }): Promise<StepResult>
 }
 
 /** Where a run's events go; a job's sink also carries its Stop signal, so every AI call inside the job can end at once. */
@@ -42,7 +43,10 @@ export type HarnessEvent =
   | { type: 'tool'; name: string; ok: boolean; detail: string; target?: string }
   /** `final`: the step's text is the reply itself (no tool calls follow). */
   | { type: 'text'; text: string; final?: boolean }
+  /** The whole thinking of a step, sent when the step ends (it replaces what streamed in). */
   | { type: 'thinking'; text: string }
+  /** More of the step's thinking, while the model is still thinking. */
+  | { type: 'thinking.delta'; text: string }
   | { type: 'compacted'; summary: string }
   | { type: 'cost'; usd: number; model: string }
   | { type: 'steered'; text: string }
@@ -94,6 +98,24 @@ export const TOOL_RESULT_LIMIT = 60_000
 export function capToolResult(text: string): string {
   if (text.length <= TOOL_RESULT_LIMIT) return text
   return text.slice(0, TOOL_RESULT_LIMIT) + `\n[cut off after ${TOOL_RESULT_LIMIT} of ${text.length} characters; ask for a smaller part (for read_file, give from: ${TOOL_RESULT_LIMIT} to carry on)]`
+}
+
+/** Thinking pieces go out in small batches (a few a second), so the phone shows it live without a flood of messages. */
+export function liveThinking(onEvent?: EventSink, everyMs = 120) {
+  let buf = ''
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const flush = () => {
+    timer = undefined
+    if (!buf) return
+    const text = buf
+    buf = ''
+    // A Stop makes the sink throw; that must never escape a timer.
+    try { onEvent?.({ type: 'thinking.delta', text }) } catch { /* stopped */ }
+  }
+  return {
+    add: (t: string) => { if (!onEvent || !t) return; buf += t; timer ??= setTimeout(flush, everyMs) },
+    end: () => { clearTimeout(timer); flush() },
+  }
 }
 
 /** What a tool call was about, for the chat's step list: a path, a command, a search, an address… */
@@ -196,12 +218,15 @@ export async function runTurn(o: TurnOptions): Promise<TurnResult> {
     if (!o.budget.reserve(reserved)) return { status: 'paused_cap', text: lastText, history, writes, costUsd }
 
     let r: StepResult
+    const live = liveThinking(o.onEvent)
     try {
-      r = await o.model.step({ system, messages: history, tools: o.tools, maxTokens: replyBudget, signal: o.onEvent?.signal })
+      r = await o.model.step({ system, messages: history, tools: o.tools, maxTokens: replyBudget, signal: o.onEvent?.signal, onThinking: live.add })
     } catch (e) {
+      live.end()
       o.budget.settle(reserved, 0)
       throw e
     }
+    live.end()
     const c = cost(r.usage, o.model.price)
     o.budget.settle(reserved, c)
     costUsd += c
