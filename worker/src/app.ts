@@ -657,8 +657,31 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     await d.previews.sync(slug, dir, changed).catch(() => undefined)
   }
 
-  const runCommandFor = (slug: string) => async (cmd: string) =>
-    d.previews?.url(slug) ? d.previews.run(slug, cmd) : 'Previews are not running for this project, so commands are skipped for now.'
+  /** The last commit each project's computer has, so a command only sends what changed since. */
+  const syncedAt = new Map<string, string>()
+  /** Before a command: start the project's computer if it isn't running, and send it the files as they are now,
+   *  including edits from this run that aren't committed yet. */
+  async function syncForCommand(slug: string) {
+    if (!d.previews) return
+    const dir = projectDir(slug)
+    const started = !d.previews.url(slug)
+    if (started) await d.previews.ensure(slug)
+    const head = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => '')
+    const last = started ? undefined : syncedAt.get(slug)
+    if (!last) await d.previews.sync(slug, dir)
+    const lines = (a: string) => a.split('\n').map((l) => l.trim()).filter(Boolean)
+    const committed = last && head && last !== head ? lines(await git(dir, ['diff', '--name-only', last, head], opt).catch(() => '')) : []
+    const local = lines(await git(dir, ['ls-files', '-m', '-o', '-d', '--exclude-standard'], opt).catch(() => ''))
+    const changed = [...new Set([...committed, ...local])]
+    if (changed.length) await d.previews.sync(slug, dir, changed)
+    if (head) syncedAt.set(slug, head)
+  }
+
+  const runCommandFor = (slug: string) => async (cmd: string) => {
+    if (!d.previews) return "The project's computer isn't set up (Rocket needs the E2B sandboxes key in Settings → Keys), so the command couldn't run."
+    try { await syncForCommand(slug) } catch (e: any) { return `exit 1\nThe project's computer couldn't start: ${String(e?.message ?? e).slice(0, 300)}` }
+    return d.previews.run(slug, cmd)
+  }
 
   // ---- Helpers (v2): the owner's check-and-report jobs from .rocket/hooks.json ----
   const helpersOf = async (slug: string) => readHelpers(await fs.readFile(path.join(projectDir(slug), '.rocket', 'hooks.json'), 'utf8').catch(() => ''))

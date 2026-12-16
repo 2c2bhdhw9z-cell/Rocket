@@ -27,13 +27,17 @@ export const worker = Template(ctx)
 
 export const preview = Template(ctx)
   .fromNodeImage('24')
-  .aptInstall(['git', 'postgresql-client'])
+  .aptInstall(['git', 'postgresql-client', 'sudo', 'build-essential', 'cmake', 'pkg-config', 'libssl-dev', 'python3', 'python3-pip', 'python3-venv'])
+  .runCmd("echo 'user ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/rocket-user && chmod 0440 /etc/sudoers.d/rocket-user", { user: 'root' })
+  .setEnvs({ RUSTUP_HOME: '/usr/local/rustup', CARGO_HOME: '/usr/local/cargo' })
+  .runCmd('curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path -c rustfmt -c clippy && chmod -R a+rwX /usr/local/rustup /usr/local/cargo', { user: 'root' })
+  .setEnvs({ PATH: '/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.e2b.app' })
   .copy('worker', '/opt/rocket/worker')
   .runCmd('cd /opt/rocket/worker && npm ci --ignore-scripts && npm run build && npm prune --omit=dev')
   .copy('templates/preview-starter', '/home/user/app')
   .setWorkdir('/home/user/app')
   .runCmd('npm ci --ignore-scripts && (npx -y playwright@1 install --with-deps chromium || true)')
-  // The preview agent (file sync + allow-listed commands, port 8081) runs next to Vite (5173).
+  // The preview agent (file sync + the AI's shell commands, port 8081) runs next to Vite (5173).
   .setStartCmd('(node /opt/rocket/worker/dist/previewAgent.js &) && npm run dev', waitForPort(5173))
 
 export const inspector = Template(ctx)

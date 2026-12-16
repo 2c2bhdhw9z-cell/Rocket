@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { execFile } from 'node:child_process'
+import { spawn, execFile } from 'node:child_process'
 import { createServer, type SecretStore } from './server.js'
 import { safeProjectPath } from './security/paths.js'
-import { ALLOWED_COMMANDS } from './ai/tools.js'
+import { checkCommand } from './ai/tools.js'
 import { applyHashRouting, PUBLISH_BASE } from './features/publishSite.js'
 
 /**
@@ -34,15 +34,10 @@ export function createPreviewAgent(appDir: string, secrets: SecretStore) {
         return { status: 200, body: { ok: true, written: files.length, deleted: deletes.length } }
       }
       if (method === 'POST' && p === '/run') {
-        const cmd = String(body?.command ?? '').trim()
-        if (!ALLOWED_COMMANDS.some((re) => re.test(cmd))) return { status: 400, body: { error: 'that command is not on the allow-list' } }
-        const [bin, ...args] = cmd.split(/\s+/)
-        const r = await new Promise<{ code: number; output: string }>((resolve) => {
-          execFile(bin, args, { cwd: appDir, timeout: 5 * 60_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, CI: '1' } }, (err, stdout, stderr) => {
-            resolve({ code: err ? (typeof (err as any).code === 'number' ? (err as any).code : 1) : 0, output: (stdout + stderr).slice(-20_000) })
-          })
-        })
-        return { status: 200, body: r }
+        // Any shell command, in the app's folder (this computer holds no keys). Output is kept to the last part.
+        let cmd: string
+        try { cmd = checkCommand(body?.command) } catch (e) { return { status: 400, body: { error: (e as Error).message } } }
+        return { status: 200, body: await shell(cmd, appDir) }
       }
       if (method === 'POST' && p === '/export-site') {
         // Publishing: build the app for its web address (base like /myapp/) and hand back the files.
@@ -52,6 +47,19 @@ export function createPreviewAgent(appDir: string, secrets: SecretStore) {
       }
       return { status: 404, body: { error: 'no such endpoint' } }
     },
+  })
+}
+
+/** Runs a command with bash for up to 20 minutes; a stuck one is stopped. Output: the last 20,000 characters. */
+export function shell(cmd: string, cwd: string, timeoutMs = 20 * 60_000): Promise<{ code: number; output: string }> {
+  return new Promise((resolve) => {
+    let out = ''
+    const keep = (b: Buffer) => { out += b.toString(); if (out.length > 60_000) out = out.slice(-40_000) }
+    const child = spawn('bash', ['-lc', cmd], { cwd, env: { ...process.env, CI: '1', CARGO_TERM_COLOR: 'never', DEBIAN_FRONTEND: 'noninteractive' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    child.stdout.on('data', keep); child.stderr.on('data', keep)
+    const timer = setTimeout(() => { out += `\n[stopped after ${Math.round(timeoutMs / 60_000)} minutes]`; try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') } }, timeoutMs)
+    child.on('error', (e) => { clearTimeout(timer); resolve({ code: 127, output: String(e.message) }) })
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? 1, output: out.slice(-20_000) }) })
   })
 }
 
