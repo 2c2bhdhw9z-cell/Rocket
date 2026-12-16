@@ -9,7 +9,7 @@ import RocketCore
 /// - Hold a model in All models: it is carried back to the first screen. Tap a slot to put it there
 ///   (that slot is replaced; if the model was already listed, the two swap), or "Drop at end".
 /// The effort (thinking level) control is not in this picker: it sits next to the model
-/// chip in the composer (see `EffortMenu` in Composer.swift) and works for every model.
+/// chip in the composer (see `EffortBar` in Design/EffortBar.swift) and works for every model.
 struct ModelMenu: View {
     var slug: String?
     @Environment(AppModel.self) private var model
