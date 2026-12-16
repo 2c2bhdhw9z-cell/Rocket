@@ -21,7 +21,8 @@ describe('OneProvider hiccups', () => {
     const fetch = (async (_u: any, init: any) => { bodies.push(JSON.parse(String(init.body))); return ok() }) as typeof globalThis.fetch
     await aiSdkClient(ONEPROVIDER_ANTHROPIC, 'claude-haiku-5-5', price, 1_000_000, 'max', fetch).step(ask as any)
     expect(bodies[0]).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'max' }, stream: true, max_tokens: 32000 })
-    expect(bodies[0].thinking).toBeUndefined()
+    // Haiku 5.5 thinks anyway; "summarized" has it send what it thought, for the reply's Thought rows.
+    expect(bodies[0].thinking).toEqual({ type: 'adaptive', display: 'summarized' })
   })
 
   it('tries a 503 again by itself, waiting 1s, 2s, 4s between tries', async () => {

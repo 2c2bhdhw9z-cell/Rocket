@@ -105,7 +105,6 @@ extension AppModel {
         var body: [String: Any] = ["slug": slug, "spentUsd": spentThisMonth, "timeZone": settings.timeZone,
                                    "askFirst": settings.runMode == .askFirst, "phoneTools": PhoneGroup.on.map(\.rawValue)]
         addBuilder(slug, to: &body)
-        if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
         addModelChoices(slug, to: &body)
         for (k, v) in extra { body[k] = v }
         return body
@@ -335,13 +334,12 @@ extension AppModel {
         }
     }
 
-    /// The cheap helper writes a one-or-two-sentence summary of what was just added (skipped when the
+    /// The chosen model writes a one-or-two-sentence summary of what was just added (skipped when the
     /// build computer isn't up: summaries are a nicety, never a reason to start it).
     func summarizeCanvas(_ slug: String, id: String, text: String? = nil, data: Data? = nil) async {
         guard !demo, bcReady else { return }
         var body: [String: Any] = ["slug": slug, "id": id, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
         addBuilder(slug, to: &body)
-        if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
         if let text { body["text"] = String(text.prefix(30_000)) }
         if let data, data.count < 3_000_000 { body["b64"] = data.base64EncodedString() }
         if (try? await buildComputer.call("POST", "/canvas/summarize", body))?["summary"] is String { await loadCanvas(slug) }
@@ -549,7 +547,7 @@ extension AppModel {
         }
     }
 
-    /// Sums this chat up (cheap model) and opens a fresh chat that starts from that summary.
+    /// Sums this chat up and opens a fresh chat that starts from that summary.
     func continueInNewChat(_ slug: String) async -> Bool {
         guard !demo else { return false }
         guard await buildComputer.ensureReady(self) else { return false }
@@ -559,7 +557,6 @@ extension AppModel {
             try await ensureOpen(slug)
             var body: [String: Any] = ["slug": slug, "fromThread": key, "history": chatHistory(key),
                                        "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
-            if let c = modelPayload(settings.cheapModel) { body["cheap"] = c }
             addBuilder(slug, to: &body)
             let r = try await buildComputer.call("POST", "/chats/continue", body)
             guard let id = r["threadId"] as? String else { return false }

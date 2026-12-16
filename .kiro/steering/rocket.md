@@ -23,9 +23,13 @@
 - AI models go through OneProvider (`api.oneprovider.dev`). Non-OpenAI models must get Rocket's instructions as a plain `system` message, not `developer`. The identity block and the `<rocket-reminder>` are in `worker/src/ai/providers.ts`.
 - Replies are kept in the owner's language (`worker/src/ai/language.ts`).
 - Web search and page reading run on the iPhone (`web_fetch` phone request), because the build computer is kept off the open internet.
+- The owner uses the newest models (Opus 5.5, Fable 5.2, GPT 6.2/6.3 Astra, DeepSeek V4.1 Pro/Flash…). Design and test for those first; don't spend the owner's attention on older models.
+- One model does everything: no hidden "helper"/cheap model (removed 16 Dec; the owner said no other app has one). The worker falls back to the main model when no `cheap` is sent.
+- Steps and thinking: every run shows "Working for Xs" with Thought rows (tap to read), tool steps and notes; the reply keeps "Worked for …" (`steps`, `worked_ms` saved with the message). Thinking comes from: Claude `thinking: adaptive, display: summarized`; GPT via `/v1/responses` with a reasoning summary (falls back to chat completions if refused); other models' `reasoning_content` read from a copy of the stream. Some models send no thinking at all.
 - File picking uses `asCopy: true` from UIKit (`ios/Rocket/Design/DocumentPicker.swift`), the way the owner's Continuum- app does it. Open-in-place doesn't work for a re-signed sideloaded app.
 
 ## Open items (as of 16 Dec 2026)
+- Build with the step list and thinking: owner to check it on the newest models.
 - Build 149: every model (Claude, GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok, MiniMax, MiMo) gets the identity block and the reminder on chat, Plan Mode and Roadmap planning (checked 16 Dec by capturing the requests). Real replies not seen yet: no OneProvider key here. Never frame a fix as for one model.
 - Cost: this agent's chat costs more per message as it grows and can't be compacted by hand in Kiro Web. Keep tool calls lean; offer a fresh chat (these notes carry over).
 - Owner to check on build 148: adding files to the chat and the Canvas works.

@@ -146,7 +146,36 @@ export interface AppDeps {
 
 /** What a job is waiting on (the phone's background check-in reads it to post "needs you"). */
 interface Waiting { requestId: string; actionHash: string; expiresAt: number; action: string; deletesData: boolean }
-interface RunningJob { id: string; slug: string; kind: string; status: string; result?: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean }
+/** One line of a reply's "Worked for" list: the model's thinking, a tool step, or a short note it wrote between steps. */
+export type JobStep = { kind: 'thought'; text: string } | { kind: 'tool'; name: string; ok: boolean; target?: string } | { kind: 'note'; text: string }
+interface RunningJob { id: string; slug: string; kind: string; status: string; result?: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean; steps?: JobStep[]; startedAt?: number; stepChars?: number; workedMs?: number }
+
+const MAX_STEPS = 150
+/** Thinking kept per reply in rocket-data (the live list on the phone shows all of it). */
+const MAX_STEP_CHARS = 60_000
+
+/** Adds a harness event to the job's step list (kept small: it is saved with the reply). */
+export function recordStep(job: RunningJob, e: HarnessEvent) {
+  const steps = (job.steps ??= [])
+  const last = steps[steps.length - 1]
+  const room = () => Math.max(0, MAX_STEP_CHARS - (job.stepChars ?? 0))
+  const add = (s: JobStep, chars = 0) => { if (steps.length < MAX_STEPS) { steps.push(s); job.stepChars = (job.stepChars ?? 0) + chars } }
+  if (e.type === 'thinking') {
+    const text = e.text.trim().slice(0, Math.min(8000, room()))
+    if (text) add({ kind: 'thought', text }, text.length)
+  } else if (e.type === 'tool') {
+    add({ kind: 'tool', name: e.name, ok: e.ok, ...(e.target ? { target: e.target.slice(0, 200) } : {}) })
+  } else if (e.type === 'text' && !e.final) {
+    const text = e.text.trim().slice(0, Math.min(1000, room()))
+    if (text && !(last?.kind === 'note' && last.text === text)) add({ kind: 'note', text }, text.length)
+  }
+}
+
+/** What a finished job adds to its done/failed event and saved reply. */
+const workedOf = (job: RunningJob, at: number) => ({
+  ...(job.steps?.length ? { steps: job.steps } : {}),
+  ...(job.startedAt ? { workedMs: Math.max(0, at - job.startedAt) } : {}),
+})
 
 interface AiRequest {
   slug: string; capUsd?: number; spentUsd?: number; timeZone?: string; askFirst?: boolean
@@ -523,10 +552,13 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   }
 
   // ---- Threads in rocket-data (rule 5, 43) ----
-  async function recordMessage(threadId: string, m: { id?: string; parentId?: string | null; role: string; provenance: string; text: string; commitSha?: string }) {
+  /** `job`: the reply's job, so the saved reply keeps its "Worked for" steps. */
+  async function recordMessage(threadId: string, m: { id?: string; parentId?: string | null; role: string; provenance: string; text: string; commitSha?: string; job?: RunningJob }) {
     if (!data || !ID.test(threadId)) return undefined
     const id = m.id && ID.test(m.id) ? m.id : randomUUID()
-    await data.apply({ kind: 'add_message', threadId, message: { id, thread_id: threadId, parent_id: m.parentId ?? null, role: m.role, provenance: m.provenance, text: m.text, commit_sha: m.commitSha ?? null, created_at: isoNow(now()) } })
+    const w = m.job ? workedOf(m.job, now()) : {}
+    await data.apply({ kind: 'add_message', threadId, message: { id, thread_id: threadId, parent_id: m.parentId ?? null, role: m.role, provenance: m.provenance, text: m.text, commit_sha: m.commitSha ?? null, created_at: isoNow(now()),
+      ...('steps' in w ? { steps: w.steps } : {}), ...('workedMs' in w ? { worked_ms: w.workedMs } : {}) } })
     return id
   }
 
@@ -559,7 +591,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     })
     const stopper = new AbortController()
     stoppers.set(id, stopper)
-    const onEvent: EventSink = Object.assign((e: HarnessEvent) => { if (job.stop) throw new Error('stopped by owner'); emit({ type: 'progress', event: e }) }, { signal: stopper.signal })
+    const onEvent: EventSink = Object.assign((e: HarnessEvent) => { if (job.stop) throw new Error('stopped by owner'); recordStep(job, e); emit({ type: 'progress', event: e }) }, { signal: stopper.signal })
     const onLedger: QuickBuildInput['onLedger'] = async (e) => {
       // The API's own count of what the model read plus what it wrote: what the next turn carries (the context meter).
       const u = (e as { usage?: Usage }).usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
@@ -570,21 +602,25 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const prev = queues.get(slug) ?? Promise.resolve()
     const p = prev.then(async () => {
       job.status = 'running'
+      job.startedAt = now()
       emit({ type: 'started' })
       try {
         const out = await work({ job, emit, approve, onEvent, onLedger })
         if (data) await data.save(`rocket: ${kind} ${slug}`, { force: true }).catch(() => undefined)
         // The job itself is done; how the run ended (paused at a limit, out of turns…) rides as `result`, so GET /jobs/:id reads as finished.
-        Object.assign(job, { ...out, status: 'done', result: (out as any)?.status })
-        emit({ type: 'done', ...out, ...(job.contextTokens ? { contextTokens: job.contextTokens } : {}) })
+        // Read back by GET /jobs/:id when the phone missed the end (it shows the reply's "Worked for" list too).
+        const worked = workedOf(job, now())
+        Object.assign(job, { ...out, status: 'done', result: (out as any)?.status, ...worked })
+        emit({ type: 'done', ...out, ...(job.contextTokens ? { contextTokens: job.contextTokens } : {}), ...worked })
       } catch (e: any) {
         const status = e?.statusCode ?? e?.status
         const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
         const service = describeServiceFailure(e, b?.model?.id)
         const message = job.stop ? 'Stopped.' : service ? service : isCertificateError(e) ? CERTIFICATE_PROBLEM : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
-        Object.assign(job, { status: 'failed', error: message })
+        const worked = workedOf(job, now())
+        Object.assign(job, { status: 'failed', error: message, ...worked })
         if (data) await data.apply({ kind: 'error_log', entry: { at: isoNow(now()), job: id, kind, message, slug } }).catch(() => undefined)
-        emit({ type: 'failed', message })
+        emit({ type: 'failed', message, ...worked })
       } finally {
         stoppers.delete(id)
         queued.set(slug, (queued.get(slug) ?? 1) - 1)
@@ -1026,7 +1062,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const fork = await forkOf(b.slug, threadId)
           const r = await buildTurn({ ...b, fork, history: cleanHistory(b.history) }, c, ms && !fork ? milestoneBrief(ms) : undefined)
           const text = r.status === 'paused_cap' ? 'Paused: the spending limit is reached. Tap Carry on to go on.' : r.text
-          const replyId = await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
+          const replyId = await recordMessage(threadId, { parentId: ownerId, job: c.job, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
           return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId, ...(b.planOnly ? { plan: true } : {}) }
         })
         return { status: 202, body: { jobId: id } }
@@ -1183,7 +1219,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           }
           const all = box.current.milestones
           const finished = all.length > 0 && all.every((x) => x.status === 'done')
-          await recordMessage(threadId, { parentId: ownerId, role: 'assistant', provenance: 'agent', text: r.text || 'Roadmap updated.' })
+          await recordMessage(threadId, { parentId: ownerId, job: c.job, role: 'assistant', provenance: 'agent', text: r.text || 'Roadmap updated.' })
           // Chat rows are UI events, never part of the transcript (rule 26).
           return { status: r.status, text: r.text, costUsd: r.costUsd, roadmap: box.counts, roadmapFinished: finished, threadId }
         })
@@ -1257,7 +1293,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             await pushProject(b.slug)
             await saveRoadmap(b.slug, r.commitShas.map((sha) => ({ op: 'commit', id: ms.id, sha })), 'rocket: quick checklist item')
           }
-          await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitShas.at(-1) })
+          await recordMessage(threadId, { job: c.job, role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitShas.at(-1) })
           return { status: r.status, text: r.text, commitSha: r.commitShas.at(-1), costUsd: r.costUsd, tasks: r.tasks, threadId, milestoneId: ms.id }
         })
         return { status: 202, body: { jobId: id, threadId } }
@@ -1284,7 +1320,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeSpecPart({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, slug: slugForSpec!, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'rocket: spec commit') }
-            await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `I wrote ${r.part}.md. Read it in the Plan tab and approve it, or tell me what to change.` })
+            await recordMessage(threadId, { job: c.job, role: 'assistant', provenance: 'agent', text: r.text || `I wrote ${r.part}.md. Read it in the Plan tab and approve it, or tell me what to change.` })
             return { status: r.status, text: r.text, specPart: r.part, specSlug: slugForSpec, threadId, milestoneId: ms.id }
           }
           const existing = await readQuickChecklist(projectDir(b.slug), ms.id)
@@ -1292,11 +1328,11 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeQuickChecklist({ projectDir: projectDir(b.slug), milestone: { ...ms, thread_id: threadId }, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'rocket: quick checklist') }
-            await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitSha })
+            await recordMessage(threadId, { job: c.job, role: 'assistant', provenance: 'agent', text: r.text, commitSha: r.commitSha })
             return { status: r.status, text: r.text, commitSha: r.commitSha, tasks: r.tasks, quickChecklist: true, threadId, milestoneId: ms.id }
           }
           const r = await buildTurn({ ...b, message: `Build this milestone: ${ms.title}`, milestoneId: ms.id }, c, milestoneBrief(ms))
-          await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || 'Done.', commitSha: r.commitSha })
+          await recordMessage(threadId, { job: c.job, role: 'assistant', provenance: 'agent', text: r.text || 'Done.', commitSha: r.commitSha })
           return { status: r.status, text: r.text, commitSha: r.commitSha, costUsd: r.costUsd, threadId, milestoneId: ms.id }
         })
         return { status: 202, body: { jobId: id, threadId } }
@@ -1355,7 +1391,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             const { model, cheap } = models(b, 'plan', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
             const r = await writeSpecPart({ projectDir: dir, milestone: ms, slug: ms.spec_slug!, feedback: b.feedback, model, cheap, budget: await budgetFor(b), onEvent: c.onEvent, onLedger: c.onLedger, allowFileProtocol: d.allowFileProtocol })
             if (r.commitSha) { await pushProject(b.slug); await saveRoadmap(b.slug, [{ op: 'commit', id: ms.id, sha: r.commitSha }], 'rocket: spec commit') }
-            await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text: r.text || `Updated ${r.part}.md.` })
+            await recordMessage(threadId, { job: c.job, role: 'assistant', provenance: 'agent', text: r.text || `Updated ${r.part}.md.` })
             return { status: r.status, text: r.text, specPart: r.part, milestoneId: ms.id, threadId }
           })
           return { status: 202, body: { jobId: id } }
@@ -1389,7 +1425,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
             c.emit({ type: 'progress', event: { type: 'text', text: retestLine(await retestDone(b.slug, ms.id)) } })
           }
           const text = r.status === 'paused_cap' && p === '/specs/build-all' ? `Paused at the $${limit} limit for this Build All. Raise it to carry on.` : r.text
-          await recordMessage(threadId, { role: 'assistant', provenance: 'agent', text, commitSha: r.commitShas[r.commitShas.length - 1] })
+          await recordMessage(threadId, { job: c.job, role: 'assistant', provenance: 'agent', text, commitSha: r.commitShas[r.commitShas.length - 1] })
           // The chat that turned the last card green shows "Roadmap finished" with More Ideas.
           const all = canMarkDone(merged, passed) ? (await roadmapOf(b.slug)).milestones : []
           const roadmapFinished = all.length > 0 && all.every((x) => x.status === 'done')

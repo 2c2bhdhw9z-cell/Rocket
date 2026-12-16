@@ -1,0 +1,65 @@
+import Foundation
+
+/// Words and icons for the chat's step list ("Working for 36s" while it runs, "Worked for 1m 12s" on the reply).
+public enum StepLines {
+    /// The verb in front of what a tool step was about ("Read" src/App.tsx), and its SF Symbol.
+    public static func verb(tool: String) -> (verb: String, icon: String) {
+        switch tool {
+        case "read_file": return ("Read", "doc.text")
+        case "write_file": return ("Edited", "pencil")
+        case "delete_file": return ("Deleted", "trash")
+        case "run_command": return ("Ran", "terminal")
+        case "list_files": return ("Listed", "folder")
+        case "search_files": return ("Searched", "magnifyingglass")
+        case "web_search": return ("Searched the web", "globe")
+        case "web_open": return ("Opened", "safari")
+        case "clone_repo": return ("Cloned", "square.and.arrow.down")
+        case "list_repos": return ("Listed your repos", "list.bullet")
+        case "search_old_messages": return ("Searched earlier messages", "text.magnifyingglass")
+        case "skill_open": return ("Read the skill", "book")
+        case "checklist_write": return ("Wrote the checklist", "checklist")
+        case "spec_write": return ("Wrote the plan", "doc.plaintext")
+        case "write_migration": return ("Changed the database", "cylinder")
+        case "milestone_list": return ("Checked the roadmap", "map")
+        case "milestone_add", "milestone_update", "milestone_delete", "milestone_reorder": return ("Updated the roadmap", "map")
+        case "canvas_list", "canvas_open", "canvas_search", "canvas_compare": return ("Looked at the Canvas", "square.on.square")
+        case "canvas_add", "canvas_update", "canvas_remove", "canvas_tidy", "canvas_copy_to_project": return ("Changed the Canvas", "square.on.square")
+        default:
+            if tool.hasPrefix("phone_") { return (RunOutcome.stepLabel(tool: tool, ok: true), "iphone") }
+            return (RunOutcome.stepLabel(tool: tool, ok: true), "puzzlepiece.extension")
+        }
+    }
+
+    /// Tool steps whose target is better left out (it repeats the verb, or is an id nobody reads).
+    public static func showsTarget(tool: String) -> Bool {
+        !tool.hasPrefix("milestone_") && !tool.hasPrefix("canvas_") && tool != "checklist_write"
+    }
+
+    /// "Ran 3 commands, read 4 files": what the run did, counted.
+    public static func summary(_ steps: [ChatStep]) -> String? {
+        let tools = steps.filter { $0.kind == "tool" }.compactMap(\.name)
+        guard !tools.isEmpty else { return nil }
+        func n(_ names: Set<String>) -> Int { tools.filter { names.contains($0) }.count }
+        func plural(_ k: Int, _ one: String, _ many: String) -> String { "\(k) \(k == 1 ? one : many)" }
+        var parts: [String] = []
+        let ran = n(["run_command"]), read = n(["read_file"]), edited = n(["write_file", "delete_file"])
+        let searched = n(["search_files", "list_files", "search_old_messages"]), web = n(["web_search", "web_open"])
+        if ran > 0 { parts.append("ran " + plural(ran, "command", "commands")) }
+        if read > 0 { parts.append("read " + plural(read, "file", "files")) }
+        if edited > 0 { parts.append("edited " + plural(edited, "file", "files")) }
+        if searched > 0 { parts.append("searched " + plural(searched, "time", "times")) }
+        if web > 0 { parts.append("used the web " + plural(web, "time", "times")) }
+        let other = tools.count - ran - read - edited - searched - web
+        if other > 0 { parts.append(plural(other, "other step", "other steps")) }
+        guard let first = parts.first else { return nil }
+        return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst().prefix(2)).joined(separator: ", ")
+    }
+
+    /// 9s, 1m 12s, 1h 4m.
+    public static func duration(_ seconds: Int) -> String {
+        let s = max(0, seconds)
+        if s < 60 { return "\(s)s" }
+        if s < 3600 { return "\(s / 60)m \(s % 60)s" }
+        return "\(s / 3600)h \((s % 3600) / 60)m"
+    }
+}

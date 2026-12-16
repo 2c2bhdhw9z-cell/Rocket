@@ -2,7 +2,7 @@ import { streamText, jsonSchema, tool, type ModelMessage, type LanguageModel } f
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
-import type { HMessage, ModelClient, StepResult } from './harness.js'
+import type { HMessage, ModelClient, StepResult, ReasoningPart } from './harness.js'
 import type { Price } from './spending.js'
 import type { ToolSpec } from './tools.js'
 import { checkPublicHttps } from '../security/urls.js'
@@ -24,12 +24,13 @@ export const ONEPROVIDER_OPENAI: Connection = { id: 'oneprovider-openai', preset
  */
 const PLACEHOLDER_KEY = 'injected-by-e2b-egress-proxy'
 
-export function languageModel(c: Connection, modelId: string, apiKey = process.env.ROCKET_DEV_AI_KEY ?? PLACEHOLDER_KEY, fetch?: typeof globalThis.fetch): LanguageModel {
+export function languageModel(c: Connection, modelId: string, apiKey = process.env.ROCKET_DEV_AI_KEY ?? PLACEHOLDER_KEY, fetch?: typeof globalThis.fetch, responses = useResponses(c, modelId)): LanguageModel {
   const bad = checkPublicHttps(c.baseURL)
   if (bad) throw new Error(`connection ${c.id}: ${bad}`)
   switch (c.protocol) {
     case 'anthropic': return createAnthropic({ baseURL: c.baseURL, apiKey, fetch })(modelId)
-    case 'openai': return createOpenAI({ baseURL: c.baseURL, apiKey, fetch }).chat(modelId)
+    // OpenAI's own models only show their thinking (a summary) through the Responses API.
+    case 'openai': return responses ? createOpenAI({ baseURL: c.baseURL, apiKey, fetch }).responses(modelId) : createOpenAI({ baseURL: c.baseURL, apiKey, fetch }).chat(modelId)
     case 'google': return createGoogleGenerativeAI({ baseURL: c.baseURL, apiKey, fetch })(modelId)
   }
 }
@@ -37,7 +38,33 @@ export function languageModel(c: Connection, modelId: string, apiKey = process.e
 /** Tool call ids move between providers (a chat can switch from GPT to Claude), and Anthropic only takes letters, digits, _ and - (max 64). */
 const safeId = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || 'call'
 
-export function toModelMessages(history: HMessage[]): ModelMessage[] {
+/**
+ * GPT models go through /v1/responses (OneProvider has it), which returns a summary of their thinking. A model
+ * that the Responses API turns down is remembered and goes back to /v1/chat/completions.
+ */
+const responsesRefused = new Set<string>()
+export function useResponses(c: Connection, modelId: string): boolean {
+  return c.protocol === 'openai' && isOpenAIModel(modelId) && !responsesRefused.has(`${c.baseURL} ${modelId}`)
+}
+
+/** Claude models with adaptive thinking (Sonnet and Opus 4.6 and newer): they show it when asked for a summary. */
+export function claudeAdaptive(modelId: string): boolean {
+  const m = /claude-[a-z]+-(\d+)(?:-(\d+))?/.exec(modelId.toLowerCase())
+  if (!m) return false
+  const major = Number(m[1]), minor = Number(m[2] ?? 0)
+  return major > 4 || (major === 4 && minor >= 6 && minor < 100)
+}
+
+/** Older Claude models (3.7, the 4 family before 4.6, Haiku 4.5) only think with a token budget. */
+export function claudeBudgetThinking(modelId: string): boolean {
+  const id = modelId.toLowerCase()
+  return !claudeAdaptive(id) && (/claude-[a-z]+-4(?:$|[-@.])/.test(id) || /claude-3-7-/.test(id))
+}
+
+/** How much a budget-only Claude model may think per step, by thinking level (the SDK adds it on top of the reply's room). */
+const THINKING_BUDGET: Record<string, number> = { low: 1024, medium: 2048, high: 4096, xhigh: 8192, max: 8192 }
+
+export function toModelMessages(history: HMessage[], provider?: 'anthropic' | 'openai' | 'google'): ModelMessage[] {
   const out: ModelMessage[] = []
   for (const m of history) {
     if (m.role === 'user') {
@@ -46,6 +73,8 @@ export function toModelMessages(history: HMessage[]): ModelMessage[] {
     }
     else if (m.role === 'assistant') {
       const parts: any[] = []
+      // Thinking goes back only to the provider that wrote it (it carries that provider's signature).
+      for (const r of m.reasoning ?? []) if (provider && r.meta && (r.meta as any)[provider]) parts.push({ type: 'reasoning', text: r.text, providerOptions: r.meta })
       if (m.text) parts.push({ type: 'text', text: m.text })
       for (const c of m.toolCalls ?? []) parts.push({ type: 'tool-call', toolCallId: safeId(c.id), toolName: c.name, input: c.input })
       out.push({ role: 'assistant', content: parts.length ? parts : '' } as ModelMessage)
@@ -88,11 +117,58 @@ export function isOpenAIModel(modelId: string): boolean {
  * models understand. Kimi, DeepSeek, GLM, Qwen and others behind OneProvider can drop it, so they never saw
  * Rocket's instructions (who they are, the app's name, the language). Everyone else gets a plain system message.
  */
-export function reasoningOptions(c: Connection, effort?: Effort, modelId = ''): Record<string, Record<string, string | boolean>> | undefined {
+export function reasoningOptions(c: Connection, effort?: Effort, modelId = '', how: { responses?: boolean; thinking?: boolean } = {}): Record<string, Record<string, any>> | undefined {
   const e = effortFor(c, effort)
+  if (c.protocol === 'anthropic') {
+    // Adaptive Claude models think anyway; "summarized" makes them send what they thought (the default leaves it out).
+    const o: Record<string, any> = {}
+    if (e) o.effort = e
+    if (how.thinking !== false) {
+      if (claudeAdaptive(modelId)) o.thinking = { type: 'adaptive', display: 'summarized' }
+      else if (claudeBudgetThinking(modelId)) o.thinking = { type: 'enabled', budgetTokens: THINKING_BUDGET[e ?? 'medium'] ?? 2048 }
+    }
+    return Object.keys(o).length ? { anthropic: o } : undefined
+  }
+  if (c.protocol !== 'openai') return undefined
+  if (how.responses ?? useResponses(c, modelId)) {
+    // Not stored at OpenAI; the encrypted thinking comes back so it can be sent on in a tool loop.
+    return { openai: { ...(e ? { reasoningEffort: e } : {}), reasoningSummary: 'auto', store: false, include: ['reasoning.encrypted_content'] } }
+  }
   if (!e) return undefined
-  if (c.protocol !== 'openai') return { anthropic: { effort: e } }
   return { openai: { reasoningEffort: e, forceReasoning: true, ...(isOpenAIModel(modelId) ? {} : { systemMessageMode: 'system' }) } }
+}
+
+/**
+ * Most models behind an OpenAI-style endpoint (DeepSeek, Kimi, GLM, Qwen, MiniMax, Grok…) send their thinking as
+ * `reasoning_content` (or `reasoning`) in the stream, which the SDK's OpenAI client doesn't read. This reads a copy
+ * of the stream for it; the SDK still gets the stream untouched.
+ */
+export async function readReasoningStream(body: ReadableStream<Uint8Array>, add: (t: string) => void): Promise<void> {
+  const reader = body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  const line = (l: string) => {
+    if (!l.startsWith('data:')) return
+    const data = l.slice(5).trim()
+    if (!data || data === '[DONE]') return
+    try {
+      const d = JSON.parse(data)?.choices?.[0]?.delta
+      if (!d) return
+      let t = typeof d.reasoning_content === 'string' ? d.reasoning_content : typeof d.reasoning === 'string' ? d.reasoning : ''
+      if (!t && Array.isArray(d.reasoning_details)) t = d.reasoning_details.map((x: any) => (typeof x?.text === 'string' ? x.text : typeof x?.summary === 'string' ? x.summary : '')).join('')
+      if (t) add(t)
+    } catch { /* not JSON: skip */ }
+  }
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += dec.decode(value, { stream: true })
+      let i: number
+      while ((i = buf.indexOf('\n')) >= 0) { line(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1) }
+    }
+    if (buf) line(buf)
+  } catch { /* the call was stopped or failed; the SDK reports that */ }
 }
 
 /** Thinking tokens count against max_tokens, so higher levels get more room (and the spending check reserves for it). */
@@ -148,8 +224,26 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 export const STREAM_LIMITS = { firstMs: 10 * 60_000, gapMs: 5 * 60_000 }
 
 export function aiSdkClient(c: Connection, modelId: string, price: Price, contextWindow?: number, effort?: Effort, fetch?: typeof globalThis.fetch, wait: (ms: number) => Promise<void> = sleep, limits = STREAM_LIMITS): ModelClient {
-  const model = languageModel(c, modelId, undefined, fetch)
-  const providerOptions = reasoningOptions(c, effort, modelId)
+  // Thinking read from a copy of the stream (models behind an OpenAI-style endpoint, other than GPT on Responses).
+  let sink: ((t: string) => void) | undefined
+  let reading: Promise<void>[] = []
+  const base = fetch ?? globalThis.fetch
+  const teeFetch = (async (input: any, init?: any) => {
+    const res = await base(input, init)
+    const add = sink
+    if (!add || !res.body || !/event-stream/i.test(res.headers.get('content-type') ?? '')) return res
+    const [mine, copy] = res.body.tee()
+    reading.push(readReasoningStream(copy, add))
+    return new Response(mine, { status: res.status, statusText: res.statusText, headers: res.headers })
+  }) as typeof globalThis.fetch
+  const key = `${c.baseURL} ${modelId}`
+  let responses = useResponses(c, modelId)
+  /** Turned off for this client when the model turns the thinking settings down (the reply matters more). */
+  let thinking = true
+  const build = () => languageModel(c, modelId, undefined, c.protocol === 'openai' ? teeFetch : fetch, responses)
+  let model = build()
+  let providerOptions = reasoningOptions(c, effort, modelId, { responses, thinking })
+  const rebuild = () => { model = build(); providerOptions = reasoningOptions(c, effort, modelId, { responses, thinking }) }
   return {
     id: modelId,
     price,
@@ -160,6 +254,20 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       for (let tries = 1; ; tries++) {
         try { return await attempt(input) }
         catch (e: any) {
+          // The Responses route didn't work for this model: use Chat Completions (no thinking summary). A plain
+          // refusal (no such route) is remembered for every chat; anything else only for this run.
+          if (responses && !input.signal?.aborted && (responsesRefused_(e) || worthAnotherRoute(e))) {
+            if (responsesRefused_(e)) responsesRefused.add(key)
+            responses = false; rebuild()
+            tries--
+            continue
+          }
+          // Claude turned the thinking settings down: answer without showing thinking rather than not at all.
+          if (thinking && c.protocol === 'anthropic' && providerOptions?.anthropic?.thinking && !input.signal?.aborted && thinkingRefused_(e)) {
+            thinking = false; rebuild()
+            tries--
+            continue
+          }
           const waits = isCertificateError(e) ? CERT_RETRY_WAITS_MS : RETRY_WAITS_MS
           if (input.signal?.aborted || !isTransientError(e) || tries > waits.length) {
             if (e && typeof e === 'object') try { e.rocketTries = tries } catch { /* frozen */ }
@@ -184,27 +292,36 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
       if (signal?.aborted) throw new Error('stopped by owner')
       const onStop = () => quiet.abort()
       signal?.addEventListener('abort', onStop, { once: true })
+      let streamed = ''
+      reading = []
+      sink = c.protocol === 'openai' && !responses ? (t) => { if (streamed.length < 40_000) streamed += t } : undefined
+      const passBack = c.protocol === 'anthropic' ? 'anthropic' : c.protocol === 'openai' && responses ? 'openai' : undefined
       const s = streamText({
         abortSignal: quiet.signal,
         onChunk: () => { silentFor = limits.gapMs; arm() },
         model,
         system,
-        messages: toModelMessages(messages),
+        messages: toModelMessages(messages, passBack),
         tools: tools.length ? sdkTools(tools) : undefined,
         maxOutputTokens: maxTokens,
         maxRetries: 0,
         ...(providerOptions ? { providerOptions } : {}),
         onError: ({ error }) => { failure ??= (error as any)?.lastError ?? error },
       })
-      let r: { text: string; toolCalls: any[]; usage: any; finishReason: string }
+      let r: { text: string; toolCalls: any[]; usage: any; finishReason: string; reasoning: any[] }
       try {
-        const [text, toolCalls, usage, finishReason] = await Promise.all([s.text, s.toolCalls, s.usage, s.finishReason])
-        r = { text, toolCalls, usage, finishReason }
+        const [text, toolCalls, usage, finishReason, reasoning] = await Promise.all([s.text, s.toolCalls, s.usage, s.finishReason, Promise.resolve(s.reasoning).catch(() => [])])
+        r = { text, toolCalls, usage, finishReason, reasoning: Array.isArray(reasoning) ? reasoning : [] }
       } catch (e) {
         if (signal?.aborted) throw new Error('stopped by owner')
         if (quiet.signal.aborted) throw new Error('The AI service went quiet and timed out; retry later.')
         throw failure ?? (e as any)?.lastError ?? e
-      } finally { clearTimeout(timer); signal?.removeEventListener('abort', onStop) }
+      } finally {
+        clearTimeout(timer); signal?.removeEventListener('abort', onStop)
+        // The copy of the stream ends with the stream itself; never wait long for it.
+        await Promise.race([Promise.all(reading), sleep(1500)])
+        sink = undefined
+      }
       if (signal?.aborted) throw new Error('stopped by owner')
       if (quiet.signal.aborted) throw new Error('The AI service went quiet and timed out; retry later.')
       if (failure) throw failure
@@ -219,9 +336,44 @@ export function aiSdkClient(c: Connection, modelId: string, price: Price, contex
           cacheWrite: u.inputTokenDetails?.cacheWriteTokens ?? 0,
         },
         finish: r.finishReason === 'tool-calls' ? 'tool_calls' : r.finishReason === 'length' ? 'length' : 'stop',
+        ...thinkingOf(r.reasoning, streamed),
       }
     }
   }
+}
+
+/** The step's thinking: the SDK's reasoning parts (Claude, GPT on Responses), else what was read off the stream. */
+export function thinkingOf(parts: any[], streamed: string): { reasoning?: string; reasoningParts?: ReasoningPart[] } {
+  const kept = parts.filter((p) => p && p.type === 'reasoning')
+  const text = kept.map((p) => (typeof p.text === 'string' ? p.text : '')).filter((t) => t.trim()).join('\n\n').trim() || streamed.trim()
+  const reasoningParts = kept.filter((p) => p.providerMetadata).map((p) => ({ text: typeof p.text === 'string' ? p.text : '', meta: p.providerMetadata as Record<string, unknown> }))
+  return { ...(text ? { reasoning: text.slice(0, 40_000) } : {}), ...(reasoningParts.length ? { reasoningParts } : {}) }
+}
+
+const statusOf = (e: any) => Number(e?.statusCode ?? e?.status ?? 0)
+const saidOf = (e: any) => String(e?.data?.error?.message ?? e?.responseBody ?? e?.message ?? '')
+
+/** The Responses API isn't offered for this model (as opposed to a bad request that would fail anywhere). */
+function responsesRefused_(e: any): boolean {
+  const status = statusOf(e)
+  if (status === 404 || status === 405 || status === 501) return true
+  return (status === 400 || status === 422) && /responses|not supported|unsupported|unknown (endpoint|model|parameter)|does not exist|invalid model|no such model/i.test(saidOf(e))
+}
+
+/**
+ * Any other failure on the Responses route (an answer the SDK can't read, a request it turned down) is tried
+ * once on Chat Completions. Not: a service hiccup (retried as usual), the key or balance (the same on any route),
+ * a stop or a stuck stream.
+ */
+function worthAnotherRoute(e: any): boolean {
+  const status = statusOf(e)
+  if ([401, 402, 403, 429].includes(status) || isTransientError(e) || isCertificateError(e)) return false
+  return !/stopped by owner|went quiet/i.test(saidOf(e))
+}
+
+/** Claude refused the thinking settings (an older model, or a gateway that doesn't pass them on). */
+function thinkingRefused_(e: any): boolean {
+  return (statusOf(e) === 400 || statusOf(e) === 422) && /thinking|adaptive|display|budget_tokens/i.test(saidOf(e))
 }
 
 /** Rule 56: OneProvider's errors told apart. */

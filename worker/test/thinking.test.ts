@@ -4,10 +4,21 @@ import { aiSdkClient, effortFor, ONEPROVIDER_ANTHROPIC, ONEPROVIDER_OPENAI } fro
 /** Captures the JSON body the SDK would send to OneProvider and answers like it. */
 function capture(protocol: 'openai' | 'anthropic') {
   const bodies: any[] = []
-  const fetch = (async (_url: any, init: any) => {
+  const urls: string[] = []
+  const fetch = (async (url: any, init: any) => {
     const body = JSON.parse(String(init.body))
     bodies.push(body)
-    const events = protocol === 'openai'
+    urls.push(String(url))
+    // GPT goes through /v1/responses, which streams named events.
+    const events = /\/responses$/.test(String(url))
+      ? [
+          { type: 'response.created', response: { id: 'r', created_at: 0, model: 'm' } },
+          { type: 'response.output_item.added', output_index: 0, item: { type: 'message', id: 'msg_1' } },
+          { type: 'response.output_text.delta', item_id: 'msg_1', output_index: 0, delta: 'ok' },
+          { type: 'response.output_item.done', output_index: 0, item: { type: 'message', id: 'msg_1' } },
+          { type: 'response.completed', response: { usage: { input_tokens: 1, output_tokens: 1 } } },
+        ].map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('')
+      : protocol === 'openai'
       ? [
           { id: 'x', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null }] },
           { id: 'x', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
@@ -22,29 +33,32 @@ function capture(protocol: 'openai' | 'anthropic') {
         ].map(([n, e]) => `event: ${n}\ndata: ${JSON.stringify(e)}\n\n`).join('')
     return new Response(events, { status: 200, headers: { 'content-type': 'text/event-stream' } })
   }) as typeof globalThis.fetch
-  return { bodies, fetch }
+  return { bodies, urls, fetch }
 }
 
 const price = { input: 1, output: 1 }
 const ask = { system: 's', messages: [{ role: 'user' as const, text: 'hi' }], tools: [], maxTokens: 100 }
 
 describe('thinking effort', () => {
-  it('sends reasoning_effort to an OpenAI model on chat/completions', async () => {
+  it('sends GPT its effort on /v1/responses and asks for a summary of its thinking', async () => {
     const c = capture('openai')
     await aiSdkClient(ONEPROVIDER_OPENAI, 'gpt-5.6-terra', price, undefined, 'high', c.fetch).step(ask as any)
+    expect(c.urls[0]).toMatch(/\/v1\/responses$/)
     expect(c.bodies[0].model).toBe('gpt-5.6-terra')
-    expect(c.bodies[0].reasoning_effort).toBe('high')
+    expect(c.bodies[0].reasoning).toEqual({ effort: 'high', summary: 'auto' })
+    expect(c.bodies[0].store).toBe(false)
   })
 
   it('sends Max as xhigh', async () => {
     const c = capture('openai')
     await aiSdkClient(ONEPROVIDER_OPENAI, 'gpt-6-sol', price, undefined, 'xhigh', c.fetch).step(ask as any)
-    expect(c.bodies[0].reasoning_effort).toBe('xhigh')
+    expect(c.bodies[0].reasoning.effort).toBe('xhigh')
   })
 
   it('sends nothing extra when no effort is chosen', async () => {
     const c = capture('openai')
     await aiSdkClient(ONEPROVIDER_OPENAI, 'gpt-5.6-terra', price, undefined, undefined, c.fetch).step(ask as any)
+    expect(c.bodies[0].reasoning.effort).toBeUndefined()
     expect(c.bodies[0].reasoning_effort).toBeUndefined()
   })
 
