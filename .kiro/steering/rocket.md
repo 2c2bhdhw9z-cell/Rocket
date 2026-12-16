@@ -1,0 +1,32 @@
+# Working on Rocket (notes for the agent)
+
+## The owner
+- Not technical. Has only an iPhone 17 Pro Max, no computer. Tests by installing the app and using it.
+- Plain, short answers. No code talk unless asked. Don't argue; fix it.
+- Do every GitHub step yourself. Never hand the owner GitHub tasks.
+- Always hand over the IPA itself, never a zip:
+  https://github.com/2c2bhdhw9z-cell/Rocket/releases/download/ipa-latest/Rocket.ipa
+  and put a copy in the session's `.kiro/artifacts/Rocket.ipa`. The owner signs it with their own Signer app (repo snes-tas-studio).
+- No screenshot tests.
+- Fix clear problems you find along the way, and say what you fixed.
+
+## How to ship a change
+- `main` is the only branch. Work on a short branch, run `build-ios.yml` (and `worker.yml` for worker changes) with workflow_dispatch, squash-merge into main, delete the branch. Leave no branches or open pull requests.
+- A push to main builds the IPA and replaces the `ipa-latest` release. Check the IPA's Info.plist (build number, `RocketCommit`) before handing it over.
+- The app runs its build computer from the exact commit it was built from (`RocketCommit`), so worker, skills or template changes need a new IPA. The first message after an update takes 3 to 6 minutes while the build computer rebuilds.
+- Kiro's GitHub access can't rename, create or delete repositories. For that, ask the owner to approve a one-time device code (GitHub CLI's client id) and do it with that token in memory only.
+
+## The app
+- Look and layout: `docs/DESIGN.md`. Tab bar Home / Apps / Connectors; Settings opens from the avatar.
+- Home has no ready-made idea buttons (owner turned them down).
+- Logo: the owner rejected both drawn rockets (the cartoon one and the current `RocketMark`). Wait for a reference picture before redrawing, and show a picture before putting it in the app.
+- AI models go through OneProvider (`api.oneprovider.dev`). Non-OpenAI models must get Rocket's instructions as a plain `system` message, not `developer`. The identity block and the `<rocket-reminder>` are in `worker/src/ai/providers.ts`.
+- Replies are kept in the owner's language (`worker/src/ai/language.ts`).
+- Web search and page reading run on the iPhone (`web_fetch` phone request), because the build computer is kept off the open internet.
+- File picking uses `asCopy: true` from UIKit (`ios/Rocket/Design/DocumentPicker.swift`), the way the owner's Continuum- app does it. Open-in-place doesn't work for a re-signed sideloaded app.
+
+## Open items (as of 16 Dec 2026)
+- Owner to check on build 149: Kimi says its real model name, that the app is Rocket, and its role.
+- Owner to check on build 148: adding files to the chat and the Canvas works.
+- Offered, not answered yet: rewrite the AI's instructions as a proper senior app engineer (understand before changing, build fully, test, report plainly), keeping the safety rules.
+- Waiting on a reference picture for the logo.
