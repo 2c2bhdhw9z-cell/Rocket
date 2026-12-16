@@ -15,6 +15,7 @@ The owner's bare-minimum standard is the iPhone apps of Claude, Gemini, Grok, Fr
 ## Pieces (`ios/Rocket/Design`)
 
 - `RocketKit.swift`: `RocketMark` (the logo, drawn in code; picture in `docs/rocket-logo.png`), `AvatarButton`, `TabTopBar` + `.tabHeader`, `RKGroup` / `RKRow` / `RKDivider` / `RKFootnote`, `TileRow` / `RKEmptyState`, `CompactCapsuleStyle`, `FuelPill`, `FuelCard`.
+- `EffortRocket.swift`: the effort levels' rocket (Apple's 🚀 turned nose-up, drawn flames). More effort: bigger, faster flames, shaking, climbing, speed streaks, smoke. Used in the effort menu (levels stacked going up, highest on top) and the effort pill. The model pill is only the model's picture.
 - `Theme.swift`: `AccentButtonStyle` (solid capsule: white on dark, black on light), `SecondaryButtonStyle` (soft grey capsule), `PillButtonStyle` (small).
 - `PageHeader.swift`: `.pageHeader(title, leading:, trailing:, inline:)`. Large for pushed pages, inline for the Settings sheet.
 - `Kit.swift`: colours (`TK`): black page, `surface` grey cards on the page, `raised` cards on sheets, 0.5 pt hairlines.

@@ -79,8 +79,8 @@ describe('thinking effort', () => {
     expect(d.bodies[0].output_config).toBeUndefined()
   })
 
-  it('never puts max on an OpenAI request', () => {
-    expect(effortFor(ONEPROVIDER_OPENAI, 'max')).toBeUndefined()
+  it('passes max on to OpenAI-style models too (GPT-6, DeepSeek V4 take it)', () => {
+    expect(effortFor(ONEPROVIDER_OPENAI, 'max')).toBe('max')
     expect(effortFor(ONEPROVIDER_ANTHROPIC, 'max')).toBe('max')
   })
 
