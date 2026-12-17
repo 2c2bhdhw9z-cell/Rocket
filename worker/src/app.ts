@@ -11,7 +11,7 @@ import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effor
 import { withOwnerLanguage, cleanLanguage } from './ai/language.js'
 import { checkPublicHttps } from './security/urls.js'
 import { WEB_TOOLS, WebAllowList, searchUrl, parseSearch, searchAnswer, pageAnswer, pageText, parseFetched, type FetchedPage } from './features/web.js'
-import { FileTools, toolsFor, type ToolSpec } from './ai/tools.js'
+import { FileTools, toolsFor, MILESTONE_TOOLS, type ToolSpec } from './ai/tools.js'
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
 import { NeedsNetwork, type PreviewHost } from './previewHost.js'
@@ -27,7 +27,8 @@ import { enabledFor, webApiTool, callWebApi, webApiIsWrite, McpClient, mcpToolSp
 import { MIGRATION_TOOL, writeMigration, isDestructive, dataLayout, migrationPrompt } from './features/migrations.js'
 import { matchRepos, parseRepoList } from './features/repos.js'
 import { exportZip, unpackZip, cloneForImport, commitImport, neutralise, type Unpacked } from './features/zip.js'
-import { scrub } from './security/scrub.js'
+import { scrub, isSecretFile } from './security/scrub.js'
+import { safeProjectPath } from './security/paths.js'
 import { withMain, titleFor, cleanHistory, forkBranch, FORK_BRANCH, type ChatsFile, type ChatEntry } from './features/chats.js'
 import { compact } from './ai/harness.js'
 import { estimateTokens } from './ai/compaction.js'
@@ -664,10 +665,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   async function syncForCommand(slug: string, emit?: (e: object) => void) {
     if (!d.previews) return
     const dir = projectDir(slug)
-    const started = !d.previews.url(slug)
-    if (started) await ensureWithNetwork(slug, emit)
+    // Always: this also wakes a computer that paused after sitting idle (it pauses after 15 minutes).
+    const { created } = await ensureWithNetwork(slug, emit)
     const head = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => '')
-    const last = started ? undefined : syncedAt.get(slug)
+    const last = created ? undefined : syncedAt.get(slug)
     if (!last) await d.previews.sync(slug, dir)
     const lines = (a: string) => a.split('\n').map((l) => l.trim()).filter(Boolean)
     const committed = last && head && last !== head ? lines(await git(dir, ['diff', '--name-only', last, head], opt).catch(() => '')) : []
@@ -690,13 +691,46 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     }
   }
 
-  const runCommandFor = (slug: string, emit?: (e: object) => void) => async (cmd: string) => {
+  /** `dir`: the project folder the command's file changes are saved into (they go in the reply's commit). */
+  const runCommandFor = (slug: string, emit?: (e: object) => void, dir?: string) => async (cmd: string) => {
     if (!d.previews) return "The project's computer isn't set up (Rocket needs the E2B sandboxes key in Settings → Keys), so the command couldn't run."
     try { await syncForCommand(slug, emit) } catch (e: any) {
       const why = e instanceof NeedsNetwork ? 'Rocket on the phone has to connect it first; keep Rocket open and try the command again.' : String(e?.message ?? e).slice(0, 300)
       return `exit 1\nThe project's computer couldn't start: ${why}`
     }
-    return d.previews.run(slug, cmd)
+    if (!dir || !d.previews.runCollect) return d.previews.run(slug, cmd)
+    const r = await d.previews.runCollect(slug, cmd)
+    return r.text + (await saveCommandChanges(dir, r))
+  }
+
+  /** Writes the files a command changed on the project's computer into the project, so they are saved with the reply. */
+  async function saveCommandChanges(dir: string, r: { files: { path: string; b64: string }[]; deletes: string[]; skipped: string[] }): Promise<string> {
+    const saved: string[] = [], removed: string[] = [], refused: string[] = []
+    const ok = (rel: string) => !!rel && !rel.startsWith('.git/') && rel !== '.git' && !rel.startsWith('.rocket/') && !isSecretFile(rel)
+    for (const f of r.files) {
+      const rel = String(f?.path ?? '')
+      try {
+        if (!ok(rel)) { refused.push(rel); continue }
+        const full = safeProjectPath(dir, rel, { forWrite: true })
+        await fs.mkdir(path.dirname(full), { recursive: true })
+        await fs.writeFile(full, Buffer.from(String(f.b64 ?? ''), 'base64'))
+        saved.push(rel)
+      } catch { refused.push(rel) }
+    }
+    for (const rel of r.deletes) {
+      try {
+        if (!ok(rel)) continue
+        await fs.rm(safeProjectPath(dir, rel, { forWrite: true }), { force: true })
+        removed.push(rel)
+      } catch { /* outside the project */ }
+    }
+    const lines: string[] = []
+    const show = (l: string[]) => l.slice(0, 20).join(', ') + (l.length > 20 ? ` and ${l.length - 20} more` : '')
+    if (saved.length) lines.push(`Saved to the project (in this reply's checkpoint): ${show(saved)}`)
+    if (removed.length) lines.push(`Removed from the project: ${show(removed)}`)
+    if (r.skipped.length) lines.push(`Too big to save from a command (write them with write_file if they belong in the project): ${show(r.skipped)}`)
+    if (refused.length) lines.push(`Not saved (protected files): ${show(refused)}`)
+    return lines.length ? `\n\n[${lines.join('\n')}]` : ''
   }
 
   // ---- Helpers (v2): the owner's check-and-report jobs from .rocket/hooks.json ----
@@ -768,13 +802,19 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     for (const n of ctx.notices) c.emit({ type: 'progress', event: { type: 'text', text: n } })
     const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
+    // The Roadmap from the chat: "make a roadmap", "save the plan" work here too, not only in Roadmap planning.
+    const box = data ? new MilestoneToolbox(await roadmapOf(b.slug), now) : undefined
     const r = await quickBuild({
       projectDir: dir, message: b.message, history: cleanHistory(b.history), images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
       milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
-      approve: c.approve, runCommand: runCommandFor(b.slug, c.emit), onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
-      extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
+      approve: c.approve, runCommand: runCommandFor(b.slug, c.emit, dir), onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
+      extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected],
+      extraTools: [...ctx.extraTools, ...(box ? MILESTONE_TOOLS : [])],
+      extraExecute: async (name, input) => (box && name.startsWith("milestone_") ? box.run(name, input) : ctx.extraExecute(name, input)),
+      mustAsk: ctx.mustAsk,
     })
     await ctx.afterTurn()
+    if (box?.ops.length) await saveRoadmap(b.slug, box.ops, `rocket: roadmap from chat ${b.slug}`)
     if (r.commitSha) { await pushProject(b.slug, b.fork); await syncPreview(b.slug, before); await helpersAfterBuild(b.slug, before, c.emit).catch(() => undefined) }
     if (b.milestoneId && r.commitSha) await saveRoadmap(b.slug, [{ op: 'commit', id: b.milestoneId, sha: r.commitSha }], `rocket: milestone commit ${b.slug}`)
     return r
@@ -1322,7 +1362,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const r = await runQuickChecklist({
             projectDir: dir, rules: await fs.readFile(path.join(dir, '.rocket', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
             model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
-            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug, c.emit)(cmd) },
+            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug, c.emit, projectDir(b.slug))(cmd) },
             onEvent: c.onEvent, onLedger: c.onLedger, milestone: ms, autoRun: b.autoRun ?? !b.askFirst, shouldStop: () => !!c.job.stop,
             extraProtected: ctx.extraProtected, extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
           })
@@ -1444,7 +1484,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const input = {
             projectDir: dir, rules: await fs.readFile(path.join(dir, '.rocket', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
             model, cheap, budget: await budgetFor(b, limit), askFirst: !b.autoRun, allowFileProtocol: d.allowFileProtocol,
-            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug, c.emit)(cmd) },
+            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug, c.emit, projectDir(b.slug))(cmd) },
             onEvent: c.onEvent, onLedger: c.onLedger, milestone: ms, slug: ms.spec_slug!, autoRun: !!b.autoRun,
             extraProtected: ctx.extraProtected, extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
           }
