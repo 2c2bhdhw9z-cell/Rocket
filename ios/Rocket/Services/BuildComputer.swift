@@ -561,7 +561,8 @@ final class BuildComputer {
             ev.threadId = obj["threadId"] as? String
             ev.replyId = obj["replyId"] as? String
             ev.contextTokens = obj["contextTokens"] as? Int
-            ev.contextSplit = (obj["contextSplit"] as? [String: Any])?.compactMapValues { ($0 as? Int) ?? ($0 as? Double).map { Int($0) } }
+            // "split" when the end is read back from the job after the phone was asleep.
+            ev.contextSplit = ((obj["contextSplit"] ?? obj["split"]) as? [String: Any])?.compactMapValues { ($0 as? Int) ?? ($0 as? Double).map { Int($0) } }
             ev.plan = obj["plan"] as? Bool ?? false
             ev.status = obj["status"] as? String
             ev.roadmapFinished = obj["roadmapFinished"] as? Bool ?? false
