@@ -18,6 +18,8 @@ struct WorkerEvent: Identifiable, Equatable {
     var replyId: String?
     /// The API's token count for this chat after the reply (context meter).
     var contextTokens: Int?
+    /// What that count is made of (chat, work, tools, rules), estimated by the build computer.
+    var contextSplit: [String: Int]?
     /// A Plan Mode reply (it gets Implement).
     var plan = false
     /// The job's own result status (paused_cap, passed…).
@@ -559,6 +561,7 @@ final class BuildComputer {
             ev.threadId = obj["threadId"] as? String
             ev.replyId = obj["replyId"] as? String
             ev.contextTokens = obj["contextTokens"] as? Int
+            ev.contextSplit = (obj["contextSplit"] as? [String: Any])?.compactMapValues { ($0 as? Int) ?? ($0 as? Double).map { Int($0) } }
             ev.plan = obj["plan"] as? Bool ?? false
             ev.status = obj["status"] as? String
             ev.roadmapFinished = obj["roadmapFinished"] as? Bool ?? false

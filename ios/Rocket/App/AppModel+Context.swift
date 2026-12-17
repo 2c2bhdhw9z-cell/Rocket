@@ -26,6 +26,23 @@ extension AppModel {
         return ChatContext.used(measured: m?.first, measuredCount: m?.last ?? 0, visible: visibleThread(slug), fixedParts: fixed)
     }
 
+    /// What the context is made of: the last reply's real count split the way the build computer measured it.
+    /// Instructions are what's left of the count (Rocket's own and the AI service's), so the parts add up to it.
+    func contextBreakdown(_ slug: String) -> [ContextPart]? {
+        guard let split = contextSplits[chatKey(slug)], let measured = contextMeasured[chatKey(slug)]?.first, measured > 0 else { return nil }
+        let used = contextUsed(slug).tokens
+        let since = max(0, used - measured)
+        var chat = split["chat"] ?? 0, work = split["work"] ?? 0, tools = split["tools"] ?? 0, rules = split["rules"] ?? 0
+        let known = chat + work + tools + rules
+        if known > measured {
+            let k = Double(measured) / Double(known)
+            chat = Int(Double(chat) * k); work = Int(Double(work) * k); tools = Int(Double(tools) * k); rules = Int(Double(rules) * k)
+        }
+        let instructions = max(0, measured - chat - work - tools - rules)
+        return [ContextPart(id: "instructions", tokens: instructions), ContextPart(id: "rules", tokens: rules),
+                ContextPart(id: "messages", tokens: chat + since), ContextPart(id: "work", tokens: work), ContextPart(id: "tools", tokens: tools)]
+    }
+
     func contextFraction(_ slug: String) -> Double {
         ChatContext.fraction(used: contextUsed(slug).tokens, window: contextWindow)
     }
@@ -61,6 +78,9 @@ extension AppModel {
             if let c = r["costUsd"] as? Double { spentThisMonth += c }
             contextMeasured[key] = nil
             UserDefaults.standard.set(contextMeasured, forKey: "contextMeasured")
+            // Compacting sums up the chat and its work: the next reply measures again.
+            contextSplits[key] = nil
+            UserDefaults.standard.set(contextSplits, forKey: "contextSplits")
         } catch { show(error) }
     }
 

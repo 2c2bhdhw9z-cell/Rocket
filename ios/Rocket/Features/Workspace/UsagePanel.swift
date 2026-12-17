@@ -118,8 +118,11 @@ struct ContextDetail: View {
         return ([ContextPart(id: "messages", tokens: chat)] + fixed).filter { $0.tokens > 0 }
     }
 
-    /// System, Messages, Files, Tools.
+    /// The last reply's real split when there is one (instructions, rules and notes, chat, work, tool list), else an estimate.
     private var groups: [ContextPart] {
+        if let real = model.contextBreakdown(slug) {
+            return real.filter { $0.tokens > 0 }.map { ContextPart(id: $0.label, tokens: $0.tokens) }
+        }
         func sum(_ ids: [String]) -> Int { parts.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.tokens } }
         return [ContextPart(id: "System", tokens: sum(["instructions", "rules", "notes", "remember", "database"])),
                 ContextPart(id: "Messages", tokens: sum(["messages"])),
@@ -146,7 +149,7 @@ struct ContextDetail: View {
                 }
                 Spacer(minLength: 0)
             }
-            Text("Everything the AI reads with each message: this chat, your rules and notes, the Canvas list and its tools. When it fills, older messages get summed up so the chat can go on.")
+            Text("Everything the AI reads with each message: the instructions, your rules and notes, this chat, and the work done in it so far (files it read, commands it ran and their output). When it fills, the older part gets summed up so the chat can go on.")
                 .tkFont(11).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
