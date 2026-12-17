@@ -41,7 +41,7 @@ export interface QuickBuildInput {
 
 /** Plan Mode keeps only tools that look, never ones that change something. */
 export const READ_ONLY_TOOL = /^(list_files|read_file|search_files)$|(_list|_read|_get|_search|_find|_view|_status)$|^(list|read|get|search|find|view)_/
-export const PLAN_SYSTEM = 'Plan Mode is on: change nothing. Look at whatever you need, then reply with a short numbered plan of exactly what you would change and why, in plain words. End by saying the owner can tap Implement to build it.'
+export const PLAN_SYSTEM = 'Plan Mode is on: change no files and run nothing. Look at whatever you need, then reply with a short numbered plan of exactly what you would change and why, in plain words. End by saying the owner can tap Implement to build it. The Roadmap is the plan, so when the owner asks for a roadmap or for the plan to be saved, save it with the milestone tools now (Plan Mode does not stop that).'
 
 export const QUICK_SYSTEM = 'You are working on the owner\'s app in the project folder. Make the smallest change that does what the owner asked, then reply in one or two plain sentences.'
 
@@ -54,7 +54,8 @@ export interface QuickBuildResult extends TurnResult { commitSha?: string }
 export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> {
   const files = new FileTools(i.projectDir)
   const all = [...toolsFor('build'), ...(i.extraTools ?? [])]
-  const tools = i.planOnly ? all.filter((t) => !t.write && READ_ONLY_TOOL.test(t.name)) : all
+  // Plan Mode keeps the Roadmap tools: the roadmap is the plan itself, not a change to the app.
+  const tools = i.planOnly ? all.filter((t) => (!t.write && READ_ONLY_TOOL.test(t.name)) || t.name.startsWith('milestone_')) : all
   const allowed = new Set(tools.map((t) => t.name))
   const result = await runTurn({
     system: i.planOnly ? `${i.system ?? QUICK_SYSTEM}\n\n${PLAN_SYSTEM}` : i.system ?? QUICK_SYSTEM,

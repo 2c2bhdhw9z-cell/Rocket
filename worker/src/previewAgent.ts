@@ -37,7 +37,11 @@ export function createPreviewAgent(appDir: string, secrets: SecretStore) {
         // Any shell command, in the app's folder (this computer holds no keys). Output is kept to the last part.
         let cmd: string
         try { cmd = checkCommand(body?.command) } catch (e) { return { status: 400, body: { error: (e as Error).message } } }
-        return { status: 200, body: await shell(cmd, appDir) }
+        if (!body?.collect) return { status: 200, body: await shell(cmd, appDir) }
+        // The files the command changed come back, so edits made with commands (sed, cargo fmt…) are saved to the project.
+        const before = await snapshot(appDir)
+        const r = await shell(cmd, appDir)
+        return { status: 200, body: { ...r, ...(await changesSince(appDir, before)) } }
       }
       if (method === 'POST' && p === '/export-site') {
         // Publishing: build the app for its web address (base like /myapp/) and hand back the files.
@@ -50,12 +54,53 @@ export function createPreviewAgent(appDir: string, secrets: SecretStore) {
   })
 }
 
+/** Build output and tool caches: never sent back to the project. */
+const NOT_PROJECT = /(^|\/)(node_modules|\.git|target|dist|build|__pycache__|\.venv|venv|\.cache|\.next|\.gradle|\.pytest_cache|\.mypy_cache|DerivedData)(\/|$)/
+
+/** Every file in the app folder (outside build output) with its size and change time. */
+export async function snapshot(root: string, limit = 50_000): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const walk = async (d: string) => {
+    let entries: fs.Dirent[]
+    try { entries = await fsp.readdir(d, { withFileTypes: true }) } catch { return }
+    for (const e of entries) {
+      if (out.size >= limit) return
+      const full = path.join(d, e.name)
+      const rel = path.relative(root, full)
+      if (NOT_PROJECT.test(rel)) continue
+      if (e.isDirectory()) await walk(full)
+      else if (e.isFile()) { try { const s = await fsp.stat(full); out.set(rel, `${s.size}:${s.mtimeMs}`) } catch { /* gone */ } }
+    }
+  }
+  await walk(root)
+  return out
+}
+
+/** What changed since the snapshot: new and edited files (up to 1 MB each, 8 MB and 400 files in all), and deleted ones. */
+export async function changesSince(root: string, before: Map<string, string>) {
+  const after = await snapshot(root)
+  const files: { path: string; b64: string }[] = []
+  const skipped: string[] = []
+  let bytes = 0
+  for (const [rel, sig] of after) {
+    if (before.get(rel) === sig) continue
+    const size = Number(sig.split(':')[0])
+    if (size > 1_000_000 || bytes + size > 8_000_000 || files.length >= 400) { skipped.push(rel); continue }
+    try { const buf = await fsp.readFile(path.join(root, rel)); files.push({ path: rel, b64: buf.toString('base64') }); bytes += buf.length } catch { /* gone */ }
+  }
+  const deletes = [...before.keys()].filter((rel) => !after.has(rel))
+  return { files, deletes, skipped }
+}
+
 /** Runs a command with bash for up to 20 minutes; a stuck one is stopped. Output: the last 20,000 characters. */
 export function shell(cmd: string, cwd: string, timeoutMs = 20 * 60_000): Promise<{ code: number; output: string }> {
   return new Promise((resolve) => {
     let out = ''
     const keep = (b: Buffer) => { out += b.toString(); if (out.length > 60_000) out = out.slice(-40_000) }
-    const child = spawn('bash', ['-lc', cmd], { cwd, env: { ...process.env, CI: '1', CARGO_TERM_COLOR: 'never', DEBIAN_FRONTEND: 'noninteractive' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    // Plain bash: a login shell resets PATH on Debian, which hid cargo (16 Dec). The tool folders go first on PATH.
+    const home = process.env.HOME ?? '/home/user'
+    const PATH = ['/usr/local/cargo/bin', `${home}/.cargo/bin`, `${home}/.local/bin`, '/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin', process.env.PATH ?? ''].filter(Boolean).join(':')
+    const child = spawn('bash', ['-c', cmd], { cwd, env: { ...process.env, PATH, RUSTUP_HOME: process.env.RUSTUP_HOME ?? '/usr/local/rustup', CARGO_HOME: process.env.CARGO_HOME ?? '/usr/local/cargo', CI: '1', CARGO_TERM_COLOR: 'never', DEBIAN_FRONTEND: 'noninteractive' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
     child.stdout.on('data', keep); child.stderr.on('data', keep)
     const timer = setTimeout(() => { out += `\n[stopped after ${Math.round(timeoutMs / 60_000)} minutes]`; try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') } }, timeoutMs)
     child.on('error', (e) => { clearTimeout(timer); resolve({ code: 127, output: String(e.message) }) })

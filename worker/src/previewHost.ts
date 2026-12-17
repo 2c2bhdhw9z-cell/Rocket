@@ -14,6 +14,8 @@ export interface PreviewHost {
   agentHost?(slug: string): string | null
   sync(slug: string, projectDir: string, changed?: string[]): Promise<void>
   run(slug: string, command: string): Promise<string>
+  /** The same, plus the files the command created, changed or deleted in the project folder (to save them). */
+  runCollect?(slug: string, command: string): Promise<{ text: string; files: { path: string; b64: string }[]; deletes: string[]; skipped: string[] }>
   /** Builds the app for publishing and returns the site's files. */
   exportSite?(slug: string, base: string): Promise<{ built: boolean; files: { path: string; b64: string }[] }>
   pause(slug: string): Promise<void>
@@ -87,11 +89,16 @@ export abstract class AgentPreviewHost implements PreviewHost {
 
   /** Any command; the internet is open while it runs (installs, downloads), and closed again after. */
   async run(slug: string, command: string): Promise<string> {
+    return (await this.runCollect(slug, command, false)).text
+  }
+
+  async runCollect(slug: string, command: string, collect = true) {
     const e = this.entries.get(slug)
     if (e) { await this.keepAwake(e, 25 * 60); await this.setInstalling(e, true) }
     try {
-      const r = await this.agent(slug, '/run', { command }, 22 * 60_000)
-      return `exit ${r.code}\n${r.output}`
+      const r = await this.agent(slug, '/run', { command, collect }, 22 * 60_000)
+      const list = (v: unknown) => (Array.isArray(v) ? v : [])
+      return { text: `exit ${r.code}\n${r.output}`, files: list(r.files), deletes: list(r.deletes).map(String), skipped: list(r.skipped).map(String) }
     } finally {
       if (e) await this.setInstalling(e, false)
     }
