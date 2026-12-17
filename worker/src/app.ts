@@ -661,11 +661,11 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const syncedAt = new Map<string, string>()
   /** Before a command: start the project's computer if it isn't running, and send it the files as they are now,
    *  including edits from this run that aren't committed yet. */
-  async function syncForCommand(slug: string) {
+  async function syncForCommand(slug: string, emit?: (e: object) => void) {
     if (!d.previews) return
     const dir = projectDir(slug)
     const started = !d.previews.url(slug)
-    if (started) await d.previews.ensure(slug)
+    if (started) await ensureWithNetwork(slug, emit)
     const head = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => '')
     const last = started ? undefined : syncedAt.get(slug)
     if (!last) await d.previews.sync(slug, dir)
@@ -677,9 +677,25 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     if (head) syncedAt.set(slug, head)
   }
 
-  const runCommandFor = (slug: string) => async (cmd: string) => {
+  /** A new project computer has a new address, which only the phone may add to this computer's internet rules
+   *  (rule 2): ask the phone, wait for it, then connect. The same handshake the Preview tab does. */
+  async function ensureWithNetwork(slug: string, emit?: (e: object) => void) {
+    for (let tries = 0; ; tries++) {
+      try { return await d.previews!.ensure(slug) }
+      catch (e) {
+        if (!(e instanceof NeedsNetwork) || !emit || tries >= 2) throw e
+        const a = await askPhone('preview_network', { host: e.host }, emit, 90_000)
+        if (!a.ok) throw new Error(a.error ?? "the phone couldn't open the project's computer")
+      }
+    }
+  }
+
+  const runCommandFor = (slug: string, emit?: (e: object) => void) => async (cmd: string) => {
     if (!d.previews) return "The project's computer isn't set up (Rocket needs the E2B sandboxes key in Settings → Keys), so the command couldn't run."
-    try { await syncForCommand(slug) } catch (e: any) { return `exit 1\nThe project's computer couldn't start: ${String(e?.message ?? e).slice(0, 300)}` }
+    try { await syncForCommand(slug, emit) } catch (e: any) {
+      const why = e instanceof NeedsNetwork ? 'Rocket on the phone has to connect it first; keep Rocket open and try the command again.' : String(e?.message ?? e).slice(0, 300)
+      return `exit 1\nThe project's computer couldn't start: ${why}`
+    }
     return d.previews.run(slug, cmd)
   }
 
@@ -755,7 +771,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const r = await quickBuild({
       projectDir: dir, message: b.message, history: cleanHistory(b.history), images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
       milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
-      approve: c.approve, runCommand: runCommandFor(b.slug), onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
+      approve: c.approve, runCommand: runCommandFor(b.slug, c.emit), onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected], extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
     })
     await ctx.afterTurn()
@@ -1306,7 +1322,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const r = await runQuickChecklist({
             projectDir: dir, rules: await fs.readFile(path.join(dir, '.rocket', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
             model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, allowFileProtocol: d.allowFileProtocol,
-            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug)(cmd) },
+            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug, c.emit)(cmd) },
             onEvent: c.onEvent, onLedger: c.onLedger, milestone: ms, autoRun: b.autoRun ?? !b.askFirst, shouldStop: () => !!c.job.stop,
             extraProtected: ctx.extraProtected, extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
           })
@@ -1428,7 +1444,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const input = {
             projectDir: dir, rules: await fs.readFile(path.join(dir, '.rocket', 'rules.md'), 'utf8').catch(() => ''), projectNotes: '',
             model, cheap, budget: await budgetFor(b, limit), askFirst: !b.autoRun, allowFileProtocol: d.allowFileProtocol,
-            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug)(cmd) },
+            approve: c.approve, runCommand: async (cmd: string) => { await syncPreview(b.slug, before); return runCommandFor(b.slug, c.emit)(cmd) },
             onEvent: c.onEvent, onLedger: c.onLedger, milestone: ms, slug: ms.spec_slug!, autoRun: !!b.autoRun,
             extraProtected: ctx.extraProtected, extraTools: ctx.extraTools, extraExecute: ctx.extraExecute, mustAsk: ctx.mustAsk,
           }

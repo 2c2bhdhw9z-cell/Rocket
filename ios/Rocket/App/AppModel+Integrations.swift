@@ -158,6 +158,19 @@ extension AppModel {
     func phoneRequested(_ r: PhoneRequest) {
         if r.tool == "canvas_file_get" || r.tool == "canvas_file_put" { Task { await canvasFileForBuildComputer(r) }; return }
         if r.tool == "github_repos" { Task { await reposForBuildComputer(r) }; return }
+        // A command needs the project's computer and it started fresh: its own address goes on the build computer's
+        // internet rules (rule 2), the same as opening the Preview tab. No sheet, it just happens.
+        if r.tool == "preview_network" {
+            Task {
+                do {
+                    try await buildComputer.allowPreviewHost(r.input["host"] ?? "")
+                    answerPhone(r, ok: true, result: "connected", error: nil, files: nil)
+                } catch {
+                    answerPhone(r, ok: false, result: nil, error: (error as? FriendlyError)?.message ?? error.localizedDescription, files: nil)
+                }
+            }
+            return
+        }
         // Looking something up for the AI (web search, a web page, a Canvas link): no sheet, it just happens.
         if r.tool == "web_fetch" {
             Task {
