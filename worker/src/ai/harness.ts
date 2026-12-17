@@ -85,6 +85,21 @@ export interface TurnResult {
   history: HMessage[]
   writes: number
   costUsd: number
+  /** What the context is made of at the end of the turn (estimated tokens), for the Context Window panel. */
+  split?: ContextSplit
+}
+
+/** The parts of what the model reads, estimated: the owner's chat, the work (tool calls and their results), the tool list, rules and notes. */
+export interface ContextSplit { chat: number; work: number; tools: number; rules: number }
+
+export function contextSplit(history: HMessage[], tools: ToolSpec[], protectedParts: string[]): ContextSplit {
+  let chat = 0, work = 0
+  for (const m of history) {
+    if (m.role === 'tool') work += estimateTokens(m.result)
+    else if (m.role === 'assistant') { chat += estimateTokens(m.text); if (m.toolCalls?.length) work += estimateTokens(JSON.stringify(m.toolCalls)) }
+    else chat += estimateTokens(m.text)
+  }
+  return { chat, work, tools: estimateTokens(JSON.stringify(tools)), rules: protectedParts.reduce((a, p) => a + estimateTokens(p), 0) }
 }
 
 /** Untrusted content always goes in as clearly delimited data (rule 6, 52). */
@@ -167,6 +182,11 @@ export async function compact(history: HMessage[], cheap: ModelClient, fallback:
 }
 
 export async function runTurn(o: TurnOptions): Promise<TurnResult> {
+  const r = await turnLoop(o)
+  return { ...r, split: contextSplit(r.history, o.tools, o.protectedParts) }
+}
+
+async function turnLoop(o: TurnOptions): Promise<TurnResult> {
   const now = o.now ?? Date.now
   const started = now()
   const maxTurns = o.maxTurns ?? 40

@@ -117,6 +117,8 @@ final class AppModel {
     var prepaidFuel = UserDefaults.standard.data(forKey: "prepaidFuel").flatMap { try? JSONCoding.decoder.decode(PrepaidFuel.self, from: $0) } ?? PrepaidFuel()
     /// Per chat: the API's own token count from the last reply, and how many messages were on screen then.
     var contextMeasured: [String: [Int]] = UserDefaults.standard.dictionary(forKey: "contextMeasured") as? [String: [Int]] ?? [:]
+    /// What each chat's context was made of on the last reply (the build computer's split: chat, work, tools, rules).
+    var contextSplits: [String: [String: Int]] = UserDefaults.standard.dictionary(forKey: "contextSplits") as? [String: [String: Int]] ?? [:]
     /// Replies that are a failure line (they get Try again).
     /// Plan Mode per project: the AI plans, nothing changes until Implement.
     var planMode: [String: Bool] = UserDefaults.standard.dictionary(forKey: "planMode") as? [String: Bool] ?? (LaunchOptions.screen == "workspace-plan" ? ["club-scores": true] : [:])
@@ -793,6 +795,10 @@ final class AppModel {
             UserDefaults.standard.set(Array(planReplies.suffix(200)), forKey: "planReplies")
         }
         if let n = event.contextTokens { recordContext(key, slug: slug, tokens: n) }
+        if let split = event.contextSplit {
+            contextSplits[key] = split
+            UserDefaults.standard.set(contextSplits, forKey: "contextSplits")
+        }
         // Queue / Stop & send: the next waiting message goes now.
         if var q = queuedChats[slug], !q.isEmpty {
             let next = q.removeFirst()

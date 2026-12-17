@@ -269,15 +269,16 @@ struct ContextPart: Identifiable, Equatable {
 
     var label: String {
         switch id {
-        case "messages": return "This chat"
-        case "instructions": return "Rocket's instructions"
-        case "rules": return "Your Rules"
+        case "messages": return "Chat messages"
+        case "work": return "Work: files read, commands run"
+        case "instructions": return "Instructions"
+        case "rules": return "Your Rules and notes"
         case "canvas": return "Canvas list"
         case "notes": return "Project notes"
         case "remember": return "Remembered items"
         case "skills": return "Skills list"
         case "database": return "Database layout"
-        case "tools": return "Tools Rocket can use"
+        case "tools": return "Tool list"
         default: return id
         }
     }

@@ -5,7 +5,7 @@ import { git, githubRemote, cloneWithRetry } from './git.js'
 import { DataRepo } from './store/dataRepo.js'
 import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } from './runner.js'
 import { writeQuickChecklist, runQuickChecklist, readQuickChecklist } from './features/quickChecklist.js'
-import { runTurn, asData, BASE_RULES, type HarnessEvent, type EventSink, type HMessage, type ModelClient } from './ai/harness.js'
+import { runTurn, asData, BASE_RULES, type HarnessEvent, type EventSink, type HMessage, type ModelClient, type ContextSplit } from './ai/harness.js'
 import { Budget, monthKey, type Price, type Usage } from './ai/spending.js'
 import { aiSdkClient, ONEPROVIDER_ANTHROPIC, type Connection, type Effort, effortFor, classifyProviderError, describeServiceFailure, withIdentity, PLAIN_PROBLEM, isCertificateError, CERTIFICATE_PROBLEM } from './ai/providers.js'
 import { withOwnerLanguage, cleanLanguage } from './ai/language.js'
@@ -149,7 +149,7 @@ export interface AppDeps {
 interface Waiting { requestId: string; actionHash: string; expiresAt: number; action: string; deletesData: boolean }
 /** One line of a reply's "Worked for" list: the model's thinking, a tool step, or a short note it wrote between steps. */
 export type JobStep = { kind: 'thought'; text: string } | { kind: 'tool'; name: string; ok: boolean; target?: string } | { kind: 'note'; text: string }
-interface RunningJob { id: string; slug: string; kind: string; status: string; result?: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean; steps?: JobStep[]; startedAt?: number; stepChars?: number; workedMs?: number }
+interface RunningJob { id: string; slug: string; kind: string; status: string; result?: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean; steps?: JobStep[]; startedAt?: number; stepChars?: number; workedMs?: number; split?: ContextSplit }
 
 const MAX_STEPS = 150
 /** Thinking kept per reply in rocket-data (the live list on the phone shows all of it). */
@@ -612,7 +612,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         // Read back by GET /jobs/:id when the phone missed the end (it shows the reply's "Worked for" list too).
         const worked = workedOf(job, now())
         Object.assign(job, { ...out, status: 'done', result: (out as any)?.status, ...worked })
-        emit({ type: 'done', ...out, ...(job.contextTokens ? { contextTokens: job.contextTokens } : {}), ...worked })
+        emit({ type: 'done', ...out, ...(job.contextTokens ? { contextTokens: job.contextTokens } : {}), ...(job.split ? { contextSplit: job.split } : {}), ...worked })
       } catch (e: any) {
         const status = e?.statusCode ?? e?.status
         const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
@@ -795,8 +795,34 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     finally { await git(dir, ['checkout', '-q', home], opt).catch(() => undefined) }
   }
 
-  async function buildTurnHere(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string; fork?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
+  // ---- The chat's working memory: what the AI read and ran stays with the chat between messages ----
+  // The phone sends the chat as text only. The build computer keeps each chat's full history (tool calls and their
+  // results) and uses it for the next message when the chat is still the one it saved (same messages from the owner).
+  // Edit, Regenerate, Compact or another phone change that, and the next message goes back to the chat text.
+  const workFile = (key: string) => path.join(d.root, 'work', `${key.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120)}.json`)
+  const ownerTexts = (h: HMessage[]) => h.flatMap((m) => (m.role === 'user' && m.provenance === 'owner' ? [m.text] : []))
+  async function carriedHistory(key: string, phone: HMessage[]): Promise<HMessage[] | undefined> {
+    try {
+      const w = JSON.parse(await fs.readFile(workFile(key), 'utf8')) as { owners: string[]; history: HMessage[] }
+      // The latest 20 owner messages (and summaries) must be the same: a very long chat loses its oldest ones on the way.
+      const now = ownerTexts(phone).slice(-20)
+      const was = Array.isArray(w.owners) ? w.owners.slice(-20) : []
+      if (!Array.isArray(w.history) || !w.history.length || was.length !== now.length || was.some((t, i) => t !== now[i])) return undefined
+      return w.history
+    } catch { return undefined }
+  }
+  async function saveWork(key: string, owners: string[], history: HMessage[]) {
+    // Photos stay in the project (.rocket/attachments); the saved history keeps a note instead of the picture.
+    const slim = history.map((m) => (m.role === 'user' && m.images?.length ? { ...m, images: undefined, text: `${m.text}\n(${m.images.length} photo${m.images.length > 1 ? 's were' : ' was'} attached here)` } : m))
+    await fs.mkdir(path.dirname(workFile(key)), { recursive: true })
+    await fs.writeFile(workFile(key), JSON.stringify({ owners, history: slim }), { mode: 0o600 })
+  }
+
+  async function buildTurnHere(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string; fork?: string; ownerMessage?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
     const dir = projectDir(b.slug)
+    const workKey = b.threadId && ID.test(b.threadId) ? b.threadId : b.slug
+    const phoneHistory = b.history ?? []
+    const history = (await carriedHistory(workKey, phoneHistory)) ?? phoneHistory
     const rules = await fs.readFile(path.join(dir, '.rocket', 'rules.md'), 'utf8').catch(() => '')
     const ctx = await turnContext(b.slug, b.message, b, c.emit)
     for (const n of ctx.notices) c.emit({ type: 'progress', event: { type: 'text', text: n } })
@@ -805,7 +831,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     // The Roadmap from the chat: "make a roadmap", "save the plan" work here too, not only in Roadmap planning.
     const box = data ? new MilestoneToolbox(await roadmapOf(b.slug), now) : undefined
     const r = await quickBuild({
-      projectDir: dir, message: b.message, history: cleanHistory(b.history), images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
+      projectDir: dir, message: b.message, history, images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
       milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
       approve: c.approve, runCommand: runCommandFor(b.slug, c.emit, dir), onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected],
@@ -815,6 +841,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     })
     await ctx.afterTurn()
     if (box?.ops.length) await saveRoadmap(b.slug, box.ops, `rocket: roadmap from chat ${b.slug}`)
+    if (r.status !== 'paused_cap') await saveWork(workKey, [...ownerTexts(phoneHistory), b.ownerMessage ?? b.message], r.history).catch(() => undefined)
+    if (r.split) c.job.split = r.split
     if (r.commitSha) { await pushProject(b.slug, b.fork); await syncPreview(b.slug, before); await helpersAfterBuild(b.slug, before, c.emit).catch(() => undefined) }
     if (b.milestoneId && r.commitSha) await saveRoadmap(b.slug, [{ op: 'commit', id: b.milestoneId, sha: r.commitSha }], `rocket: milestone commit ${b.slug}`)
     return r
@@ -1120,6 +1148,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const files = cleanFiles(b.files)
         if (files === null) return { status: 400, body: { error: 'Send up to 10 files, 40 MB in all.' } }
         delete b.files
+        // The owner's words as the phone sends them (attachment notes get added below): how the next message knows the chat.
+        const original = String(b.message)
         const id = startJob(b.slug, 'quick', b, async (c) => {
           c.job.threadId = threadId
           const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: b.message })
@@ -1139,7 +1169,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           if (files.length) b.message = `${b.message}\n\n${await saveChatFiles(projectDir(b.slug), files)}`
           const ms = b.milestoneId ? (await roadmapOf(b.slug)).milestones.find((x) => x.id === b.milestoneId) : undefined
           const fork = await forkOf(b.slug, threadId)
-          const r = await buildTurn({ ...b, fork, history: cleanHistory(b.history) }, c, ms && !fork ? milestoneBrief(ms) : undefined)
+          const r = await buildTurn({ ...b, fork, history: cleanHistory(b.history), ownerMessage: original }, c, ms && !fork ? milestoneBrief(ms) : undefined)
           const text = r.status === 'paused_cap' ? 'Paused: the spending limit is reached. Tap Carry on to go on.' : r.text
           const replyId = await recordMessage(threadId, { parentId: ownerId, job: c.job, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
           return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId, ...(b.planOnly ? { plan: true } : {}) }
