@@ -14,6 +14,8 @@
 - `main` is the only branch. Work on a short branch, run `build-ios.yml` (and `worker.yml` for worker changes) with workflow_dispatch, squash-merge into main, delete the branch. Leave no branches or open pull requests.
 - A push to main builds the IPA and replaces the `ipa-latest` release. Check the IPA's Info.plist (build number, `RocketCommit`) before handing it over.
 - The app runs its build computer from the exact commit it was built from (`RocketCommit`), so worker, skills or template changes need a new IPA. After an update the build computer sets itself up again in under a minute (the owner checked; never say minutes).
+- Never merge a change to `.github/workflows/` while an IPA build is running: the build then publishes its tag on a commit whose workflow files differ from main's, GitHub refuses that (HTTP 403), and the old release is already deleted. If it happens, run `build-ios.yml` on main again. Kiro can't upload release files itself (uploads.github.com isn't reachable with auth).
+- The no-Mac retry (`retry-no-mac.yml`) waits out up to 5 tries in one job; a re-run it starts can't start it again.
 - Kiro's GitHub access can't rename, create or delete repositories. For that, ask the owner to approve a one-time device code (GitHub CLI's client id) and do it with that token in memory only.
 
 ## The app
