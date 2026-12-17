@@ -364,7 +364,8 @@ final class BuildComputer {
     /// Adds exactly this host (never a wildcard) and replaces the build computer's internet rules.
     func allowPreviewHost(_ host: String) async throws {
         let h = host.lowercased()
-        guard !h.contains("*"), h.hasSuffix(".e2b.app") || h.hasSuffix(".e2b.dev") else { throw FriendlyError("That preview address doesn't look right.") }
+        // Only a preview computer's own address (port-sandbox.e2b.app), never a wildcard or another site.
+        guard h.range(of: #"^[0-9]{2,5}-[a-z0-9]{6,64}\.e2b\.(app|dev)$"#, options: .regularExpression) != nil else { throw FriendlyError("That preview address doesn't look right.") }
         guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { throw FriendlyError("Your build computer isn't connected.") }
         if !previewHosts.contains(h) { previewHosts = Array((previewHosts + [h]).suffix(20)) }
         try await E2BAPI(apiKey: key).updateNetwork(id, network)
@@ -587,6 +588,7 @@ final class BuildComputer {
         case "phone_request":
             guard let r = PhoneRequest(obj) else { return }
             ev.text = r.tool == "canvas_file_get" ? "Reading a Canvas file" : r.tool == "canvas_file_put" ? "Adding a file to the Canvas"
+                : r.tool == "preview_network" ? "Starting the project's computer"
                 : r.tool == "github_repos" ? "Looking through your GitHub repositories"
                 : r.tool == "web_fetch" ? Self.webLine(r.input["url"])
                 : "Asking your iPhone (\(r.tool.replacingOccurrences(of: "phone_", with: "").replacingOccurrences(of: "_", with: " ")))"
