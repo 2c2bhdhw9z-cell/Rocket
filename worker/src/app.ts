@@ -1,3 +1,4 @@
+import { gzipSync, gunzipSync } from 'node:zlib'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -801,9 +802,19 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   // Edit, Regenerate, Compact or another phone change that, and the next message goes back to the chat text.
   const workFile = (key: string) => path.join(d.root, 'work', `${key.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120)}.json`)
   const ownerTexts = (h: HMessage[]) => h.flatMap((m) => (m.role === 'user' && m.provenance === 'owner' ? [m.text] : []))
+  /** Also kept in rocket-data (threads/<chat>/work.json.gz), so an app update's new build computer still has it. */
+  const workInData = (key: string) => `threads/${key}/work.json.gz`
+  async function readWork(key: string): Promise<string | undefined> {
+    const local = await fs.readFile(workFile(key), 'utf8').catch(() => undefined)
+    if (local) return local
+    if (!data || !(ID.test(key) || SLUG.test(key))) return undefined
+    try { return gunzipSync(await fs.readFile(path.join(data.dir, workInData(key)))).toString('utf8') } catch { return undefined }
+  }
   async function carriedHistory(key: string, phone: HMessage[]): Promise<HMessage[] | undefined> {
     try {
-      const w = JSON.parse(await fs.readFile(workFile(key), 'utf8')) as { owners: string[]; history: HMessage[] }
+      const raw = await readWork(key)
+      if (!raw) return undefined
+      const w = JSON.parse(raw) as { owners: string[]; history: HMessage[] }
       // The latest 20 owner messages (and summaries) must be the same: a very long chat loses its oldest ones on the way.
       const now = ownerTexts(phone).slice(-20)
       const was = Array.isArray(w.owners) ? w.owners.slice(-20) : []
@@ -814,8 +825,12 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   async function saveWork(key: string, owners: string[], history: HMessage[]) {
     // Photos stay in the project (.rocket/attachments); the saved history keeps a note instead of the picture.
     const slim = history.map((m) => (m.role === 'user' && m.images?.length ? { ...m, images: undefined, text: `${m.text}\n(${m.images.length} photo${m.images.length > 1 ? 's were' : ' was'} attached here)` } : m))
+    const json = JSON.stringify({ owners, history: slim })
     await fs.mkdir(path.dirname(workFile(key)), { recursive: true })
-    await fs.writeFile(workFile(key), JSON.stringify({ owners, history: slim }), { mode: 0o600 })
+    await fs.writeFile(workFile(key), json, { mode: 0o600 })
+    // Saved with the job's rocket-data commit; a giant one stays on this computer only.
+    const gz = gzipSync(Buffer.from(json))
+    if (data && (ID.test(key) || SLUG.test(key)) && gz.length < 8_000_000) await data.apply({ kind: 'write_bytes', file: workInData(key), b64: gz.toString('base64') })
   }
 
   async function buildTurnHere(b: AiRequest & { message: string; history?: HMessage[]; milestoneId?: string; projectNotes?: string; fork?: string; ownerMessage?: string }, c: Parameters<Parameters<typeof startJob>[3]>[0], extraBrief?: string) {
