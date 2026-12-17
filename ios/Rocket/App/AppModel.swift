@@ -60,7 +60,17 @@ final class AppModel {
     var problem: FriendlyError?
     /// Settings is open (your picture or the fuel pill on any main tab opens it).
     var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true
-    var pendingUndo: PendingUndo?
+    /// The Undo bar at the bottom. It goes away by itself after a few seconds, whatever put it there
+    /// (removing a Canvas item never cleared it, so it stayed on screen).
+    var pendingUndo: PendingUndo? {
+        didSet {
+            guard let id = pendingUndo?.id, id != oldValue?.id else { return }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(6))
+                if self?.pendingUndo?.id == id { self?.pendingUndo = nil }
+            }
+        }
+    }
     /// Deletes waiting out their Undo window, kept on the phone so they still happen after a relaunch.
     var pendingDeletes: [PendingDelete] = PendingDeletes.load() { didSet { PendingDeletes.save(pendingDeletes) } }
     var tokenPermissions: TokenPermissions?
