@@ -8,9 +8,16 @@ R="$APP/releases/$C"
 echo "$(date -u +%FT%TZ) updating to $C"
 if [ ! -f "$R/COMMIT" ]; then
   rm -rf "$R.tmp"; mkdir -p "$R.tmp"; cd "$R.tmp"
-  git init -q && git remote add origin https://github.com/2c2bhdhw9z-cell/Rocket.git
-  git fetch -q --depth 1 origin "$C" && git checkout -q FETCH_HEAD
-  cd worker && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error && npm run build --silent && npm prune --omit=dev --loglevel=error
+  git init -q
+  git remote add origin https://github.com/2c2bhdhw9z-cell/Rocket.git
+  git fetch -q --depth 1 origin "$C"
+  git checkout -q FETCH_HEAD
+  cd worker
+  # The service runs with NODE_ENV=production, which would leave out the compiler; the build needs it.
+  NODE_ENV=development npm ci --include=dev --ignore-scripts --no-audit --no-fund --loglevel=error
+  NODE_ENV=development npm run build --silent
+  [ -f dist/main.js ] || { echo "build made no dist/main.js"; exit 1; }
+  npm prune --omit=dev --loglevel=error
   echo "$C" > "$R.tmp/COMMIT"
   rm -rf "$R" && mv "$R.tmp" "$R"
 fi
