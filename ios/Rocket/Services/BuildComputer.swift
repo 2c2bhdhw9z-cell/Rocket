@@ -90,12 +90,22 @@ final class BuildComputer {
 
     var isReady: Bool { status == .ready }
 
+    /// Rocket's own computer on Fly.io (a Sprite), set up ahead of time and baked into the app: nothing to set up
+    /// on the phone. It keeps every project, the AI's installs and its work between chats and updates.
+    static var machineURL: URL? {
+        let s = (Bundle.main.object(forInfoDictionaryKey: "RocketMachineURL") as? String ?? "").trimmingCharacters(in: .whitespaces)
+        return s.hasPrefix("https://") ? URL(string: s) : nil
+    }
+    var onSprite: Bool { Self.machineURL != nil }
+
     // MARK: Set up
 
     /// Rule 50: the build computer never gets a token that can administer repositories.
     func blocker(for app: AppModel) -> String? {
         if app.demo { return nil }
         guard app.token != nil else { return "Sign in to GitHub first." }
+        // The Fly.io computer holds its keys in Fly's vault: the phone only proves it's the owner.
+        if onSprite { return nil }
         // Either sign-in can build: the build computer only ever gets git access for the owner's repos
         // (no GitHub API key there; see BuildComputerNetwork).
         if !Keychain.has(.oneproviderKey) { return "Add your OneProvider key in Settings." }
@@ -120,6 +130,7 @@ final class BuildComputer {
         if case .working = status { return }
         if app.demo { status = .failed("Demo mode: no build computer."); return }
         if let b = blocker(for: app) { status = .failed(b); return }
+        if let url = Self.machineURL { await setUpSprite(app, url: url); return }
         guard let e2bKey = Keychain.get(.e2bKeysProjectKey), let ai = Keychain.get(.oneproviderKey), let gh = app.token?.accessToken else { return }
         let e2b = E2BAPI(apiKey: e2bKey)
         do {
@@ -171,6 +182,49 @@ final class BuildComputer {
             await catchUp(app)
             buildHelpersInBackground()
             removeOldNameLeftoversOnce()
+        } catch {
+            let f = error as? FriendlyError
+            let msg = f?.message ?? error.localizedDescription
+            failureDetail = [msg, f?.detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            status = .failed(msg)
+        }
+    }
+
+    /// Connects to the Fly.io computer: wakes it, pairs (the computer checks the phone's GitHub sign-in with GitHub),
+    /// brings it to this app's version, then opens the data repo and the live events.
+    private func setUpSprite(_ app: AppModel, url: URL) async {
+        guard let gh = app.token?.accessToken else { status = .failed("Sign in to GitHub first."); return }
+        do {
+            failureDetail = nil
+            status = .working("Connecting to your computer…")
+            await loadModels(app)
+            try await waitForHealth()
+            let secret = Self.workerSecret()
+            var req = try request("POST", "/claim")
+            req.setValue(secret, forHTTPHeaderField: "x-rocket-secret")
+            req.setValue(gh, forHTTPHeaderField: "x-github-token")
+            let r = try await URLSessionTransport().send(req)
+            guard r.ok else {
+                throw FriendlyError(r.status == 401 ? "Your computer belongs to another GitHub account. Sign in with \(app.user?.login ?? "the owner's account")." : "Your computer didn't let Rocket connect. Try again.",
+                                    detail: "POST /claim → HTTP \(r.status) \(r.text.prefix(200))")
+            }
+            // The computer runs exactly the code this app was built from; it updates itself when they differ.
+            if Self.commit.count == 40, let st = try? await call("GET", "/status"), (st["commit"] as? String) != Self.commit {
+                status = .working("Updating your computer to this version of Rocket (about a minute)…")
+                if (try? await call("POST", "/update", ["commit": Self.commit])) != nil {
+                    try? await Task.sleep(for: .seconds(8))
+                    for _ in 0..<75 {
+                        if let s = try? await call("GET", "/status"), (s["commit"] as? String) == Self.commit { break }
+                        try? await Task.sleep(for: .seconds(4))
+                    }
+                }
+            }
+            // A restart forgets nothing on the computer, but open each project again so it's surely current.
+            app.openedProjects.removeAll()
+            _ = try await call("POST", "/data/open", ["owner": app.user?.login ?? ""])
+            connectSocket(app)
+            status = .ready
+            await catchUp(app)
         } catch {
             let f = error as? FriendlyError
             let msg = f?.message ?? error.localizedDescription
@@ -239,12 +293,14 @@ final class BuildComputer {
 
     /// Refresh the locked GitHub token after the phone renews it (rule 42).
     func updateGitHubSecret(_ token: String) async {
-        guard let key = Keychain.get(.e2bKeysProjectKey), sandboxId != nil else { return }
+        guard !onSprite, let key = Keychain.get(.e2bKeysProjectKey), sandboxId != nil else { return }
         let e2b = E2BAPI(apiKey: key)
         try? await e2b.putSecret(SecretName.githubBasic, value: Data("x-access-token:\(token)".utf8).base64EncodedString())
     }
 
     func pause() async {
+        // The Fly.io computer sleeps by itself when nothing uses it.
+        if onSprite { socket?.cancel(); status = .notSetUp; return }
         guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
         heartbeat?.cancel()
         socket?.cancel()
@@ -286,7 +342,7 @@ final class BuildComputer {
 
     // MARK: Talking to it
 
-    private var baseURL: URL? { sandbox?.url(port: 8080) }
+    private var baseURL: URL? { Self.machineURL ?? sandbox?.url(port: 8080) }
 
     private func request(_ method: String, _ path: String, _ body: Any? = nil) throws -> URLRequest {
         guard let base = baseURL, let url = URL(string: base.absoluteString + path) else { throw FriendlyError("Your build computer isn't connected.") }
@@ -352,19 +408,20 @@ final class BuildComputer {
 
     /// Re-sends the internet rules (after an AI connection is added or removed).
     func applyNetwork() async throws {
-        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
+        guard !onSprite, let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
         try await E2BAPI(apiKey: key).updateNetwork(id, network)
     }
 
     /// New integration hosts take effect on the running build computer straight away.
     func applyIntegrations(_ file: IntegrationsFile) async throws {
         integrations = file
-        guard let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
+        guard !onSprite, let key = Keychain.get(.e2bKeysProjectKey), let id = sandboxId else { return }
         try await E2BAPI(apiKey: key).updateNetwork(id, network)
     }
 
     /// Adds exactly this host (never a wildcard) and replaces the build computer's internet rules.
     func allowPreviewHost(_ host: String) async throws {
+        if onSprite { return }
         let h = host.lowercased()
         // Only a preview computer's own address (port-sandbox.e2b.app), never a wildcard or another site.
         guard h.range(of: #"^[0-9]{2,5}-[a-z0-9]{6,64}\.e2b\.(app|dev)$"#, options: .regularExpression) != nil else { throw FriendlyError("That preview address doesn't look right.") }
@@ -375,15 +432,17 @@ final class BuildComputer {
 
     @discardableResult
     func call(_ method: String, _ path: String, _ body: Any? = nil) async throws -> [String: Any] {
-        // Opening repos is safe to repeat, so a passing network blip gets two more tries.
-        let retries = (path == "/data/open" || path == "/projects/open") ? 2 : 0
+        // Opening repos is safe to repeat, so a passing network blip gets two more tries. The Fly.io computer can
+        // answer "not answering" (a web page, not Rocket) for a moment while it wakes: that never reached Rocket.
+        let retries = (path == "/data/open" || path == "/projects/open") ? 2 : (onSprite ? 3 : 0)
         var attempt = 0
         while true {
             let r = try await URLSessionTransport().send(try request(method, path, body))
             let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
             if r.status == 409, let host = obj["needsNetwork"] as? String { throw NeedsNetwork(host: host) }
             if r.ok { return obj }
-            if attempt < retries, [500, 502, 503, 504].contains(r.status) {
+            let wakingUp = onSprite && [502, 503].contains(r.status) && obj.isEmpty
+            if attempt < retries, wakingUp || ((path == "/data/open" || path == "/projects/open") && [500, 502, 503, 504].contains(r.status)) {
                 attempt += 1
                 try await Task.sleep(for: .seconds(Double(attempt) * 2))
                 continue
@@ -414,6 +473,7 @@ final class BuildComputer {
     /// While busy, keep the sandbox alive: URL traffic alone doesn't extend E2B's timeout (rule 2).
     private func startHeartbeat(_ e2b: E2BAPI) {
         heartbeat?.cancel()
+        if onSprite { return }
         heartbeat = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))

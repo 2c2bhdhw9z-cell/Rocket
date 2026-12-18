@@ -1,3 +1,4 @@
+import fsSync from 'node:fs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -16,6 +17,7 @@ import { FileTools, toolsFor, MILESTONE_TOOLS, type ToolSpec } from './ai/tools.
 import { actionHash, checkApproval, type ApprovalRequest } from './auth.js'
 import type { Handlers } from './server.js'
 import { NeedsNetwork, type PreviewHost } from './previewHost.js'
+import { shell } from './previewAgent.js'
 import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Roadmap, type Milestone, type RoadmapOp } from './features/roadmap.js'
 import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, checkCommand, checkPassed, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
 import { readProblems } from './features/problems.js'
@@ -140,6 +142,10 @@ export interface AppDeps {
   /** Draws Roadmap card pictures (OneProvider's image model on the build computer). */
   drawPicture?: DrawPicture
   /** Reads a canvas file (a release asset) as text; undefined when it can't. */
+  /** One machine (a Sprite): commands run here in the project folder and the AI gets the bash-first tools. */
+  localCommands?: boolean
+  /** Told when the first job starts and the last one ends (a Sprite holds itself awake meanwhile). */
+  onBusy?: (busy: boolean) => void
   /** Tests only: canvas file bytes without the phone. */
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
   /** Sealed inspector for Canvas files (no keys, no internet). */
@@ -206,6 +212,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const makeModel = d.makeModel ?? aiSdkClient
   const now = d.now ?? Date.now
   const jobs = new Map<string, RunningJob>()
+  let activeJobs = 0
   const queues = new Map<string, Promise<unknown>>() // one build job per project; further jobs queue (rule 24)
   const queued = new Map<string, number>()
   const approvals = new Map<string, ApprovalRequest & { resolve: (ok: boolean) => void }>()
@@ -221,7 +228,11 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     phoneCalls.set(requestId, (a) => { clearTimeout(timer); phoneCalls.delete(requestId); resolve(a) })
     emit({ type: 'phone_request', requestId, tool, input, expiresAt: now() + PHONE_TIMEOUT_MS })
   })
-  const owners = new Map<string, { owner: string; repo: string; branch?: string }>()
+  // Which repository each project is, remembered on disk: a restart (an update, a cold wake on a Sprite) keeps it.
+  const ownersFile = path.join(d.root, 'owners.json')
+  const owners = new Map<string, { owner: string; repo: string; branch?: string }>(
+    (() => { try { return Object.entries(JSON.parse(fsSync.readFileSync(ownersFile, 'utf8'))) as [string, { owner: string; repo: string; branch?: string }][] } catch { return [] } })())
+  const saveOwners = () => fs.mkdir(d.root, { recursive: true }).then(() => fs.writeFile(ownersFile, JSON.stringify(Object.fromEntries(owners)))).catch(() => undefined)
   let data: DataRepo | null = null
   let ownerLogin = ''
   const opt = { allowFileProtocol: d.allowFileProtocol }
@@ -231,6 +242,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   async function openProject(owner: string, repo: string, slug: string, branch?: string) {
     const dir = projectDir(slug)
     owners.set(slug, { owner, repo, branch })
+    void saveOwners()
     try {
       await fs.access(path.join(dir, '.git'))
       await git(dir, ['pull', '-q', '--ff-only'], opt).catch(() => undefined)
@@ -569,6 +581,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const id = randomUUID()
     const job: RunningJob = { id, slug, kind, status: 'queued' }
     jobs.set(id, job)
+    if (++activeJobs === 1) d.onBusy?.(true)
     const emit = (e: object) => d.broadcast({ jobId: id, slug, kind, ...e })
     const ahead = queued.get(slug) ?? 0
     queued.set(slug, ahead + 1)
@@ -625,6 +638,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         emit({ type: 'failed', message, ...worked })
       } finally {
         stoppers.delete(id)
+        if (--activeJobs === 0) d.onBusy?.(false)
         queued.set(slug, (queued.get(slug) ?? 1) - 1)
       }
     })
@@ -694,6 +708,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
   /** `dir`: the project folder the command's file changes are saved into (they go in the reply's commit). */
   const runCommandFor = (slug: string, emit?: (e: object) => void, dir?: string) => async (cmd: string) => {
+    // One machine (a Sprite): the command runs right here, in the project folder, so its changes are already saved.
+    if (d.localCommands) { const r = await shell(cmd, projectDir(slug)); return `exit ${r.code}\n${r.output}` }
     if (!d.previews) return "The project's computer isn't set up (Rocket needs the E2B sandboxes key in Settings → Keys), so the command couldn't run."
     try { await syncForCommand(slug, emit) } catch (e: any) {
       const why = e instanceof NeedsNetwork ? 'Rocket on the phone has to connect it first; keep Rocket open and try the command again.' : String(e?.message ?? e).slice(0, 300)
@@ -848,7 +864,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const r = await quickBuild({
       projectDir: dir, message: b.message, history, images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
       milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
-      approve: c.approve, runCommand: runCommandFor(b.slug, c.emit, dir), onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
+      approve: c.approve, runCommand: runCommandFor(b.slug, c.emit, dir), bashTools: !!d.localCommands, onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected],
       extraTools: [...ctx.extraTools, ...(box ? MILESTONE_TOOLS : [])],
       extraExecute: async (name, input) => (box && name.startsWith("milestone_") ? box.run(name, input) : ctx.extraExecute(name, input)),
