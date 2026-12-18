@@ -215,8 +215,9 @@ async function wrapUp(o: TurnOptions, r: TurnResult): Promise<TurnResult> {
 async function turnLoop(o: TurnOptions): Promise<TurnResult> {
   const now = o.now ?? Date.now
   const started = now()
-  // Real engineering (builds, test runs) takes many steps; the spending limit still applies to every step.
-  const maxTurns = o.maxTurns ?? 150
+  // No limit on a reply's steps or time (the owner's choice, 18 Dec): it works until the job is done or the owner
+  // taps Stop. The spending limit still applies to every step, and 3 broken tool calls in a row still end it.
+  const maxTurns = o.maxTurns ?? Infinity
   const replyBudget = o.replyBudget ?? o.model.replyBudget ?? 8000
   let history = [...o.history]
   let malformedInARow = 0
@@ -238,7 +239,7 @@ async function turnLoop(o: TurnOptions): Promise<TurnResult> {
   if (protTokens > protectedBudget(point)) o.onEvent?.({ type: 'text', text: 'Your Rules, notes and Remember items are getting long; that slows the AI down and costs more.' })
 
   for (let turn = 0; turn < maxTurns; turn++) {
-    if (now() - started > (o.maxMs ?? 90 * 60_000)) return { status: 'stopped_time', text: lastText, history, writes, costUsd }
+    if (now() - started > (o.maxMs ?? Infinity)) return { status: 'stopped_time', text: lastText, history, writes, costUsd }
 
     // Compaction can happen between tool calls inside one reply, but only near the point, and not again until the chat has grown by a fifth of it.
     const size = promptTokens(system, [], history, o.tools)
