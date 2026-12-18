@@ -35,6 +35,8 @@ export interface QuickBuildInput {
   commitSubject?: string
   /** Plan Mode: read and plan only; nothing changes until the owner taps Implement. */
   planOnly?: boolean
+  /** The bash-first tools (bash, write_file, edit_file): files and commands are on the same computer. */
+  bashTools?: boolean
   /** Steering messages for this run (see TurnOptions.inbox). */
   inbox?: () => string[]
 }
@@ -53,7 +55,8 @@ export interface QuickBuildResult extends TurnResult { commitSha?: string }
  */
 export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> {
   const files = new FileTools(i.projectDir)
-  const all = [...toolsFor('build'), ...(i.extraTools ?? [])]
+  // Plan Mode always looks with the read-only file tools; building gets bash when the computer has the files.
+  const all = [...toolsFor('build', { bash: !!i.bashTools && !i.planOnly }), ...(i.extraTools ?? [])]
   // Plan Mode keeps the Roadmap tools: the roadmap is the plan itself, not a change to the app.
   const tools = i.planOnly ? all.filter((t) => (!t.write && READ_ONLY_TOOL.test(t.name)) || t.name.startsWith('milestone_')) : all
   const allowed = new Set(tools.map((t) => t.name))
@@ -78,6 +81,8 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
         case 'search_files': return files.search(input.query, input.dir ?? input.path)
         case 'read_file': return files.read(input.path, input.from)
         case 'write_file': return files.write(input.path, input.content)
+        case 'edit_file': return files.edit(input.path, input.old_text, input.new_text, input.replace_all === true)
+        case 'bash': return i.runCommand(checkCommand(input.command))
         case 'delete_file': return files.remove(input.path)
         case 'run_command': {
           return i.runCommand(checkCommand(input.command))

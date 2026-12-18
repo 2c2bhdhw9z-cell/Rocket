@@ -37,6 +37,20 @@ export const FILE_TOOLS: ToolSpec[] = [
     input: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'], additionalProperties: false } },
 ]
 
+/**
+ * The bash-first set, for a project computer where files and commands are in the same place (a Sprite): bash for
+ * looking, searching, building and testing (the AI writes its own little scripts as it goes), plus two file tools
+ * that make editing reliable. Research (2026) found bash alone does as well as many typed tools, with fewer tokens.
+ */
+export const BASH_TOOLS: ToolSpec[] = [
+  { name: 'bash', description: 'Run a bash command in the project folder on the project\'s own Linux computer (Ubuntu, sudo, internet). Use it for everything: ls, cat, grep, find, git, builds, tests, installs (sudo apt-get install -y …, npm, pip, cargo), and small scripts you write on the spot. A command may run up to 20 minutes; the last 20,000 characters of its output come back. Everything here is saved: files you change in the project folder go into the reply\'s checkpoint.', write: true, noAsk: true,
+    input: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'], additionalProperties: false } },
+  { name: 'write_file', description: 'Create or replace one whole file in the project (path relative to the project folder).', write: true,
+    input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'], additionalProperties: false } },
+  { name: 'edit_file', description: 'Change part of a file: old_text must appear in the file exactly once (copy it with enough lines around it to be unique) and is replaced by new_text. Set replace_all to change every place it appears.', write: true,
+    input: { type: 'object', properties: { path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' }, replace_all: { type: 'boolean' } }, required: ['path', 'old_text', 'new_text'], additionalProperties: false } },
+]
+
 export const MILESTONE_TOOLS: ToolSpec[] = [
   { name: 'milestone_list', description: 'List the roadmap milestones.', write: false, input: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'milestone_add', description: 'Add a milestone card.', write: false,
@@ -67,9 +81,11 @@ export const ALLOWED_COMMANDS: RegExp[] = [
   /^npx tsc --noEmit$/,
 ]
 
-export function toolsFor(mode: 'plan' | 'build'): ToolSpec[] {
+/** `bash`: the bash-first set when building (planning always gets the read-only file tools, which change nothing). */
+export function toolsFor(mode: 'plan' | 'build', opts: { bash?: boolean } = {}): ToolSpec[] {
   const readOnly = FILE_TOOLS.filter((t) => !t.write)
-  return mode === 'plan' ? [...readOnly, ...MILESTONE_TOOLS] : FILE_TOOLS
+  if (mode === 'plan') return [...readOnly, ...MILESTONE_TOOLS]
+  return opts.bash ? BASH_TOOLS : FILE_TOOLS
 }
 
 export class ToolInputError extends Error {}
@@ -87,6 +103,7 @@ export function validateCall(tools: ToolSpec[], name: string, input: unknown): R
     if (!p) throw new ToolInputError(`unexpected field ${k}`)
     if (p.type === 'string' && typeof v !== 'string') throw new ToolInputError(`${k} must be text`)
     if (p.type === 'array' && !Array.isArray(v)) throw new ToolInputError(`${k} must be a list`)
+    if (p.type === 'boolean' && typeof v !== 'boolean') throw new ToolInputError(`${k} must be true or false`)
   }
   return obj
 }
@@ -210,6 +227,19 @@ export class FileTools {
     await fs.mkdir(path.dirname(full), { recursive: true })
     await fs.writeFile(full, content)
     return `wrote ${rel} (${Buffer.byteLength(content)} bytes)`
+  }
+
+  /** Replaces old_text with new_text: once (it must be there exactly once), or everywhere with `all`. */
+  async edit(rel: string, oldText: string, newText: string, all = false): Promise<string> {
+    const full = safeProjectPath(this.root, rel, { forWrite: true })
+    let text: string
+    try { text = await fs.readFile(full, 'utf8') } catch { throw new PathError(`There is no file ${rel}. Use write_file to create it.`) }
+    if (!oldText) throw new ToolInputError('old_text is empty; use write_file to replace a whole file')
+    const count = text.split(oldText).length - 1
+    if (count === 0) throw new ToolInputError(`old_text isn't in ${rel}. Look at the file again (cat or grep) and copy the text exactly, spaces and line breaks included.`)
+    if (count > 1 && !all) throw new ToolInputError(`old_text appears ${count} times in ${rel}. Add lines around it so it appears once, or set replace_all.`)
+    await fs.writeFile(full, all ? text.split(oldText).join(newText) : text.replace(oldText, () => newText))
+    return `edited ${rel} (${all ? `${count} place${count > 1 ? 's' : ''}` : '1 place'})`
   }
 
   async remove(rel: string): Promise<string> {
