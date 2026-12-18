@@ -18,6 +18,14 @@
 - The no-Mac retry (`retry-no-mac.yml`) waits out up to 5 tries in one job; a re-run it starts can't start it again.
 - Kiro's GitHub access can't rename, create or delete repositories. For that, ask the owner to approve a one-time device code (GitHub CLI's client id) and do it with that token in memory only.
 
+## Rocket's computer (Fly.io Sprite), since 18 Dec
+- One persistent Sprite `rocket` in the owner's Fly org `2c2bhdhw9z-privaterelay-appleid-com` (Sprites 1 backend), URL https://rocket-b2jse.sprites.app (public; Rocket's own secret protects it, and pairing needs the owner's GitHub sign-in, checked with GitHub). Baked into the app as `RocketMachineURL` (project.yml): the owner sets nothing up in the app.
+- Keys live in Fly Connectors, never on the machine: `rocket-oneprovider` (CVjcvoXdi-8RxKvYdVQxdQ), `rocket-github-git` (N6Lirky4SQa6wZvVipz_8g, github.com, Basic x-access-token), `rocket-github-api` (IHUwQJ347u9xmxvT5PqN-Q). Gateway: https://api.sprites.dev/v1/gateway/custom_api/<id>/... The worker rewrites api.oneprovider.dev to it (worker/src/sprite.ts) and git remotes use the git gateway.
+- Layout on the Sprite: /home/sprite/rocket/{config.json, releases/<commit>, current → running release, home/ (projects, work), run.sh}; service `rocket` on port 8080. The phone sends its RocketCommit; the worker updates itself with worker/scripts/sprite-update.sh (the RUNNING release's copy runs, so the script must stay correct).
+- The AI gets bash + write_file + edit_file there (commands run in the project folder on the same machine). The Sprite pauses after ~30 s without connections; the worker holds a Tasks-API lease while jobs run.
+- Not on the Sprite yet: web previews and keyed web-API connectors. The old E2B build computer is no longer used.
+- Owner managing Fly: never ask them to set things up in the app; do it ahead of time with a sign-in link they tap.
+
 ## The app
 - Look and layout: `docs/DESIGN.md`. Tab bar Home / Apps / Connectors; Settings opens from the avatar.
 - Home has no ready-made idea buttons (owner turned them down).

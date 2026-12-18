@@ -34,6 +34,8 @@ targets:
       path: Rocket/Resources/Info.plist
       properties:
         CFBundleDisplayName: Rocket
+        # Rocket's own computer on Fly.io, set up ahead of time (nothing to set up on the phone).
+        RocketMachineURL: https://rocket-b2jse.sprites.app
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RocketCommit: $(ROCKET_COMMIT)

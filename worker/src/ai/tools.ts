@@ -43,7 +43,7 @@ export const FILE_TOOLS: ToolSpec[] = [
  * that make editing reliable. Research (2026) found bash alone does as well as many typed tools, with fewer tokens.
  */
 export const BASH_TOOLS: ToolSpec[] = [
-  { name: 'bash', description: 'Run a bash command in the project folder on the project\'s own Linux computer (Ubuntu, sudo, internet). Use it for everything: ls, cat, grep, find, git, builds, tests, installs (sudo apt-get install -y …, npm, pip, cargo), and small scripts you write on the spot. A command may run up to 20 minutes; the last 20,000 characters of its output come back. Everything here is saved: files you change in the project folder go into the reply\'s checkpoint.', write: true, noAsk: true,
+  { name: 'bash', description: 'Run a bash command on the project\'s own Linux computer (Ubuntu, sudo, internet). Every command starts fresh in the project folder (a cd doesn\'t carry over to the next one), so give paths from the project folder. Use it for everything: ls, cat, grep, find, git, builds, tests, installs (sudo apt-get install -y …, npm, pip, cargo), and small scripts you write on the spot. A command may run up to 20 minutes; the last 20,000 characters of its output come back. Everything here is saved: files you change in the project folder go into the reply\'s checkpoint.', write: true, noAsk: true,
     input: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'], additionalProperties: false } },
   { name: 'write_file', description: 'Create or replace one whole file in the project (path relative to the project folder).', write: true,
     input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'], additionalProperties: false } },

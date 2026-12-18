@@ -1,3 +1,4 @@
+import fsSync from 'node:fs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -227,7 +228,11 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     phoneCalls.set(requestId, (a) => { clearTimeout(timer); phoneCalls.delete(requestId); resolve(a) })
     emit({ type: 'phone_request', requestId, tool, input, expiresAt: now() + PHONE_TIMEOUT_MS })
   })
-  const owners = new Map<string, { owner: string; repo: string; branch?: string }>()
+  // Which repository each project is, remembered on disk: a restart (an update, a cold wake on a Sprite) keeps it.
+  const ownersFile = path.join(d.root, 'owners.json')
+  const owners = new Map<string, { owner: string; repo: string; branch?: string }>(
+    (() => { try { return Object.entries(JSON.parse(fsSync.readFileSync(ownersFile, 'utf8'))) as [string, { owner: string; repo: string; branch?: string }][] } catch { return [] } })())
+  const saveOwners = () => fs.mkdir(d.root, { recursive: true }).then(() => fs.writeFile(ownersFile, JSON.stringify(Object.fromEntries(owners)))).catch(() => undefined)
   let data: DataRepo | null = null
   let ownerLogin = ''
   const opt = { allowFileProtocol: d.allowFileProtocol }
@@ -237,6 +242,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   async function openProject(owner: string, repo: string, slug: string, branch?: string) {
     const dir = projectDir(slug)
     owners.set(slug, { owner, repo, branch })
+    void saveOwners()
     try {
       await fs.access(path.join(dir, '.git'))
       await git(dir, ['pull', '-q', '--ff-only'], opt).catch(() => undefined)
