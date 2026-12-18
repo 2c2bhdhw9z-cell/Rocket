@@ -43,6 +43,8 @@ export const MILESTONE_TOOLS: ToolSpec[] = [
     input: { type: 'object', properties: { title: { type: 'string' }, description: { type: 'string' }, glyph_words: { type: 'string' }, icon_name: { type: 'string' }, mockup_brief: { type: 'string' } }, required: ['title', 'description'], additionalProperties: false } },
   { name: 'milestone_update', description: 'Edit a milestone card (never its done status).', write: false,
     input: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, icon_name: { type: 'string' }, mockup_brief: { type: 'string' } }, required: ['id'], additionalProperties: false } },
+  { name: 'milestone_status', description: 'Show progress on the Roadmap: in_progress when you start a milestone, done when everything in its "Done when" is finished and checked (give proof: what you ran or checked and what it showed). Never mark done what is not finished; the owner can change it by hand.', write: false,
+    input: { type: 'object', properties: { id: { type: 'string' }, status: { type: 'string', enum: ['in_progress', 'done', 'pending'] }, proof: { type: 'string' } }, required: ['id', 'status'], additionalProperties: false } },
   { name: 'milestone_delete', description: 'Remove a milestone card.', write: false,
     input: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } },
   { name: 'milestone_reorder', description: 'Reorder milestone cards by id.', write: false,

@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 /**
  * The Roadmap (rules 21-28). Stored per project in rocket-data at projects/<slug>/roadmap.json,
  * in the same snake_case shape the iPhone app reads. The agent reaches it only through milestone
- * tools and can never set done; the owner can set any status by hand (on the phone).
+ * tools; it marks progress with milestone_status (done needs proof of the check), and the owner can set any
+ * status by hand (on the phone).
  */
 export type Status = 'pending' | 'in_progress' | 'done'
 export interface Milestone {
@@ -179,6 +180,17 @@ export class MilestoneToolbox {
         this.ops.push({ op: 'update', id: input.id, fields: { title: input.title, description: input.description, icon_name: input.icon_name ? pickIcon(input.icon_name, '', '') : undefined, mockup_brief: input.mockup_brief } })
         this.counts.updated++
         return `updated ${input.id}`
+      }
+      case 'milestone_status': {
+        const m = this.current.milestones.find((x) => x.id === input.id)
+        if (!m) throw new Error('no milestone with that id')
+        const status = String(input.status)
+        if (!['pending', 'in_progress', 'done'].includes(status)) throw new Error('status is pending, in_progress or done')
+        const proof = String(input.proof ?? '').trim()
+        if (status === 'done' && proof.length < 12) throw new Error('say what you checked and what it showed (proof) before marking it done')
+        this.ops.push({ op: 'status', id: m.id, status: status as Status, done_by: status === 'done' ? 'system' : null })
+        this.counts.updated++
+        return status === 'done' ? `marked ${m.id} done (${proof.slice(0, 200)})` : `marked ${m.id} ${status}`
       }
       case 'milestone_delete': {
         const m = this.current.milestones.find((x) => x.id === input.id)
