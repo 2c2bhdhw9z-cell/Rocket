@@ -24,7 +24,14 @@ export function fixedSecret(s: string): SecretStore {
   return { get: () => s, claim: () => { throw new Error('already set') } }
 }
 
-export function createServer(secrets: string | SecretStore, handlers: Handlers) {
+/**
+ * `verifyOwner`: on a computer anyone can reach (a Sprite with a public URL), pairing needs proof that it's the
+ * owner: the phone's GitHub sign-in, checked with GitHub. A proven owner may pair again (a new install), which
+ * replaces the old secret.
+ */
+export interface ServerOptions { verifyOwner?: (githubToken: string) => Promise<boolean> }
+
+export function createServer(secrets: string | SecretStore, handlers: Handlers, opts: ServerOptions = {}) {
   const store = typeof secrets === 'string' ? fixedSecret(secrets) : secrets
   const sockets = new Set<WebSocket>()
   const server = http.createServer(async (req, res) => {
@@ -33,6 +40,13 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers) 
     if (url.pathname === '/health') return send(200, { ok: true, version: VERSION, claimed: store.get() !== null })
     if (url.pathname === '/claim' && req.method === 'POST') {
       const offered = req.headers['x-rocket-secret']
+      if (opts.verifyOwner) {
+        const gh = req.headers['x-github-token']
+        if (typeof gh !== 'string' || !(await opts.verifyOwner(gh).catch(() => false))) return send(401, { error: 'Sign in to GitHub as this computer\'s owner first.' })
+        if (typeof offered !== 'string' || offered.length < 32) return send(400, { error: 'secret too short' })
+        store.claim(offered)
+        return send(200, { claimed: true })
+      }
       const current = store.get()
       if (current !== null) return secretMatches(offered, current) ? send(200, { claimed: true }) : send(409, { error: 'already claimed' })
       if (typeof offered !== 'string' || offered.length < 32) return send(400, { error: 'secret too short' })

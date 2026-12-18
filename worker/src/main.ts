@@ -6,6 +6,7 @@ import { E2BPreviewHost } from './previewHost.js'
 import { E2BInspector } from './features/inspector.js'
 import { keepTrustFresh } from './trust.js'
 import { oneProviderDrawer } from './features/pictures.js'
+import { readSpriteConfig, routeThroughGateway, ownerCheck, keepAwake, runningCommit, startUpdate } from './sprite.js'
 
 keepTrustFresh()
 
@@ -16,7 +17,10 @@ keepTrustFresh()
  */
 // The template snapshot starts this process before any phone exists, so the connection secret
 // arrives later: the phone claims it once (POST /claim) and it is kept in a 0600 file.
-const home = process.env.ROCKET_HOME ?? '/home/user/rocket'
+// On Rocket's Fly.io computer (a Sprite), config.json says so: AI and git go through Fly's Connectors there.
+const sprite = readSpriteConfig()
+const direct = sprite ? routeThroughGateway(sprite) : fetch
+const home = process.env.ROCKET_HOME ?? (sprite ? path.join(sprite.appDir, 'home') : '/home/user/rocket')
 const secretFile = path.join(path.dirname(home), '.rocket-secret')
 let secret: string | null = process.env.ROCKET_WORKER_SECRET ?? null
 try { secret ??= fs.readFileSync(secretFile, 'utf8').trim() || null } catch { /* not claimed yet */ }
@@ -28,9 +32,14 @@ const port = Number(process.env.PORT ?? 8080)
 let broadcast: (e: unknown) => void = () => {}
 const app = createApp({
   root: home,
-  previews: new E2BPreviewHost(path.join(path.dirname(home), '.rocket-previews.json')),
-  inspector: new E2BInspector(),
-  builtinSkillsDir: '/opt/rocket/skills',
+  previews: sprite ? undefined : new E2BPreviewHost(path.join(path.dirname(home), '.rocket-previews.json')),
+  inspector: sprite ? undefined : new E2BInspector(),
+  builtinSkillsDir: sprite ? path.join(sprite.appDir, 'current', 'skills') : '/opt/rocket/skills',
+  ...(sprite ? {
+    localCommands: true,
+    onBusy: keepAwake(),
+    remote: (owner: string, repo: string) => `${sprite.gitGateway.replace(/\/+$/, '')}/${owner}/${repo}.git`,
+  } : {}),
   drawPicture: oneProviderDrawer(),
   broadcast: (e) => broadcast(e),
   fetchModels: async () => {
@@ -41,9 +50,16 @@ const app = createApp({
 })
 const srv = createServer(secrets, {
   async route(method, path, body) {
-    if (method === 'GET' && path === '/status') return { status: 200, body: { version: VERSION, sandbox: process.env.E2B_SANDBOX_ID ?? null } }
+    if (method === 'GET' && path === '/status') return { status: 200, body: { version: VERSION, sandbox: process.env.E2B_SANDBOX_ID ?? null, machine: sprite ? 'sprite' : 'e2b', commit: sprite ? runningCommit(sprite) : null } }
+    // The phone asks for the commit its app was built from; never while a job is working.
+    if (sprite && method === 'POST' && path === '/update') {
+      if ([...app.jobs.values()].some((j) => j.status === 'running' || j.status === 'queued')) return { status: 409, body: { error: 'Rocket is working on something; it updates after.' } }
+      const commit = String((body as any)?.commit ?? '')
+      if (commit === runningCommit(sprite)) return { status: 200, body: { updating: false, commit } }
+      return startUpdate(sprite, commit) ? { status: 202, body: { updating: true, commit } } : { status: 400, body: { error: 'bad commit' } }
+    }
     return app.route(method, path, body)
   },
-})
+}, sprite ? { verifyOwner: ownerCheck(sprite.owner, direct) } : {})
 broadcast = srv.broadcast
 srv.server.listen(port, () => console.log(`Rocket build computer ${VERSION} on ${port}`))

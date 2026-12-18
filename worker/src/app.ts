@@ -143,6 +143,8 @@ export interface AppDeps {
   /** Reads a canvas file (a release asset) as text; undefined when it can't. */
   /** One machine (a Sprite): commands run here in the project folder and the AI gets the bash-first tools. */
   localCommands?: boolean
+  /** Told when the first job starts and the last one ends (a Sprite holds itself awake meanwhile). */
+  onBusy?: (busy: boolean) => void
   /** Tests only: canvas file bytes without the phone. */
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
   /** Sealed inspector for Canvas files (no keys, no internet). */
@@ -209,6 +211,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const makeModel = d.makeModel ?? aiSdkClient
   const now = d.now ?? Date.now
   const jobs = new Map<string, RunningJob>()
+  let activeJobs = 0
   const queues = new Map<string, Promise<unknown>>() // one build job per project; further jobs queue (rule 24)
   const queued = new Map<string, number>()
   const approvals = new Map<string, ApprovalRequest & { resolve: (ok: boolean) => void }>()
@@ -572,6 +575,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const id = randomUUID()
     const job: RunningJob = { id, slug, kind, status: 'queued' }
     jobs.set(id, job)
+    if (++activeJobs === 1) d.onBusy?.(true)
     const emit = (e: object) => d.broadcast({ jobId: id, slug, kind, ...e })
     const ahead = queued.get(slug) ?? 0
     queued.set(slug, ahead + 1)
@@ -628,6 +632,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         emit({ type: 'failed', message, ...worked })
       } finally {
         stoppers.delete(id)
+        if (--activeJobs === 0) d.onBusy?.(false)
         queued.set(slug, (queued.get(slug) ?? 1) - 1)
       }
     })
