@@ -35,6 +35,8 @@ public struct FlyConnection: Codable, Equatable, Identifiable, Sendable {
     /// A custom connection's address, and which picture it gets (deepseek, openrouter…).
     public var host: String?
     public var logo: String?
+    /// Why an AI provider shows no models ("empty": it lists none for this key yet).
+    public var aiProblem: String?
 
     public init(id: String, provider: String, name: String, account: String? = nil, description: String = "", categories: [String] = [],
                 gatewayBaseUrl: String, manageUrl: String? = nil, ai: Bool = false, rocket: Bool = false) {

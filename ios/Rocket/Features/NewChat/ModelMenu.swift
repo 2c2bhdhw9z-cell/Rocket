@@ -125,6 +125,7 @@ struct ModelMenu: View {
         .padding(.vertical, 12).padding(.horizontal, 6)
         .frame(width: 300)
         .onAppear { freeze() }
+        .task { await model.loadFly(quietly: true) }
         .onChange(of: model.buildComputer.models.count) { _, _ in freeze() }
     }
 

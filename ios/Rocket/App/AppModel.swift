@@ -68,6 +68,7 @@ final class AppModel {
     /// How each AI provider connected through Fly.io is called (by Fly connection id), and why one's models didn't load.
     var flyRoutes: [String: FlyAIRoute] = [:]
     var flyModelProblems: [String: String] = [:]
+    var flyLoadedAt: Date?
     /// Plan Mode for the next new app (Home's message box), before it has a project.
     static let newAppKey = "_new"
     /// The Undo bar at the bottom. It goes away by itself after a few seconds, whatever put it there
@@ -882,8 +883,12 @@ final class AppModel {
         let use = choice?.modelId ?? id
         guard var m = modelPayload(use) else { return }
         if let e = choice?.effort { m["effort"] = e }
-        // A model from a provider connected through Fly.io goes by that provider's own id.
-        if let f = FlyModels.split(use) { m["id"] = f.model }
+        // A model from a provider connected through Fly.io goes by that provider's own id. With no price listed, it
+        // counts as free here rather than at a made-up price (its own site shows what it cost).
+        if let f = FlyModels.split(use) {
+            m["id"] = f.model
+            if m["price"] == nil { m["price"] = ["input": 0, "output": 0] }
+        }
         body["model"] = m
         body["connection"] = connection(for: use)
     }
