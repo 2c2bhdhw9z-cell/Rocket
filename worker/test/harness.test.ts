@@ -94,6 +94,14 @@ describe('harness (rule 14)', () => {
     expect(asked2).toEqual(['delete_file'])
   })
 
+  it('pictures from several tools in one step come after all of that step\'s results', async () => {
+    const seen: HMessage[][] = []
+    const model = scripted([{ toolCalls: [{ id: '1', name: 'read_file', input: { path: 'a.png' } }, { id: '2', name: 'read_file', input: { path: 'b.png' } }] }, { text: 'ok' }], seen)
+    await runTurn({ system: '', protectedParts: [], history: [], tools: toolsFor('build'), model, budget: new Budget(0, 50),
+      execute: async () => ({ text: 'picture', images: [{ mime: 'image/png', b64: 'AA==' }] }) })
+    expect(seen[1].map((m) => m.role)).toEqual(['assistant', 'tool', 'tool', 'user', 'user'])
+  })
+
   it('an approval nobody answered is not a no: the AI is told the owner is away', async () => {
     const seen: HMessage[][] = []
     const model = scripted([{ toolCalls: [{ id: '1', name: 'delete_file', input: { path: 'b.txt' } }] }, { text: 'ok' }], seen)

@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
-import { routeThroughGateway, shapeCatalog, connectorsPrompt, connectorModels, gatewayRoot, type SpriteConfig } from '../src/sprite.js'
+import { routeThroughGateway, shapeCatalog, connectorsPrompt, connectorModels, gatewayRoot, detectCustomAI, type SpriteConfig } from '../src/sprite.js'
+import { inCallOrder } from '../src/ai/providers.js'
 import { SpritePreviewHost } from '../src/spritePreview.js'
 import { createServer } from '../src/server.js'
 import { commandEnv } from '../src/previewAgent.js'
@@ -95,5 +96,39 @@ describe("Rocket's computer on Fly.io", () => {
     // Rocket's own calls (with the secret) never go to the preview.
     expect((await get('/x', { cookie, 'x-rocket-secret': 's'.repeat(40) })).body).toBe('{"api":true}')
     srv.server.close()
+  })
+
+  it("finds the owner's custom connections that are AI providers (any address that lists models), named by what they point at", async () => {
+    const c = shapeCatalog({ available: [], connections: [
+      { id: 'D1', provider: 'custom_api', display_name: 'my-deepseek', base_api_url: 'https://api.deepseek.com', gateway_base_url: 'https://g/custom_api/D1' },
+      { id: 'W1', provider: 'custom_api', display_name: 'weather', base_api_url: 'https://api.weather.example', gateway_base_url: 'https://g/custom_api/W1' },
+      { id: 'AI1', provider: 'custom_api', display_name: 'rocket-oneprovider', base_api_url: 'https://api.oneprovider.dev', gateway_base_url: cfg.aiGateway },
+    ] }, cfg)
+    expect(c.connected.map((x) => [x.name, x.logo ?? null])).toEqual([['DeepSeek', 'deepseek'], ['weather', null], ['rocket-oneprovider', null]])
+    expect(c.more.find((m) => m.key === 'openrouter')?.baseUrl).toBe('https://openrouter.ai/api/v1')
+    const asked: string[] = []
+    const f = (async (u: any) => {
+      asked.push(String(u))
+      if (String(u) === 'https://g/custom_api/D1/models') return new Response('{"data":[{"id":"deepseek-v4.1-pro"}]}')
+      return new Response('{"error":"no"}', { status: 404 })
+    }) as typeof fetch
+    await detectCustomAI(f)(c.connected)
+    expect(c.connected.find((x) => x.id === 'D1')).toMatchObject({ ai: true, aiPath: '' })
+    expect(c.connected.find((x) => x.id === 'W1')?.ai).toBe(false)
+    expect(asked.some((u) => u.includes('AI1'))).toBe(false)
+    const m = await connectorModels(c.connected.find((x) => x.id === 'D1')!, f)
+    expect(m.connection).toMatchObject({ protocol: 'openai', baseURL: 'https://g/custom_api/D1', name: 'DeepSeek' })
+  })
+
+  it('sends tool results right after their call, even when pictures were saved in between', () => {
+    const h: any[] = [
+      { role: 'assistant', text: '', toolCalls: [{ id: 'a', name: 'view_image', input: {} }, { id: 'b', name: 'view_image', input: {} }] },
+      { role: 'tool', toolCallId: 'a', toolName: 'view_image', result: 'x' },
+      { role: 'user', provenance: 'external', text: 'pic a', images: [] },
+      { role: 'tool', toolCallId: 'b', toolName: 'view_image', result: 'y' },
+      { role: 'user', provenance: 'external', text: 'pic b', images: [] },
+      { role: 'assistant', text: 'done' },
+    ]
+    expect(inCallOrder(h).map((m: any) => m.role === 'tool' ? `tool ${m.toolCallId}` : `${m.role} ${m.text}`)).toEqual(['assistant ', 'tool a', 'tool b', 'user pic a', 'user pic b', 'assistant done'])
   })
 })

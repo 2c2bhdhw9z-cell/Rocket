@@ -6,7 +6,7 @@ import { E2BPreviewHost } from './previewHost.js'
 import { E2BInspector } from './features/inspector.js'
 import { keepTrustFresh } from './trust.js'
 import { oneProviderDrawer } from './features/pictures.js'
-import { readSpriteConfig, routeThroughGateway, ownerCheck, keepAwake, runningCommit, startUpdate, gatewayCatalog, gatewayRoot, shapeCatalog, machineInfo } from './sprite.js'
+import { readSpriteConfig, routeThroughGateway, ownerCheck, keepAwake, runningCommit, startUpdate, gatewayCatalog, gatewayRoot, shapeCatalog, machineInfo, detectCustomAI } from './sprite.js'
 import { SpritePreviewHost } from './spritePreview.js'
 
 keepTrustFresh()
@@ -33,6 +33,7 @@ const port = Number(process.env.PORT ?? 8080)
 // Previews on the Sprite run right here, reached through this computer's own address (see spritePreview.ts).
 const spritePreviews = sprite ? new SpritePreviewHost({ projectDir: (slug) => path.join(home, 'projects', slug), logDir: path.join(path.dirname(home), 'previews'), publicUrl: sprite.url }) : undefined
 const catalog = sprite ? gatewayCatalog(sprite, direct) : undefined
+const customAI = detectCustomAI()
 let broadcast: (e: unknown) => void = () => {}
 const app = createApp({
   root: home,
@@ -43,7 +44,11 @@ const app = createApp({
     localCommands: true,
     onBusy: keepAwake(),
     remote: (owner: string, repo: string) => `${sprite.gitGateway.replace(/\/+$/, '')}/${owner}/${repo}.git`,
-    connectors: async (fresh?: boolean) => shapeCatalog(await catalog!(fresh), sprite),
+    connectors: async (fresh?: boolean) => {
+      const c = shapeCatalog(await catalog!(fresh), sprite)
+      await customAI(c.connected)
+      return c
+    },
     gatewayRoot: gatewayRoot(sprite),
   } : {}),
   drawPicture: oneProviderDrawer(),

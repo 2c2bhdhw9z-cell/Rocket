@@ -527,10 +527,43 @@ final class BuildComputer {
     private func connectSocket(_ app: AppModel) {
         guard var req = try? request("GET", "/events") else { return }
         req.url = URL(string: req.url!.absoluteString.replacingOccurrences(of: "https://", with: "wss://"))
+        socket?.cancel(with: .goingAway, reason: nil)
         let task = URLSession.shared.webSocketTask(with: req)
         socket = task
         task.resume()
         receive(task, app)
+        startPing(task, app)
+    }
+
+    @ObservationIgnored private var pinger: Task<Void, Never>?
+
+    /// A connection can die without a word while the app is in the background (iOS suspends it), and then nothing new
+    /// arrives while the job carries on (19 Dec: the chat sat still for 30 minutes while the AI kept working). A ping
+    /// every 15 seconds finds that out; a missed pong reconnects and catches up.
+    private func startPing(_ task: URLSessionWebSocketTask, _ app: AppModel) {
+        pinger?.cancel()
+        pinger = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                guard let self, !Task.isCancelled, self.socket === task, self.status == .ready else { return }
+                let alive = await withTaskGroup(of: Bool.self) { g in
+                    g.addTask { await withCheckedContinuation { c in task.sendPing { c.resume(returning: $0 == nil) } } }
+                    g.addTask { try? await Task.sleep(for: .seconds(10)); return false }
+                    let first = await g.next() ?? false
+                    g.cancelAll()
+                    return first
+                }
+                if !alive, self.socket === task { await self.refreshLive(app); return }
+            }
+        }
+    }
+
+    /// Back in the app (or the connection dropped): a fresh connection, and every running job's steps read back, so the
+    /// chat shows everything that happened while it wasn't looking.
+    func refreshLive(_ app: AppModel) async {
+        guard status == .ready else { return }
+        connectSocket(app)
+        await catchUp(app)
     }
 
     private func receive(_ task: URLSessionWebSocketTask, _ app: AppModel) {
@@ -544,9 +577,11 @@ final class BuildComputer {
                 case .success:
                     self.receive(task, app)
                 case .failure:
-                    // Reconnect after a short wait; jobs keep running on the build computer.
+                    // Reconnect after a short wait; jobs keep running on the build computer. (A connection this phone
+                    // already replaced is left alone.)
+                    guard self.socket === task else { return }
                     try? await Task.sleep(for: .seconds(3))
-                    if self.status == .ready {
+                    if self.status == .ready, self.socket === task {
                         self.connectSocket(app)
                         await self.catchUp(app)
                     }
@@ -573,7 +608,12 @@ final class BuildComputer {
         for (slug, job) in runningJob {
             guard let r = try? await call("GET", "/jobs/\(job)") else { continue }
             let status = r["status"] as? String ?? ""
-            guard ["done", "failed", "stopped"].contains(status), runningJob[slug] == job else { continue }
+            // Still working: show every step it took while the phone wasn't listening.
+            if !["done", "failed", "stopped"].contains(status) {
+                if let steps = ChatStep.list(r["steps"]), runningJob[slug] == job { replaceLiveSteps(slug: slug, job: job, steps: steps) }
+                continue
+            }
+            guard runningJob[slug] == job else { continue }
             var obj = r
             obj["slug"] = slug
             obj["jobId"] = job
@@ -581,6 +621,30 @@ final class BuildComputer {
             if status == "done" { obj["status"] = r["result"] } else { obj["message"] = r["error"] as? String ?? "That didn't work." }
             if let d = try? JSONSerialization.data(withJSONObject: obj), let s = String(data: d, encoding: .utf8) { handle(s, app) }
         }
+    }
+
+    /// The live list for a running job, rebuilt from the job's own step record (questions waiting for you stay).
+    private func replaceLiveSteps(slug: String, job: String, steps: [ChatStep]) {
+        var list = events[slug, default: []]
+        let kept = list.filter { $0.jobId == job && $0.type != "progress" }
+        list.removeAll { $0.jobId == job }
+        jobTools[job] = steps.compactMap { $0.kind == "tool" ? $0.name : nil }
+        for st in steps {
+            var ev = WorkerEvent(type: "progress", text: "", jobId: job)
+            ev.kind = st.kind
+            switch st.kind {
+            case "tool":
+                let tool = st.name ?? ""
+                ev.tool = tool; ev.ok = st.ok ?? true; ev.target = st.target; ev.input = st.input; ev.output = st.output
+                ev.text = RunOutcome.stepLabel(tool: tool, ok: ev.ok)
+            default:
+                ev.text = st.text ?? ""
+            }
+            if ev.kind == "tool" || !ev.text.isEmpty { list.append(ev) }
+        }
+        list.append(contentsOf: kept)
+        if list.count > 400 { list.removeFirst(list.count - 400) }
+        events[slug] = list
     }
 
     private func handle(_ s: String, _ app: AppModel) {

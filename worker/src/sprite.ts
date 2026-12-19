@@ -185,13 +185,78 @@ const NOT_CHAT = new Set(['pinecone', 'jina_ai', 'meshy', 'heygen', 'recraft', '
 export const isAiProvider = (provider: string, categories: string[] = []) =>
   provider in AI_ROUTES || (!NOT_CHAT.has(provider) && categories.some((c) => c === 'ai-inference' || c === 'ai-models'))
 
-export const aiRoute = (provider: string) => AI_ROUTES[provider] ?? { protocol: 'openai' as const, path: '/v1' }
+export const aiRoute = (provider: string, aiPath?: string) =>
+  provider === 'custom_api' ? { protocol: 'openai' as const, path: aiPath ?? '' } : AI_ROUTES[provider] ?? { protocol: 'openai' as const, path: '/v1' }
+
+/** True for an OpenAI-style model list ({data: [{id}]}). */
+function isModelList(j: any): boolean {
+  return Array.isArray(j?.data) && j.data.length > 0 && j.data.every((m: any) => typeof m?.id === 'string')
+}
+
+/**
+ * The owner's custom connections that are AI providers: each one is asked for its model list once (at /models, then
+ * /v1/models, behind the gateway), and remembered. Nothing to tick: any address that lists models counts.
+ */
+export function detectCustomAI(f: typeof fetch = fetch) {
+  // A connection that lists no models is asked again after two minutes (its key may have been fixed since).
+  const seen = new Map<string, { path: string | null; at: number }>()
+  return async (connected: ConnectedEntry[]) => {
+    await Promise.all(connected.filter((c) => c.provider === 'custom_api' && !c.rocket).map(async (c) => {
+      const had = seen.get(c.id)
+      if (!had || (had.path === null && Date.now() - had.at > 120_000)) {
+        let found: string | null = null
+        for (const path of ['', '/v1']) {
+          try {
+            const r = await f(c.gatewayBaseUrl.replace(/\/+$/, '') + path + '/models', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+            if (r.ok && isModelList(await r.json().catch(() => null))) { found = path; break }
+          } catch { /* not an AI provider, or not answering */ }
+        }
+        seen.set(c.id, { path: found, at: Date.now() })
+      }
+      const path = seen.get(c.id)?.path
+      if (typeof path === 'string') { c.ai = true; c.aiPath = path }
+    }))
+    return connected
+  }
+}
 
 export interface ConnectorEntry { provider: string; name: string; description: string; categories: string[]; setupUrl?: string; authKind?: string; ai: boolean; setup?: string }
-export interface ConnectedEntry { id: string; provider: string; name: string; account?: string; description: string; categories: string[]; gatewayBaseUrl: string; manageUrl?: string; ai: boolean; rocket: boolean; usage?: string }
+export interface ConnectedEntry {
+  id: string; provider: string; name: string; account?: string; description: string; categories: string[]; gatewayBaseUrl: string; manageUrl?: string; ai: boolean; rocket: boolean; usage?: string
+  /** A custom connection's own address (custom_api), and the picture to show for it. */
+  host?: string; logo?: string
+  /** A custom connection that answers with a model list: where its OpenAI-style API starts behind the gateway ('' or '/v1'). */
+  aiPath?: string
+}
+
+/**
+ * Well-known AI providers that Fly.io has no ready-made connector for. Each is added as a Fly.io custom connection
+ * (its address and the owner's key, typed in on Fly.io's page); Rocket then finds its models by itself.
+ */
+export const MORE_AI = [
+  { key: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', keysUrl: 'https://openrouter.ai/keys', description: 'Hundreds of models from every maker, one key' },
+  { key: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com', keysUrl: 'https://platform.deepseek.com/api_keys', description: 'DeepSeek models direct' },
+  { key: 'xai', name: 'xAI (Grok)', baseUrl: 'https://api.x.ai/v1', keysUrl: 'https://console.x.ai', description: 'Grok models direct' },
+  { key: 'groq', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', keysUrl: 'https://console.groq.com/keys', description: 'Very fast open models' },
+  { key: 'qwen', name: 'Qwen (Alibaba Cloud)', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', keysUrl: 'https://www.alibabacloud.com/help/en/model-studio/get-api-key', description: 'Qwen models direct' },
+  { key: 'nvidia', name: 'NVIDIA', baseUrl: 'https://integrate.api.nvidia.com/v1', keysUrl: 'https://build.nvidia.com', description: 'Open models on NVIDIA' },
+  { key: 'sambanova', name: 'SambaNova', baseUrl: 'https://api.sambanova.ai/v1', keysUrl: 'https://cloud.sambanova.ai/apis', description: 'Fast open models' },
+  { key: 'chutes', name: 'Chutes', baseUrl: 'https://llm.chutes.ai/v1', keysUrl: 'https://chutes.ai/app/api', description: 'Open models, pay as you go' },
+  { key: 'requesty', name: 'Requesty', baseUrl: 'https://router.requesty.ai/v1', keysUrl: 'https://app.requesty.ai/api-keys', description: 'One key for many providers' },
+  { key: 'hyperbolic', name: 'Hyperbolic', baseUrl: 'https://api.hyperbolic.xyz/v1', keysUrl: 'https://app.hyperbolic.xyz/settings', description: 'Open models' },
+  { key: 'vercel_ai', name: 'Vercel AI Gateway', baseUrl: 'https://ai-gateway.vercel.sh/v1', keysUrl: 'https://vercel.com/dashboard', description: 'One key for many providers' },
+]
+
+/** A custom connection's address told apart: one of MORE_AI, or just its host. */
+function knownCustom(base: string): { name?: string; logo?: string; host?: string } {
+  let host: string | undefined
+  try { host = new URL(base).host.toLowerCase() } catch { return {} }
+  const hit = MORE_AI.find((m) => { try { return new URL(m.baseUrl).host === host } catch { return false } })
+  return hit ? { name: hit.name, logo: hit.key, host } : { host }
+}
 
 /** The gateway's list, cut down to what the phone shows; Rocket's own connectors (its AI key and git) are marked. */
-export function shapeCatalog(raw: any, cfg?: Pick<SpriteConfig, 'aiGateway' | 'gitGateway'>): { available: ConnectorEntry[]; connected: ConnectedEntry[] } {
+export function shapeCatalog(raw: any, cfg?: Pick<SpriteConfig, 'aiGateway' | 'gitGateway'>): { available: ConnectorEntry[]; connected: ConnectedEntry[]; more: typeof MORE_AI } {
   const names = new Map<string, string>()
   const available: ConnectorEntry[] = (Array.isArray(raw?.available) ? raw.available : []).map((a: any) => {
     const provider = String(a.provider ?? '')
@@ -208,16 +273,19 @@ export function shapeCatalog(raw: any, cfg?: Pick<SpriteConfig, 'aiGateway' | 'g
     const categories = Array.isArray(c.categories) ? c.categories.map(String) : []
     const rocket = own.includes(base.replace(/\/+$/, '')) || /^Rocket: /.test(String(c.description ?? ''))
     const account = c.provider_account_name ?? c.username ?? undefined
-    return { id: String(c.id ?? ''), provider, name: names.get(provider) ?? String(c.display_name ?? provider), ...(account ? { account: String(account) } : {}),
+    // A custom connection goes by what it points at (DeepSeek, OpenRouter…) or the name the owner gave it.
+    const custom = provider === 'custom_api' ? knownCustom(String(c.base_api_url ?? '')) : {}
+    const name = provider === 'custom_api' ? (custom.name ?? String(c.display_name ?? c.name ?? custom.host ?? 'Custom API')) : names.get(provider) ?? String(c.display_name ?? provider)
+    return { id: String(c.id ?? ''), provider, name, ...(account ? { account: String(account) } : {}), ...(custom.host ? { host: custom.host } : {}), ...(custom.logo ? { logo: custom.logo } : {}),
       description: String(c.description ?? ''), categories, gatewayBaseUrl: base, manageUrl: typeof c.manage_url === 'string' ? c.manage_url : undefined,
       ai: isAiProvider(provider, categories), rocket, ...(typeof c.usage_snippet === 'string' ? { usage: c.usage_snippet.slice(0, 600) } : {}) }
   }).filter((c: ConnectedEntry) => c.id && c.gatewayBaseUrl)
-  return { available, connected }
+  return { available, connected, more: MORE_AI }
 }
 
 /** The models an AI provider the owner connected through Fly offers, and the connection Rocket's AI calls it with. */
 export async function connectorModels(entry: ConnectedEntry, f: typeof fetch = fetch) {
-  const r0 = aiRoute(entry.provider)
+  const r0 = aiRoute(entry.provider, entry.aiPath)
   const baseURL = entry.gatewayBaseUrl.replace(/\/+$/, '') + r0.path
   const headers: Record<string, string> = { accept: 'application/json' }
   if (r0.protocol === 'anthropic') headers['anthropic-version'] = '2023-06-01'

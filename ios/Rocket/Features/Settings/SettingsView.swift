@@ -108,12 +108,14 @@ struct SettingsSheet: View {
                         RKRow(icon: "cpu", title: "Build computer", value: buildStatus)
                     }
                     .accessibilityIdentifier("buildComputerRow")
-                    RKDivider()
-                    NavigationLink(value: SettingsRoute.supabase) {
-                        RKRow(icon: "cylinder.split.1x2", title: "Supabase",
-                              value: model.supabaseProject != nil ? "rocket-apps" : (model.demo || Keychain.has(.supabaseToken)) ? "Connected" : "Not set")
+                    // Supabase is a connector now (Connectors › Supabase); the old page only shows for a token saved before.
+                    if Keychain.has(.supabaseToken) {
+                        RKDivider()
+                        NavigationLink(value: SettingsRoute.supabase) {
+                            RKRow(icon: "cylinder.split.1x2", title: "Supabase", value: model.supabaseProject != nil ? "rocket-apps" : "Connected")
+                        }
+                        .accessibilityIdentifier("supabaseTile")
                     }
-                    .accessibilityIdentifier("supabaseTile")
                 }
 
                 RKGroup {

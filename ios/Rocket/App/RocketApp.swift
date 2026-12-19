@@ -36,7 +36,8 @@ struct RocketApp: App {
                     // Back from approving in Safari: ask GitHub for the token right away.
                     if phase == .active { model.checkSignInNow() }
                     // Back from the background: pick up any run that ended while the connection was asleep.
-                    if phase == .active, !model.demo, !model.buildComputer.runningJob.isEmpty { Task { await model.buildComputer.catchUp(model) } }
+                    // A fresh live connection too: the old one may have died silently while the phone was locked.
+                    if phase == .active, !model.demo, !model.buildComputer.runningJob.isEmpty { Task { await model.buildComputer.refreshLive(model) } }
                 }
         }
     }

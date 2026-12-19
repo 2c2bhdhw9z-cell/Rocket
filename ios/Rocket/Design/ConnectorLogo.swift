@@ -8,24 +8,33 @@ struct ConnectorLogo: View {
     var provider: String
     var name: String
     var size: CGFloat = 40
+    /// For a custom connection: what it points at (deepseek, openrouter…), which picks the picture.
+    var logo: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(Appearance.self) private var appearance
 
+    /// The asset to draw: the service's own logo, else a model maker's mark (DeepSeek, xAI, Qwen…).
+    private var asset: String? {
+        for n in [logo.map { "cx-\($0)" }, "cx-\(provider)", logo.map { "logo-\($0)" }].compactMap({ $0 }) where UIImage(named: n) != nil { return n }
+        return nil
+    }
+
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
-        let image = UIImage(named: "cx-\(provider)")
-        let mark = image?.renderingMode == .alwaysTemplate
+        let name = asset
+        let mark = name.flatMap { UIImage(named: $0) }?.renderingMode == .alwaysTemplate || name?.hasPrefix("logo-") == true
         let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
         ZStack {
-            shape.fill(image != nil && !mark ? Color.white : t.text.opacity(t.dark ? 0.1 : 0.06))
-            if image != nil {
-                Image("cx-\(provider)")
+            shape.fill(name != nil && !mark ? Color.white : t.text.opacity(t.dark ? 0.1 : 0.06))
+            if let name {
+                Image(name)
+                    .renderingMode(mark ? .template : .original)
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(t.text)
                     .padding(size * 0.2)
             } else {
-                Text(String(name.prefix(1)).uppercased())
+                Text(String(self.name.prefix(1)).uppercased())
                     .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
                     .foregroundStyle(t.text)
             }

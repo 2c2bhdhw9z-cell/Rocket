@@ -150,7 +150,7 @@ export interface AppDeps {
   /** Tests only: canvas file bytes without the phone. */
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
   /** Fly's connector catalog as this computer sees it (a Sprite): what can be connected and what is. */
-  connectors?: (fresh?: boolean) => Promise<{ available: ConnectorEntry[]; connected: ConnectedEntry[] }>
+  connectors?: (fresh?: boolean) => Promise<{ available: ConnectorEntry[]; connected: ConnectedEntry[]; more?: unknown[] }>
   /** The gateway's root, for the AI's connectors section. */
   gatewayRoot?: string
   /** Sealed inspector for Canvas files (no keys, no internet). */

@@ -14,6 +14,8 @@ struct AIProvidersPage: View {
     @State private var refreshing = false
     @State private var awaitingReturn = false
     @State private var opened: FlyConnection?
+    /// Adding a provider Fly.io has no ready-made connector for (nil provider: any other one).
+    @State private var addingCustom: CustomChoice?
 
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
@@ -56,6 +58,17 @@ struct AIProvidersPage: View {
                         }
                         RKFootnote("Connect opens Fly.io, where you paste that provider's key once. The key stays with Fly.io; Rocket's computer uses the provider through Fly.io and never holds it. Its models then show up in the model menu.")
                     }
+                    // Providers Fly.io has no ready-made connector for, and any other one (any OpenAI-style address).
+                    TKCaps("More providers")
+                    RKGroup {
+                        ForEach(c.moreToAdd) { m in
+                            Button { addingCustom = CustomChoice(provider: m) } label: { moreRow(t, m.key, m.name, m.description) }
+                                .buttonStyle(.plain)
+                            RKDivider(inset: 70)
+                        }
+                        Button { addingCustom = CustomChoice(provider: nil) } label: { moreRow(t, "custom_api", "Other provider", "Any AI service with an OpenAI-style address") }
+                            .buttonStyle(.plain)
+                    }
                 } else if let p = model.flyProblem {
                     Label(p, systemImage: "exclamationmark.triangle.fill").tkFont(14).foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
@@ -93,6 +106,9 @@ struct AIProvidersPage: View {
             Task { await model.loadFly() }
         }
         .sheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
+        .sheet(item: $addingCustom, onDismiss: { Task { await model.loadFly() } }) { choice in
+            CustomProviderSheet(provider: choice.provider, setupUrl: model.flyCatalog?.customSetupUrl) { awaitingReturn = true }
+        }
         .sheet(isPresented: $changingKey) {
             NavigationStack {
                 KeysForm(buttonTitle: "Save key", onSaved: { changingKey = false })
@@ -120,13 +136,28 @@ struct AIProvidersPage: View {
         let count = model.buildComputer.flyModels.filter { FlyModels.split($0.id)?.connection == p.id }.count
         let line = model.flyModelProblems[p.id] ?? (count > 0 ? "\(count) models in the model menu" : "Reading its models…")
         return HStack(spacing: 14) {
-            ConnectorLogo(provider: p.provider, name: p.name)
+            ConnectorLogo(provider: p.provider, name: p.name, logo: p.logo)
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.name).tkFont(16, weight: .medium).foregroundStyle(t.text).lineLimit(1)
                 Text(line).tkFont(13).foregroundStyle(model.flyModelProblems[p.id] == nil ? t.secondary : Color.orange).lineLimit(2)
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
+        }
+        .padding(.horizontal, 14).frame(minHeight: 66).contentShape(Rectangle())
+    }
+
+    private func moreRow(_ t: TK, _ key: String, _ name: String, _ about: String) -> some View {
+        HStack(spacing: 14) {
+            ConnectorLogo(provider: key, name: name, logo: key)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).tkFont(16, weight: .medium).foregroundStyle(t.text).lineLimit(1)
+                Text(about).tkFont(13).foregroundStyle(t.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            Text("Add").tkFont(13, weight: .semibold).foregroundStyle(t.text)
+                .padding(.horizontal, 13).frame(minHeight: 32)
+                .background(Capsule().fill(t.text.opacity(t.dark ? 0.12 : 0.07)))
         }
         .padding(.horizontal, 14).frame(minHeight: 66).contentShape(Rectangle())
     }
@@ -152,5 +183,86 @@ struct AIProvidersPage: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Connect \(p.name)")
+    }
+}
+
+struct CustomChoice: Identifiable {
+    var provider: MoreAIProvider?
+    var id: String { provider?.key ?? "other" }
+}
+
+/// Adding an AI provider as a Fly.io custom connection: Rocket copies its address, Fly.io's page takes the address and
+/// your key (the key stays with Fly.io), and back in Rocket its models show up by themselves.
+struct CustomProviderSheet: View {
+    let provider: MoreAIProvider?
+    let setupUrl: String?
+    var opened: () -> Void
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var copied = false
+
+    var body: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
+        let name = provider?.name ?? "your provider"
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 14) {
+                        ConnectorLogo(provider: provider?.key ?? "custom_api", name: provider?.name ?? "Other", size: 52, logo: provider?.key)
+                        Text(provider?.name ?? "Other provider").tkFont(20, weight: .semibold).foregroundStyle(t.text)
+                        Spacer(minLength: 0)
+                    }
+                    if provider == nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Its address").tkFont(14, weight: .medium).foregroundStyle(t.secondary)
+                            TextField("https://api.example.com/v1", text: $address)
+                                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .tkFont(16).padding(.horizontal, 14).frame(minHeight: 48)
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(t.raised))
+                            Text("The address its OpenAI-style API starts with (it's in the provider's API docs).").tkFont(12).foregroundStyle(t.secondary)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        step(t, 1, provider?.keysUrl == nil ? "Have your \(name) key ready." : "Copy your \(name) key.")
+                        step(t, 2, "On Fly.io, paste the address Rocket copied as the Base URL, and your key as the token. Leave the rest as it is and save.")
+                        step(t, 3, "Come back to Rocket. Its models show up in the model menu by themselves.")
+                    }
+                    if let k = provider?.keysUrl, let u = URL(string: k) {
+                        Button { openURL(u) } label: { Label("Get my \(name) key", systemImage: "key") }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                    Button {
+                        let base = (provider?.baseUrl ?? address).trimmingCharacters(in: .whitespacesAndNewlines)
+                        UIPasteboard.general.string = base
+                        copied = true
+                        guard let raw = setupUrl, var c = URLComponents(string: raw) else { return }
+                        // Fly.io may fill these in itself; either way the address is on the clipboard.
+                        c.queryItems = (c.queryItems ?? []) + [URLQueryItem(name: "base_api_url", value: base), URLQueryItem(name: "name", value: "rocket-ai-\(provider?.key ?? URL(string: base)?.host ?? "custom")")]
+                        if let u = c.url { opened(); openURL(u) }
+                    } label: { Label(copied ? "Address copied. Open Fly.io" : "Copy the address and open Fly.io", systemImage: "arrow.up.right") }
+                        .buttonStyle(AccentButtonStyle(enabled: provider != nil || address.hasPrefix("https://")))
+                        .disabled(provider == nil && !address.hasPrefix("https://"))
+                    Text("The key stays with Fly.io. Rocket's computer uses \(name) through Fly.io and never holds it.")
+                        .tkFont(13).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(20)
+            }
+            .navigationTitle("Add \(provider?.name ?? "a provider")")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .tkOpaqueSheet()
+        }
+        .presentationDetents([.large])
+    }
+
+    private func step(_ t: TK, _ n: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(n)").tkFont(13, weight: .bold).foregroundStyle(t.text)
+                .frame(width: 26, height: 26).background(Circle().fill(t.text.opacity(0.1)))
+            Text(text).tkFont(15).foregroundStyle(t.text.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
