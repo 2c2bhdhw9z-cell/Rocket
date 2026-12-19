@@ -64,6 +64,8 @@ struct UsagePopover: View {
             .accessibilityIdentifier("planModeToggle")
             Divider()
             FuelGauge(fuel: model.prepaidFuel)
+            // A new app on Home has no chat yet, so no context window to show.
+            if slug != AppModel.newAppKey {
             Divider()
             Button { path = ["context"] } label: {
                 HStack {
@@ -76,6 +78,7 @@ struct UsagePopover: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("contextWindowRow")
+            }
         }
         .padding(18)
     }

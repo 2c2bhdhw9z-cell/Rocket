@@ -90,7 +90,8 @@ extension AppModel {
 
     /// Notes what's running in both E2B projects and prices it (an estimate: E2B has no balance API).
     func refreshE2BCredit() async {
-        guard !demo else { return }
+        // Rocket's computer on Fly.io isn't on E2B: nothing to count (and no E2B warning).
+        guard !demo, !BuildComputer.machineURLSet else { return }
         var running: [E2BCreditLedger.Running] = []
         for item in [Keychain.Item.e2bKeysProjectKey, .e2bSandboxesProjectKey] {
             if let k = Keychain.get(item), let r = try? await E2BAPI(apiKey: k).runningForCredit() { running += r }

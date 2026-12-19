@@ -2,7 +2,7 @@ import SwiftUI
 import RocketCore
 
 /// The pages inside Settings.
-enum SettingsRoute: Hashable { case appearance, keys, github, buildComputer, connectors, allowances, backup }
+enum SettingsRoute: Hashable { case appearance, keys, aiProviders, github, buildComputer, connectors, skills, phone, supabase, allowances, backup }
 
 /// Settings, laid out like the reference apps: you and your fuel at the top, then short groups of rows that
 /// each open their own page, then Sign out. Opened from your picture or the fuel pill on any main tab.
@@ -18,7 +18,7 @@ struct SettingsSheet: View {
     static var firstRoute: [SettingsRoute] {
         switch LaunchOptions.screen {
         case "settings-allowances": return [.allowances]
-        case "settings-keys": return [.keys]
+        case "settings-keys": return [.aiProviders]
         case "settings-appearance": return [.appearance]
         default: return []
         }
@@ -32,10 +32,13 @@ struct SettingsSheet: View {
             .navigationDestination(for: SettingsRoute.self) { r in
                 switch r {
                 case .appearance: AppearancePage()
-                case .keys: KeysPage()
+                case .keys, .aiProviders: AIProvidersPage()
                 case .github: GitHubPage()
                 case .buildComputer: BuildComputerPage()
                 case .connectors: IntegrationsView()
+                case .skills: SkillsPage()
+                case .phone: PhonePage()
+                case .supabase: SupabasePage()
                 case .allowances: AllowancesPage()
                 case .backup: BackupPage()
                 }
@@ -43,6 +46,7 @@ struct SettingsSheet: View {
         }
         .environment(\.rkOnSheet, true)
         .task { await model.loadIntegrations() }
+        .task { if model.flyCatalog == nil { await model.loadFly() } }
         .presentationDetents([.large])
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)
@@ -50,7 +54,7 @@ struct SettingsSheet: View {
         .confirmationDialog("Sign out of GitHub on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { dismiss(); model.signOut() }
         } message: {
-            Text("Your projects stay in your GitHub account. Your AI and E2B keys stay on this iPhone.")
+            Text(BuildComputer.machineURLSet ? "Your projects stay in your GitHub account and on Rocket's computer. Your OneProvider key stays on this iPhone." : "Your projects stay in your GitHub account. Your AI and E2B keys stay on this iPhone.")
         }
     }
 
@@ -72,11 +76,30 @@ struct SettingsSheet: View {
                 }
                 .padding(.top, 4)
 
+                // Each its own page (the owner asked, 19 Dec): where the AI comes from, what it can reach, what it knows.
                 RKGroup {
-                    NavigationLink(value: SettingsRoute.keys) {
-                        RKRow(icon: "key", title: "Keys", value: keysValue, valueColor: keysMissing ? Color.orange : nil)
+                    NavigationLink(value: SettingsRoute.aiProviders) {
+                        RKRow(icon: "sparkles", title: "AI providers", value: providersValue, valueColor: keysMissing ? Color.orange : nil)
                     }
+                    .accessibilityIdentifier("aiProvidersRow")
                     RKDivider()
+                    NavigationLink(value: SettingsRoute.connectors) {
+                        RKRow(icon: "puzzlepiece.extension", title: "Connectors", value: connectorsValue)
+                    }
+                    .accessibilityIdentifier("connectorsRow")
+                    RKDivider()
+                    NavigationLink(value: SettingsRoute.skills) {
+                        RKRow(icon: "wand.and.stars", title: "Skills", value: model.skills.isEmpty ? nil : "\(model.skills.count)")
+                    }
+                    .accessibilityIdentifier("skillsRow")
+                    RKDivider()
+                    NavigationLink(value: SettingsRoute.phone) {
+                        RKRow(icon: "iphone", title: "On this iPhone", value: PhoneGroup.on.isEmpty ? "Off" : "\(PhoneGroup.on.count) on")
+                    }
+                    .accessibilityIdentifier("phoneRow")
+                }
+
+                RKGroup {
                     NavigationLink(value: SettingsRoute.github) {
                         RKRow(logo: "logo-github", title: "GitHub", value: model.user?.login)
                     }
@@ -86,9 +109,11 @@ struct SettingsSheet: View {
                     }
                     .accessibilityIdentifier("buildComputerRow")
                     RKDivider()
-                    NavigationLink(value: SettingsRoute.connectors) {
-                        RKRow(icon: "puzzlepiece.extension", title: "Connectors", value: model.integrations.items.isEmpty ? nil : "\(model.integrations.items.count)")
+                    NavigationLink(value: SettingsRoute.supabase) {
+                        RKRow(icon: "cylinder.split.1x2", title: "Supabase",
+                              value: model.supabaseProject != nil ? "rocket-apps" : (model.demo || Keychain.has(.supabaseToken)) ? "Connected" : "Not set")
                     }
+                    .accessibilityIdentifier("supabaseTile")
                 }
 
                 RKGroup {
@@ -145,6 +170,17 @@ struct SettingsSheet: View {
         if model.demo { return "All saved" }
         let missing = (BuildComputer.machineURLSet ? [Keychain.Item.oneproviderKey] : [.oneproviderKey, .e2bKeysProjectKey]).filter { !Keychain.has($0) }.count
         return missing == 0 ? "All saved" : "\(missing) missing"
+    }
+
+    private var providersValue: String {
+        if keysMissing { return keysValue }
+        let more = model.flyCatalog?.yourAIProviders.count ?? 0
+        return more > 0 ? "OneProvider + \(more)" : "OneProvider"
+    }
+
+    private var connectorsValue: String? {
+        let n = (model.flyCatalog?.yourServices.count ?? 0) + model.integrations.items.count
+        return n > 0 ? "\(n) connected" : nil
     }
 
     private var grantsValue: String {
@@ -414,31 +450,72 @@ struct BackupPage: View {
     }
 }
 
-/// The build computer: its state, what E2B credit is left, and Pause.
+/// The build computer: its state and, on Rocket's computer on Fly.io, what it is. (E2B's credit and Pause only for an E2B one.)
 struct BuildComputerPage: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @State private var reconnecting = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 BuildComputerCard(alwaysShow: true)
-                E2BCreditCard()
-                HStack(spacing: 10) {
-                    Button { Task { await model.buildComputer.loadModels(model) } } label: { Label("Refresh models", systemImage: "arrow.clockwise") }
-                        .buttonStyle(SecondaryButtonStyle())
-                    if model.buildComputer.isReady {
-                        Button { Task { await model.buildComputer.pause() } } label: { Label("Pause", systemImage: "pause") }
-                            .buttonStyle(SecondaryButtonStyle())
+                if model.buildComputer.onSprite {
+                    RKGroup {
+                        RKRow(icon: "cloud", title: "Where", value: "Fly.io", accessory: .plain)
+                        RKDivider()
+                        RKRow(icon: "cpu", title: "Size", value: sizeLine, accessory: .plain)
+                        RKDivider()
+                        RKRow(icon: "internaldrive", title: "Room", value: diskLine, accessory: .plain)
+                        RKDivider()
+                        RKRow(icon: "terminal", title: "System", value: model.buildComputer.machine?.os ?? "…", accessory: .plain)
+                        RKDivider()
+                        RKRow(icon: "number", title: "Rocket on it", value: versionLine, accessory: .plain)
                     }
+                    Button {
+                        reconnecting = true
+                        Task { await model.retryBuildComputer(); await model.buildComputer.loadMachine(); reconnecting = false }
+                    } label: {
+                        if reconnecting { ProgressView() } else { Label("Reconnect", systemImage: "arrow.triangle.2.circlepath") }
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(reconnecting)
+                    .padding(.top, 6)
+                    RKFootnote("Your own computer: it keeps every project, everything the AI installed and its work between chats and updates. It sleeps when nothing is using it and wakes when you send a message.")
+                } else {
+                    E2BCreditCard()
+                    HStack(spacing: 10) {
+                        Button { Task { await model.buildComputer.loadModels(model) } } label: { Label("Refresh models", systemImage: "arrow.clockwise") }
+                            .buttonStyle(SecondaryButtonStyle())
+                        if model.buildComputer.isReady {
+                            Button { Task { await model.buildComputer.pause() } } label: { Label("Pause", systemImage: "pause") }
+                                .buttonStyle(SecondaryButtonStyle())
+                        }
+                    }
+                    .padding(.top, 6)
+                    RKFootnote("It pauses itself when you're not building, and wakes up when you send a message.")
                 }
-                .padding(.top, 6)
-                RKFootnote("It pauses itself when you're not building, and wakes up when you send a message.")
             }
             .padding(16)
         }
         .scrollIndicators(.hidden)
         .pageHeader("Build computer", leading: .back)
+        .task { await model.buildComputer.loadMachine() }
+    }
+
+    private var sizeLine: String {
+        guard let m = model.buildComputer.machine, let c = m.cpus, let g = m.memoryGB else { return "…" }
+        return "\(c) CPUs · \(g) GB memory"
+    }
+
+    private var diskLine: String {
+        guard let m = model.buildComputer.machine, let f = m.diskFreeGB, let tot = m.diskTotalGB else { return "…" }
+        return "\(f) GB free of \(tot) GB"
+    }
+
+    private var versionLine: String {
+        guard let c = model.buildComputer.machine?.commit, !c.isEmpty else { return "…" }
+        return c == BuildComputer.commit ? "This version" : String(c.prefix(7))
     }
 }
 

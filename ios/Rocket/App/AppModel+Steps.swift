@@ -304,7 +304,10 @@ extension AppModel {
             for _ in 0..<3 {
                 do {
                     let r = try await buildComputer.call("POST", "/projects/\(slug)/preview")
-                    if let u = (r["url"] as? String).flatMap(URL.init(string:)) { previewURLs[slug] = u; previewState[slug] = nil; return }
+                    // Rocket's computer on Fly.io may answer with a path on its own address.
+                    if let s = r["url"] as? String, let u = URL(string: s, relativeTo: BuildComputer.machineURL)?.absoluteURL, u.scheme == "https" {
+                        previewURLs[slug] = u; previewState[slug] = nil; return
+                    }
                 } catch let e as BuildComputer.NeedsNetwork {
                     // Rule 2: add exactly this preview's host to the build computer's internet rules, then ask again.
                     previewState[slug] = "Connecting the preview…"

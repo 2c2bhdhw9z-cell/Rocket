@@ -31,7 +31,7 @@ struct DeleteAllSheet: View {
                     Section {
                         ForEach(plan.lines, id: \.self) { Label($0, systemImage: "trash").font(.subheadline) }
                     } header: { Text("This deletes") } footer: {
-                        Text("It can't be undone. Your GitHub, E2B, OneProvider and Supabase accounts stay; only what Rocket made in them goes. Keys you made at those services stay valid until you remove them there.")
+                        Text("It can't be undone. Your GitHub, \(BuildComputer.machineURLSet ? "Fly.io" : "E2B"), OneProvider and Supabase accounts stay; only what Rocket made in them goes. Keys you made at those services stay valid until you remove them there.")
                     }
                     Section {
                         TextField("Type \(WipePlan.confirmWord) to confirm", text: $typed)

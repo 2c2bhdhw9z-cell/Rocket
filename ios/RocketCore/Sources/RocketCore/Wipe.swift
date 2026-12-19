@@ -10,15 +10,17 @@ public struct WipePlan: Equatable, Sendable {
     public var siteRepo: String?
     public var secrets: [String]
     public var supabaseRef: String?
+    /// Rocket's computer on Fly.io: its copies of the projects, chats' work and installs are cleared (the computer stays).
+    public var flyComputer = false
 
     public static let siteDescription = "Apps made with Rocket"
 
     /// Only Rocket's own repositories: rocket-data, each project's repo, and the Pages site if Rocket made it.
-    public static func make(login: String, projects: [Project], siteDescription: String?, secretNames: [String], supabaseRef: String?) -> WipePlan {
+    public static func make(login: String, projects: [Project], siteDescription: String?, secretNames: [String], supabaseRef: String?, flyComputer: Bool = false) -> WipePlan {
         var seen = Set<String>()
         let repos = ([RocketDataRepo.name] + projects.map(\.repo)).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
         let site = siteDescription == Self.siteDescription ? "\(login.lowercased()).github.io" : nil
-        return WipePlan(repos: repos, siteRepo: site, secrets: secretNames.filter { $0.hasPrefix("rocket_") }.sorted(), supabaseRef: supabaseRef)
+        return WipePlan(repos: repos, siteRepo: site, secrets: secretNames.filter { $0.hasPrefix("rocket_") }.sorted(), supabaseRef: supabaseRef, flyComputer: flyComputer)
     }
 
     public var allRepos: [String] { repos + (siteRepo.map { [$0] } ?? []) }
@@ -28,7 +30,8 @@ public struct WipePlan: Equatable, Sendable {
         var l = ["\(allRepos.count) GitHub \(allRepos.count == 1 ? "repository" : "repositories") with their files and versions: " + allRepos.joined(separator: ", ")]
         if siteRepo != nil { l.append("Your published apps (the github.io site Rocket made)") }
         if supabaseRef != nil { l.append("The rocket-apps database and everything in it") }
-        l.append("\(secrets.count) locked \(secrets.count == 1 ? "key" : "keys") on E2B and every Rocket computer there")
+        if flyComputer { l.append("Everything on Rocket's computer on Fly.io: its copies of your projects, the chats' work and the app previews") }
+        if !flyComputer || !secrets.isEmpty { l.append("\(secrets.count) locked \(secrets.count == 1 ? "key" : "keys") on E2B and every Rocket computer there") }
         l.append("Everything Rocket keeps on this iPhone: keys, settings and the offline copy")
         return l
     }

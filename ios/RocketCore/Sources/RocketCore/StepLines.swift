@@ -24,8 +24,15 @@ public enum StepLines {
         case "write_migration": return ("Changed the database", "cylinder")
         case "milestone_list": return ("Checked the roadmap", "map")
         case "milestone_add", "milestone_update", "milestone_delete", "milestone_reorder": return ("Updated the roadmap", "map")
-        case "canvas_list", "canvas_open", "canvas_search", "canvas_compare": return ("Looked at the Canvas", "square.on.square")
-        case "canvas_add", "canvas_update", "canvas_remove", "canvas_tidy", "canvas_copy_to_project": return ("Changed the Canvas", "square.on.square")
+        // Each Canvas step says what happened to which card (the owner asked, 19 Dec): the card's title follows.
+        case "canvas_list", "canvas_search": return ("Looked at the Canvas", "square.on.square")
+        case "canvas_open", "canvas_compare": return ("Opened on the Canvas", "square.on.square")
+        case "canvas_add": return ("Added to the Canvas", "plus.square.on.square")
+        case "canvas_remove": return ("Removed from the Canvas", "minus.square")
+        case "canvas_update": return ("Changed on the Canvas", "square.on.square")
+        case "canvas_tidy": return ("Tidied the Canvas", "square.grid.2x2")
+        case "canvas_copy_to_project": return ("Copied from the Canvas", "square.and.arrow.down")
+        case "view_image": return ("Looked at", "photo")
         default:
             if tool.hasPrefix("phone_") { return (RunOutcome.stepLabel(tool: tool, ok: true), "iphone") }
             return (RunOutcome.stepLabel(tool: tool, ok: true), "puzzlepiece.extension")
@@ -34,7 +41,7 @@ public enum StepLines {
 
     /// Tool steps whose target is better left out (it repeats the verb, or is an id nobody reads).
     public static func showsTarget(tool: String) -> Bool {
-        !tool.hasPrefix("milestone_") && !tool.hasPrefix("canvas_") && tool != "checklist_write"
+        !tool.hasPrefix("milestone_") && !["canvas_list", "canvas_search", "canvas_tidy"].contains(tool) && tool != "checklist_write"
     }
 
     /// "Thought 4 times, ran 3 commands, read 4 files": what the run did, counted.
@@ -53,10 +60,16 @@ public enum StepLines {
         if edited > 0 { parts.append("edited " + plural(edited, "file", "files")) }
         if searched > 0 { parts.append("searched " + plural(searched, "time", "times")) }
         if web > 0 { parts.append("used the web " + plural(web, "time", "times")) }
-        let other = tools.count - ran - read - edited - searched - web
+        let added = n(["canvas_add"]), removed = n(["canvas_remove"])
+        let other = tools.count - ran - read - edited - searched - web - added - removed
         if other > 0 { parts.append(plural(other, "other step", "other steps")) }
-        guard let first = parts.first else { return nil }
-        return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst().prefix(3)).joined(separator: ", ")
+        // What happened on the Canvas is always said, never folded into "other steps".
+        var canvas: [String] = []
+        if added > 0 { canvas.append("added \(added) to the Canvas") }
+        if removed > 0 { canvas.append("removed \(removed) from the Canvas") }
+        guard let first = parts.first ?? canvas.first else { return nil }
+        let rest = (parts.isEmpty ? [] : Array(parts.dropFirst().prefix(3))) + (parts.isEmpty ? Array(canvas.dropFirst()) : canvas)
+        return ([first.prefix(1).uppercased() + first.dropFirst()] + rest).joined(separator: ", ")
     }
 
     /// 9s, 1m 12s, 1h 4m.

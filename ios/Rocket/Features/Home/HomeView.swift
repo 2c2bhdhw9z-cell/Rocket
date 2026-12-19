@@ -77,7 +77,7 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity)
         .safeAreaBar(edge: .bottom) {
-            Composer(draft: $prompt, attachments: $attachments, placeholder: "Describe a new app", canSend: !creating) { Task { await make() } }
+            Composer(draft: $prompt, attachments: $attachments, placeholder: model.planMode[AppModel.newAppKey] == true ? "Plan a new app" : "Describe a new app", canSend: !creating) { Task { await make() } }
                 .overlay { if creating { ProgressView().controlSize(.large) } }
                 .padding(.horizontal, 14).padding(.bottom, 8)
         }
@@ -100,7 +100,7 @@ struct HomeView: View {
             if let warning = model.keyBalance?.warning() {
                 warningRow(warning, "key.fill")
             }
-            ForEach([model.e2bCredit.warning, model.spendGap].compactMap { $0 }, id: \.self) { w in
+            ForEach([BuildComputer.machineURLSet ? nil : model.e2bCredit.warning, model.spendGap].compactMap { $0 }, id: \.self) { w in
                 warningRow(w, "exclamationmark.circle")
             }
             CertificateBanner()
@@ -131,11 +131,14 @@ struct HomeView: View {
         creating = true
         defer { creating = false }
         let photos = attachments.photos, files = attachments.files
+        // Plan Mode switched on here (the meter beside Send) carries over to the new app's chat.
+        let plan = model.planMode[AppModel.newAppKey] == true
         if let p = await model.createProject(name: HomeView.name(from: text), mode: .quick, firstMessage: model.demo ? text : nil) {
             prompt = ""
             attachments = []
+            if plan { model.setPlanMode(true, for: p.slug); model.setPlanMode(false, for: AppModel.newAppKey) }
             path.append(p)
-            if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil, images: photos, files: files) } }
+            if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil, images: photos, files: files, planOnly: plan) } }
         }
     }
 

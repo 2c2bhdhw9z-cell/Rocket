@@ -92,6 +92,19 @@ export async function changesSince(root: string, before: Map<string, string>) {
   return { files, deletes, skipped }
 }
 
+/**
+ * The environment the AI's commands get: Rocket's own, without what is only Rocket's. NODE_ENV=production made
+ * npm skip every devDependency (Vite, Vitest) in the owner's projects (19 Dec); PORT is Rocket's own port.
+ */
+export function commandEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {}
+  for (const [k, v] of Object.entries(env)) {
+    if (k === 'NODE_ENV' || k === 'PORT' || k.startsWith('ROCKET_') || k.startsWith('npm_')) continue
+    out[k] = v
+  }
+  return out
+}
+
 /** Runs a command with bash for up to 20 minutes; a stuck one is stopped. Output: the last 20,000 characters. */
 export function shell(cmd: string, cwd: string, timeoutMs = 20 * 60_000): Promise<{ code: number; output: string }> {
   return new Promise((resolve) => {
@@ -102,7 +115,7 @@ export function shell(cmd: string, cwd: string, timeoutMs = 20 * 60_000): Promis
     const PATH = [...new Set(['/usr/local/cargo/bin', `${home}/.cargo/bin`, `${home}/.local/bin`, ...(process.env.PATH ?? '').split(':'), '/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'].filter(Boolean))].join(':')
     // Rust's folders only where Rocket installed it there (the preview computer); a Sprite brings its own setup.
     const rust = fs.existsSync('/usr/local/cargo/bin') ? { RUSTUP_HOME: process.env.RUSTUP_HOME ?? '/usr/local/rustup', CARGO_HOME: process.env.CARGO_HOME ?? '/usr/local/cargo' } : {}
-    const child = spawn('bash', ['-c', cmd], { cwd, env: { ...process.env, PATH, ...rust, CI: '1', CARGO_TERM_COLOR: 'never', DEBIAN_FRONTEND: 'noninteractive' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    const child = spawn('bash', ['-c', cmd], { cwd, env: { ...commandEnv(), PATH, ...rust, CI: '1', CARGO_TERM_COLOR: 'never', DEBIAN_FRONTEND: 'noninteractive' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
     child.stdout.on('data', keep); child.stderr.on('data', keep)
     const timer = setTimeout(() => { out += `\n[stopped after ${Math.round(timeoutMs / 60_000)} minutes]`; try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') } }, timeoutMs)
     child.on('error', (e) => { clearTimeout(timer); resolve({ code: 127, output: String(e.message) }) })

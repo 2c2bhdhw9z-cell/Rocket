@@ -29,7 +29,15 @@ export function fixedSecret(s: string): SecretStore {
  * owner: the phone's GitHub sign-in, checked with GitHub. A proven owner may pair again (a new install), which
  * replaces the old secret.
  */
-export interface ServerOptions { verifyOwner?: (githubToken: string) => Promise<boolean> }
+export interface ServerOptions {
+  verifyOwner?: (githubToken: string) => Promise<boolean>
+  /** The phone's live preview on this computer (see spritePreview.ts): its requests carry a preview cookie, never the secret. */
+  preview?: {
+    handles(req: http.IncomingMessage): boolean
+    serve(req: http.IncomingMessage, res: http.ServerResponse): void
+    upgrade(req: http.IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): boolean
+  }
+}
 
 export function createServer(secrets: string | SecretStore, handlers: Handlers, opts: ServerOptions = {}) {
   const store = typeof secrets === 'string' ? fixedSecret(secrets) : secrets
@@ -37,6 +45,7 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers, 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const send = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+    if (opts.preview?.handles(req)) return opts.preview.serve(req, res)
     if (url.pathname === '/health') return send(200, { ok: true, version: VERSION, claimed: store.get() !== null })
     if (url.pathname === '/claim' && req.method === 'POST') {
       const offered = req.headers['x-rocket-secret']
@@ -81,6 +90,7 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers, 
   })
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (req, socket, head) => {
+    if (opts.preview?.upgrade(req, socket, head)) return
     const secret = store.get()
     if (secret === null || !secretMatches(req.headers['x-rocket-secret'], secret)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return }
     wss.handleUpgrade(req, socket, head, (ws) => {

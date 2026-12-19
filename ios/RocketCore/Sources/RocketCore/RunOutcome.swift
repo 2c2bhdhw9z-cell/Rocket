@@ -5,12 +5,12 @@ public enum RunOutcome {
     /// Tools that only read, or copy something in, and never change the app itself.
     public static let readOnlyTools: Set<String> = [
         "clone_repo", "list_repos", "list_files", "read_file", "search_files", "search_old_messages", "milestone_list",
-        "canvas_list", "canvas_open", "canvas_search", "canvas_compare", "skill_open",
+        "canvas_list", "canvas_open", "canvas_search", "canvas_compare", "skill_open", "view_image",
         "phone_calendar_events", "phone_reminders_list", "phone_contacts_pick", "phone_location_now",
     ]
 
     /// Tools that change the app's own files or build it.
-    public static let changingTools: Set<String> = ["write_file", "delete_file", "run_command", "write_migration", "spec_write", "checklist_write"]
+    public static let changingTools: Set<String> = ["write_file", "edit_file", "delete_file", "run_command", "write_migration", "spec_write", "checklist_write"]
 
     /// True once a run has used a tool that changes the app (write, delete, command, migration…). A question answered with
     /// looking, searching and reading never counts, so the chat shows no "Building" for it.
@@ -36,7 +36,7 @@ public enum RunOutcome {
             "milestone_list": "Checked the roadmap", "milestone_add": "Added a roadmap step",
             "milestone_update": "Updated the roadmap", "milestone_delete": "Removed a roadmap step",
             "canvas_list": "Looked at the Canvas", "canvas_open": "Opened a Canvas item", "canvas_search": "Searched the Canvas",
-            "canvas_add": "Added to the Canvas", "skill_open": "Read a skill",
+            "canvas_add": "Added to the Canvas", "canvas_remove": "Removed from the Canvas", "skill_open": "Read a skill", "view_image": "Looked at a picture",
         ]
         var label = done[tool] ?? tool.replacingOccurrences(of: "_", with: " ").capitalized
         if tool == "clone_repo", ok, let folder = clonedFolder(detail) { label = "Cloned \(folder)" }
