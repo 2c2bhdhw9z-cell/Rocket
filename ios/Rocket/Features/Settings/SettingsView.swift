@@ -2,7 +2,7 @@ import SwiftUI
 import RocketCore
 
 /// The pages inside Settings.
-enum SettingsRoute: Hashable { case appearance, keys, github, buildComputer, allowances, backup }
+enum SettingsRoute: Hashable { case appearance, keys, github, buildComputer, connectors, allowances, backup }
 
 /// Settings, laid out like the reference apps: you and your fuel at the top, then short groups of rows that
 /// each open their own page, then Sign out. Opened from your picture or the fuel pill on any main tab.
@@ -35,6 +35,7 @@ struct SettingsSheet: View {
                 case .keys: KeysPage()
                 case .github: GitHubPage()
                 case .buildComputer: BuildComputerPage()
+                case .connectors: IntegrationsView()
                 case .allowances: AllowancesPage()
                 case .backup: BackupPage()
                 }
@@ -84,6 +85,10 @@ struct SettingsSheet: View {
                         RKRow(icon: "cpu", title: "Build computer", value: buildStatus)
                     }
                     .accessibilityIdentifier("buildComputerRow")
+                    RKDivider()
+                    NavigationLink(value: SettingsRoute.connectors) {
+                        RKRow(icon: "puzzlepiece.extension", title: "Connectors", value: model.integrations.items.isEmpty ? nil : "\(model.integrations.items.count)")
+                    }
                 }
 
                 RKGroup {

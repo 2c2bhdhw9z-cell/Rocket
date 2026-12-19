@@ -60,6 +60,8 @@ final class AppModel {
     var problem: FriendlyError?
     /// Settings is open (your picture or the fuel pill on any main tab opens it).
     var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true
+    /// Connectors, opened from the message box's + menu (Settings has them as a page too).
+    var connectorsOpen = LaunchOptions.screen?.hasPrefix("integrations") == true
     /// The Undo bar at the bottom. It goes away by itself after a few seconds, whatever put it there
     /// (removing a Canvas item never cleared it, so it stayed on screen).
     var pendingUndo: PendingUndo? {
