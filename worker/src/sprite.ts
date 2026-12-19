@@ -198,23 +198,32 @@ function isModelList(j: any): boolean {
  * /v1/models, behind the gateway), and remembered. Nothing to tick: any address that lists models counts.
  */
 export function detectCustomAI(f: typeof fetch = fetch) {
-  // A connection that lists no models is asked again after two minutes (its key may have been fixed since).
-  const seen = new Map<string, { path: string | null; at: number }>()
+  // A provider that lists models is remembered for ten minutes; one that lists none (or doesn't answer yet) is asked
+  // again after 30 seconds, so models added on the provider's site show up by themselves.
+  const seen = new Map<string, { path: string | null; problem?: string; at: number }>()
   return async (connected: ConnectedEntry[]) => {
     await Promise.all(connected.filter((c) => c.provider === 'custom_api' && !c.rocket).map(async (c) => {
       const had = seen.get(c.id)
-      if (!had || (had.path === null && Date.now() - had.at > 120_000)) {
-        let found: string | null = null
+      const fresh = had && Date.now() - had.at < (had.path !== null && !had.problem ? 600_000 : 30_000)
+      if (!fresh) {
+        let found: { path: string | null; problem?: string } = { path: null }
         for (const path of ['', '/v1']) {
           try {
             const r = await f(c.gatewayBaseUrl.replace(/\/+$/, '') + path + '/models', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
-            if (r.ok && isModelList(await r.json().catch(() => null))) { found = path; break }
-          } catch { /* not an AI provider, or not answering */ }
+            const j: any = await r.json().catch(() => null)
+            if (r.ok && isModelList(j)) { found = { path }; break }
+            // An OpenAI-style answer with no models in it (Vilao lists only the models added to the key).
+            if (r.ok && j && typeof j === 'object' && (j.object === 'list' || 'data' in j)) { found = { path, problem: 'empty' }; break }
+          } catch { /* not answering */ }
         }
-        seen.set(c.id, { path: found, at: Date.now() })
+        seen.set(c.id, { ...found, at: Date.now() })
       }
-      const path = seen.get(c.id)?.path
-      if (typeof path === 'string') { c.ai = true; c.aiPath = path }
+      const got = seen.get(c.id)!
+      if (got.path !== null) {
+        c.ai = true
+        c.aiPath = got.path
+        if (got.problem) c.aiProblem = got.problem
+      }
     }))
     return connected
   }
@@ -227,6 +236,8 @@ export interface ConnectedEntry {
   host?: string; logo?: string
   /** A custom connection that answers with a model list: where its OpenAI-style API starts behind the gateway ('' or '/v1'). */
   aiPath?: string
+  /** Why an AI provider shows no models: 'empty' (it lists none for this key) or what it answered. */
+  aiProblem?: string
 }
 
 /**
@@ -244,6 +255,7 @@ export const MORE_AI = [
   { key: 'chutes', name: 'Chutes', baseUrl: 'https://llm.chutes.ai/v1', keysUrl: 'https://chutes.ai/app/api', description: 'Open models, pay as you go' },
   { key: 'requesty', name: 'Requesty', baseUrl: 'https://router.requesty.ai/v1', keysUrl: 'https://app.requesty.ai/api-keys', description: 'One key for many providers' },
   { key: 'hyperbolic', name: 'Hyperbolic', baseUrl: 'https://api.hyperbolic.xyz/v1', keysUrl: 'https://app.hyperbolic.xyz/settings', description: 'Open models' },
+  { key: 'vilao', name: 'Vilao AI', baseUrl: 'https://api.vilao.ai/v1', keysUrl: 'https://vilao.ai/docs/api-keys', description: '300+ models, one key (add the models to the key on Vilao)' },
   { key: 'vercel_ai', name: 'Vercel AI Gateway', baseUrl: 'https://ai-gateway.vercel.sh/v1', keysUrl: 'https://vercel.com/dashboard', description: 'One key for many providers' },
 ]
 
@@ -275,7 +287,10 @@ export function shapeCatalog(raw: any, cfg?: Pick<SpriteConfig, 'aiGateway' | 'g
     const account = c.provider_account_name ?? c.username ?? undefined
     // A custom connection goes by what it points at (DeepSeek, OpenRouter…) or the name the owner gave it.
     const custom = provider === 'custom_api' ? knownCustom(String(c.base_api_url ?? '')) : {}
-    const name = provider === 'custom_api' ? (custom.name ?? String(c.display_name ?? c.name ?? custom.host ?? 'Custom API')) : names.get(provider) ?? String(c.display_name ?? provider)
+    // A name Rocket suggested ("rocket-ai-api.example.com") reads as the service's address ("example.com").
+    const given = String(c.display_name ?? c.name ?? '')
+    const plain = /^rocket-ai-/.test(given) && custom.host ? custom.host.replace(/^api\./, '') : given
+    const name = provider === 'custom_api' ? (custom.name ?? (plain || custom.host || 'Custom API')) : names.get(provider) ?? String(c.display_name ?? provider)
     return { id: String(c.id ?? ''), provider, name, ...(account ? { account: String(account) } : {}), ...(custom.host ? { host: custom.host } : {}), ...(custom.logo ? { logo: custom.logo } : {}),
       description: String(c.description ?? ''), categories, gatewayBaseUrl: base, manageUrl: typeof c.manage_url === 'string' ? c.manage_url : undefined,
       ai: isAiProvider(provider, categories), rocket, ...(typeof c.usage_snippet === 'string' ? { usage: c.usage_snippet.slice(0, 600) } : {}) }

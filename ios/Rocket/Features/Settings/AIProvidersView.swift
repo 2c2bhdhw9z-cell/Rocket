@@ -139,7 +139,7 @@ struct AIProvidersPage: View {
             ConnectorLogo(provider: p.provider, name: p.name, logo: p.logo)
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.name).tkFont(16, weight: .medium).foregroundStyle(t.text).lineLimit(1)
-                Text(line).tkFont(13).foregroundStyle(model.flyModelProblems[p.id] == nil ? t.secondary : Color.orange).lineLimit(2)
+                Text(line).tkFont(13).foregroundStyle(model.flyModelProblems[p.id] == nil ? t.secondary : Color.orange).lineLimit(5).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)

@@ -115,6 +115,10 @@ describe("Rocket's computer on Fly.io", () => {
     await detectCustomAI(f)(c.connected)
     expect(c.connected.find((x) => x.id === 'D1')).toMatchObject({ ai: true, aiPath: '' })
     expect(c.connected.find((x) => x.id === 'W1')?.ai).toBe(false)
+    // A provider that answers with an empty list (a Vilao key with no models added) still shows, with the reason.
+    const v = shapeCatalog({ available: [], connections: [{ id: 'V1', provider: 'custom_api', display_name: 'rocket-ai-api.vilao.ai', base_api_url: 'https://api.vilao.ai/v1', gateway_base_url: 'https://g/custom_api/V1' }] }, cfg)
+    await detectCustomAI((async () => new Response('{"data":null,"object":"list"}')) as typeof fetch)(v.connected)
+    expect(v.connected[0]).toMatchObject({ name: 'Vilao AI', ai: true, aiPath: '', aiProblem: 'empty' })
     expect(asked.some((u) => u.includes('AI1'))).toBe(false)
     const m = await connectorModels(c.connected.find((x) => x.id === 'D1')!, f)
     expect(m.connection).toMatchObject({ protocol: 'openai', baseURL: 'https://g/custom_api/D1', name: 'DeepSeek' })

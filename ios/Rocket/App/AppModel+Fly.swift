@@ -10,9 +10,12 @@ struct FlyAIRoute: Equatable {
 
 /// Connectors and AI providers through Fly.io: the catalog from Rocket's computer, and the connected providers' models.
 extension AppModel {
-    /// Reads the catalog (and then each connected AI provider's models). Safe to call often.
-    func loadFly() async {
+    /// Reads the catalog (and then each connected AI provider's models). Safe to call often: `quietly` skips it when it
+    /// ran in the last 20 seconds (coming back to the app, opening the model menu).
+    func loadFly(quietly: Bool = false) async {
         guard !demo, BuildComputer.machineURLSet else { return }
+        if quietly, let last = flyLoadedAt, Date().timeIntervalSince(last) < 20 { return }
+        flyLoadedAt = Date()
         guard await buildComputer.ensureReady(self) else {
             flyProblem = "Rocket's computer isn't connected yet. Try again in a moment."
             return
@@ -43,7 +46,7 @@ extension AppModel {
                 routes[p.id] = FlyAIRoute(wire: conn["protocol"] as? String ?? "openai", baseURL: base, name: conn["name"] as? String ?? p.name)
                 let listed = (r["models"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }.map(ModelCatalog.parse) ?? []
                 let chat = listed.filter { Self.isChatModel($0.id) }
-                if chat.isEmpty { problems[p.id] = "\(p.name) listed no chat models." }
+                if chat.isEmpty { problems[p.id] = Self.noModels(p) }
                 models += chat.map { m in
                     var x = m
                     x.id = FlyModels.id(connection: p.id, model: m.id)
@@ -56,6 +59,14 @@ extension AppModel {
         flyRoutes = routes
         flyModelProblems = problems
         buildComputer.flyModels = models
+    }
+
+    /// What to say when a provider lists no models for the key (Vilao lists only the models added to the key).
+    static func noModels(_ p: FlyConnection) -> String {
+        if p.logo == "vilao" || p.host == "api.vilao.ai" {
+            return "No models on this key yet. On Vilao: API Keys › your key › Subscriptions › Subscribe More Models. They show up here by themselves."
+        }
+        return "\(p.name) lists no models for this key yet. Add models to the key on \(p.name)'s site; they show up here by themselves."
     }
 
     /// Provider lists mix in models that can't chat (pictures, speech, embeddings, moderation).

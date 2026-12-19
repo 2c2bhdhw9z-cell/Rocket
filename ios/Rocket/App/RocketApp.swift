@@ -35,6 +35,8 @@ struct RocketApp: App {
                     if phase == .background, !model.buildComputer.runningJob.isEmpty { BackgroundWork.schedule() }
                     // Back from approving in Safari: ask GitHub for the token right away.
                     if phase == .active { model.checkSignInNow() }
+                    // Providers and connectors added or changed on Fly.io (or models added on a provider's site) show up.
+                    if phase == .active, !model.demo, model.buildComputer.isReady { Task { await model.loadFly(quietly: true) } }
                     // Back from the background: pick up any run that ended while the connection was asleep.
                     // A fresh live connection too: the old one may have died silently while the phone was locked.
                     if phase == .active, !model.demo, !model.buildComputer.runningJob.isEmpty { Task { await model.buildComputer.refreshLive(model) } }
