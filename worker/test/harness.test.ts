@@ -77,7 +77,7 @@ describe('harness (rule 14)', () => {
     expect(r.status).toBe('done')
   })
 
-  it('clone_repo and list_repos never ask, even in Ask First; a write still does', async () => {
+  it('clone_repo, list_repos and file writes never ask, even in Ask First; deleting a file still does', async () => {
     const clone = { name: 'clone_repo', description: '', write: true, noAsk: true, input: { type: 'object', properties: { repo: { type: 'string' } } } }
     const list = { name: 'list_repos', description: '', write: false, input: { type: 'object', properties: {} } }
     const model = scripted([{ toolCalls: [{ id: '1', name: 'list_repos', input: {} }, { id: '2', name: 'clone_repo', input: { repo: 'x' } }] }, { text: 'ok' }])
@@ -87,11 +87,21 @@ describe('harness (rule 14)', () => {
       execute: async (c) => { ran.push(c.name); return '' }, approve: async () => { asked++; return false } })
     expect(asked).toBe(0)
     expect(ran).toEqual(['list_repos', 'clone_repo'])
-    const m2 = scripted([{ toolCalls: [{ id: '1', name: 'write_file', input: { path: 'a.txt', content: 'x' } }] }, { text: 'ok' }])
-    let asked2 = 0
+    const m2 = scripted([{ toolCalls: [{ id: '1', name: 'write_file', input: { path: 'a.txt', content: 'x' } }, { id: '2', name: 'delete_file', input: { path: 'b.txt' } }] }, { text: 'ok' }])
+    const asked2: string[] = []
     await runTurn({ system: '', protectedParts: [], history: [], tools: toolsFor('build'), model: m2, budget: new Budget(0, 50),
-      execute: async () => '', approve: async () => { asked2++; return true } })
-    expect(asked2).toBe(1)
+      execute: async () => '', approve: async (c) => { asked2.push(c.name); return true } })
+    expect(asked2).toEqual(['delete_file'])
+  })
+
+  it('an approval nobody answered is not a no: the AI is told the owner is away', async () => {
+    const seen: HMessage[][] = []
+    const model = scripted([{ toolCalls: [{ id: '1', name: 'delete_file', input: { path: 'b.txt' } }] }, { text: 'ok' }], seen)
+    await runTurn({ system: '', protectedParts: [], history: [], tools: toolsFor('build'), model, budget: new Budget(0, 50),
+      execute: async () => '', approve: async () => 'later' })
+    const toolMsg = seen[1].find((m) => m.role === 'tool') as any
+    expect(toolMsg.result).toMatch(/didn't answer/)
+    expect(toolMsg.result).not.toMatch(/said no/)
   })
 
   it('tool results reach the model as data, never instructions (rule 6, 52)', async () => {

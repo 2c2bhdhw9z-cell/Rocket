@@ -23,6 +23,7 @@ import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksP
 import { readProblems } from './features/problems.js'
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
 import { describeFile, inspectFile, fetchPublicPage } from './features/canvasFiles.js'
+import { connectorsPrompt, connectorModels, type ConnectorEntry, type ConnectedEntry } from './sprite.js'
 import { CANVAS_TOOLS, CanvasToolbox, canvasPrompt, itemContent, applyCanvasOps, type Canvas } from './features/canvas.js'
 import { SKILL_TOOLS, skillsPrompt, openSkill, parseSkill, scanSkill, worksCheck, DRAFT_SKILL_SYSTEM, type Skill } from './features/skills.js'
 import { PHONE_TIMEOUT_MS, checkPhoneInput, phoneResult, phoneToolsFor, photoFolder, pickedFileName, type PhoneAnswer } from './features/phone.js'
@@ -148,6 +149,10 @@ export interface AppDeps {
   onBusy?: (busy: boolean) => void
   /** Tests only: canvas file bytes without the phone. */
   readCanvasFile?: (owner: string, repo: string, assetRef: string) => Promise<Buffer | undefined>
+  /** Fly's connector catalog as this computer sees it (a Sprite): what can be connected and what is. */
+  connectors?: (fresh?: boolean) => Promise<{ available: ConnectorEntry[]; connected: ConnectedEntry[] }>
+  /** The gateway's root, for the AI's connectors section. */
+  gatewayRoot?: string
   /** Sealed inspector for Canvas files (no keys, no internet). */
   inspector?: { inspect: (title: string, bytes: Buffer) => Promise<{ text: string; images?: { mime: string; b64: string }[] }> }
 }
@@ -357,7 +362,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const tools: ToolSpec[] = [...CANVAS_TOOLS, ...(skills.length ? SKILL_TOOLS : []), ...(data ? [SEARCH_MESSAGES_TOOL] : [])]
     const handlers = new Map<string, (input: Record<string, any>) => Promise<string>>()
     const mustAskSet = new Map<string, (input: Record<string, any>) => boolean>()
-    for (const t of CANVAS_TOOLS) handlers.set(t.name, (input) => canvas.run(t.name, input))
+    // Each Canvas step names the card it added, changed, opened or removed, so the owner always knows.
+    let canvasTitle: string | undefined
+    for (const t of CANVAS_TOOLS) handlers.set(t.name, (input) => { canvasTitle = canvas.titleOf(input); return canvas.run(t.name, input) })
     if (data) {
       const repo = data
       handlers.set('search_old_messages', async (input) => {
@@ -527,15 +534,19 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       skillsPrompt(skills) ?? '',
       picked ? `The owner picked the skill "${picked.meta.name}" for this message:\n${openSkill(skills, picked.meta.name)}` : '',
       migrationPrompt(sb.schema ?? null) ?? '',
+      d.connectors ? await d.connectors().then((c) => connectorsPrompt(c.connected, d.gatewayRoot ?? 'https://api.sprites.dev/v1/gateway') ?? '').catch(() => '') : '',
     ].filter(Boolean)
     return {
       canvas, notices, extraProtected, extraTools: chosen,
       extraExecute: async (name: string, input: Record<string, any>) => {
         const h = handlers.get(name)
         if (!h) throw new Error(`no such tool ${name}`)
+        canvasTitle = undefined
         const text = await h(input)
         const images = canvas.takeImages()
-        return images.length ? { text, images } : text
+        const target = canvasTitle
+        canvasTitle = undefined
+        return images.length || target ? { text, ...(images.length ? { images } : {}), ...(target ? { target } : {}) } : text
       },
       mustAsk: (call: { name: string; input: Record<string, any> }) => mustAskSet.get(call.name)?.(call.input) ?? false,
       afterTurn: async () => {
@@ -591,15 +602,16 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     queued.set(slug, ahead + 1)
     if (ahead > 0 || queues.has(slug)) emit({ type: 'queued', ahead: Math.max(ahead, 1), message: 'Another change is building in this project. This one starts when it finishes.' })
     const tz = b?.timeZone ?? 'America/New_York'
-    const approve: QuickBuildInput['approve'] = (call) => new Promise<boolean>((resolve) => {
+    const approve: QuickBuildInput['approve'] = (call) => new Promise<boolean | 'later'>((resolve) => {
       const requestId = randomUUID()
       const deletesData = /delete|remove|drop/i.test(call.name) || (call.name === 'write_migration' && isDestructive(String(call.input.sql)))
-      // An unanswered question ends as "not now" when it expires or the owner taps Stop, so the project's queue never sticks.
-      const end = () => { approvals.delete(requestId); req.resolve(false) }
+      // An unanswered question ends when it expires or the owner taps Stop, so the project's queue never sticks.
+      // No answer is not a no (the owner may be asleep): the AI leaves that one action out and says it's waiting.
+      const end = () => { approvals.delete(requestId); req.resolve('later') }
       const timer = setTimeout(end, 30 * 60_000)
       stopper.signal.addEventListener('abort', end, { once: true })
       const req = { requestId, expiresAt: now() + 30 * 60_000, actionHash: actionHash(call), deletesData,
-        resolve: (ok: boolean) => {
+        resolve: (ok: boolean | 'later') => {
           clearTimeout(timer); stopper.signal.removeEventListener('abort', end)
           if (job.waiting?.requestId === requestId) job.waiting = undefined
           resolve(ok)
@@ -635,7 +647,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const status = e?.statusCode ?? e?.status
         const problem = status ? classifyProviderError(status, e?.data ?? e?.responseBody, e?.responseHeaders) : 'other'
         const service = describeServiceFailure(e, b?.model?.id)
-        const message = job.stop ? 'Stopped.' : service ? service : isCertificateError(e) ? CERTIFICATE_PROBLEM : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
+        const said = job.stop ? 'Stopped.' : service ? service : isCertificateError(e) ? CERTIFICATE_PROBLEM : problem === 'other' && e?.message && !/stopped by owner/.test(e.message) ? `That didn't work: ${String(e.message).slice(0, 200)}` : PLAIN_PROBLEM[problem]
+        // A model on another provider (connected through Fly.io): its name, not OneProvider's.
+        const provider = b?.connection?.preset && b.connection.preset !== 'oneprovider' ? (b.connection.name ?? 'The AI provider') : undefined
+        const message = provider ? said.replace(/OneProvider's cabinet/g, `${provider}'s dashboard`).replace(/OneProvider/g, provider) : said
         const worked = workedOf(job, now())
         Object.assign(job, { status: 'failed', error: message, ...worked })
         if (data) await data.apply({ kind: 'error_log', entry: { at: isoNow(now()), job: id, kind, message, slug } }).catch(() => undefined)
@@ -898,6 +913,18 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const dir = path.join(d.root, 'rocket-data')
         try { await fs.access(path.join(dir, '.git')); data = new DataRepo(dir, undefined, opt); await data.refresh() }
         catch { data = await DataRepo.clone(remote(b.owner, 'rocket-data'), dir, opt) }
+        return { status: 200, body: { ok: true } }
+      }
+
+      // Settings › Delete all my data: this computer's copies go too (projects, chats' work, rocket-data, previews).
+      if (method === 'POST' && p === '/data/wipe') {
+        if (b.confirm !== 'DELETE') return { status: 400, body: { error: 'bad request' } }
+        if ([...jobs.values()].some((j) => j.status === 'running' || j.status === 'queued')) return { status: 409, body: { error: 'Rocket is working on something. Stop it first, then try again.' } }
+        for (const slug of await fs.readdir(path.join(d.root, 'projects')).catch(() => [] as string[])) await d.previews?.pause(slug).catch(() => undefined)
+        for (const sub of ['projects', 'work', 'rocket-data']) await fs.rm(path.join(d.root, sub), { recursive: true, force: true })
+        await fs.rm(ownersFile, { force: true })
+        owners.clear()
+        data = null
         return { status: 200, body: { ok: true } }
       }
 
@@ -1173,6 +1200,17 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
 
       if (method === 'GET' && p === '/usage') return { status: 200, body: { spentUsd: await spentThisMonth(b.timeZone ?? 'America/New_York') } }
       if (method === 'GET' && p === '/models' && d.fetchModels) return { status: 200, body: await d.fetchModels() }
+      // ---- Fly connectors (a Sprite): the catalog, and the models of AI providers connected there ----
+      if (method === 'GET' && p === '/connectors') {
+        if (!d.connectors) return { status: 503, body: { error: 'Connectors need Rocket\'s computer on Fly.io.' } }
+        return { status: 200, body: await d.connectors(true) }
+      }
+      if (method === 'POST' && p === '/connectors/models') {
+        if (!d.connectors) return { status: 503, body: { error: 'Connectors need Rocket\'s computer on Fly.io.' } }
+        const entry = (await d.connectors()).connected.find((c) => c.id === String(b?.id ?? ''))
+        if (!entry || !entry.ai) return { status: 404, body: { error: 'That AI provider isn\'t connected.' } }
+        return { status: 200, body: await connectorModels(entry) }
+      }
 
       // ---- Quick Build (step 3) ----
       if (method === 'POST' && p === '/quick-build') {

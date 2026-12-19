@@ -79,8 +79,39 @@ final class BuildComputer {
     /// Set by the app so the Lock Screen card shows the project's name.
     @ObservationIgnored var projectName: ((String) -> String?)?
     var models: [ProviderModel] = []
+    /// OneProvider's models, and those of AI providers connected through Fly.io; `models` is both.
+    private(set) var oneProviderModels: [ProviderModel] = []
+    var flyModels: [ProviderModel] = [] { didSet { models = oneProviderModels + flyModels } }
     /// Why the model list couldn't load (shown in the model picker with Try again).
     var modelsProblem: String?
+    /// Rocket's computer on Fly.io: what it is and which version of Rocket it runs (GET /status).
+    var machine: MachineInfo?
+
+    struct MachineInfo: Equatable {
+        var cpus: Int?
+        var memoryGB: Int?
+        var diskFreeGB: Int?
+        var diskTotalGB: Int?
+        var os: String?
+        var commit: String?
+
+        init(_ st: [String: Any]) {
+            let info = st["info"] as? [String: Any] ?? [:]
+            cpus = info["cpus"] as? Int
+            memoryGB = info["memoryGB"] as? Int
+            let disk = info["disk"] as? [String: Any]
+            diskFreeGB = disk?["freeGB"] as? Int
+            diskTotalGB = disk?["totalGB"] as? Int
+            os = info["os"] as? String
+            commit = st["commit"] as? String
+        }
+    }
+
+    /// Reads the computer's details for the Build computer page.
+    func loadMachine() async {
+        guard onSprite, isReady, let st = try? await call("GET", "/status") else { return }
+        machine = MachineInfo(st)
+    }
 
     private var sandbox: E2BSandbox?
     private var socket: URLSessionWebSocketTask?
@@ -232,6 +263,8 @@ final class BuildComputer {
             connectSocket(app)
             status = .ready
             await catchUp(app)
+            // Connectors and the AI providers connected through Fly.io (their models join the menu).
+            Task { await loadMachine(); await app.loadFly() }
         } catch {
             let f = error as? FriendlyError
             let msg = f?.message ?? error.localizedDescription
@@ -328,7 +361,8 @@ final class BuildComputer {
             for i in applied.indices where app.settings.planOnlyModels.contains(applied[i].id) {
                 applied[i].supportsTools = false
             }
-            models = applied
+            oneProviderModels = applied
+            models = applied + flyModels
             let builderGone = app.settings.builderModel.map { id in applied.first { $0.id == id }?.supportsTools == false } ?? false
             // One model does everything, the one the owner picked (no hidden helper model for small jobs).
             if app.settings.builderModel == nil || builderGone {

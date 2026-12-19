@@ -35,7 +35,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var theme: ThemeChoice = .system
     public var compactionCeiling: Int = 120_000
     public var buildAllLimitUsd: Double = 15
-    public var runMode: RunMode = .askFirst
+    /// Auto-Run unless the owner picks Ask First: file changes never ask either way (they're versions you can undo).
+    public var runMode: RunMode = .autoRun
     public var sourceLimitsConfirmed: Bool = false
     /// Role routing (rule 13). nil = Rocket picks a mid-priced model from the list.
     public var builderModel: String?

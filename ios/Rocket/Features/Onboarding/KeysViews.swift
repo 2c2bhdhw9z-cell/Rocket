@@ -196,8 +196,8 @@ struct KeysOnboardingView: View {
         NavigationStack {
             KeysForm(buttonTitle: "Save keys", top: {
                 StepIntro(step: 2, text: model.welcomeBack
-                    ? "Enter your OneProvider and E2B keys again. Everything else (projects, roadmaps and chats) comes back from your private rocket-data."
-                    : "They go into this iPhone's Keychain and never into any repository, chat or log.")
+                    ? (BuildComputer.machineURLSet ? "Enter your OneProvider key again. Everything else (projects, roadmaps and chats) comes back from your private rocket-data and Rocket's computer." : "Enter your OneProvider and E2B keys again. Everything else (projects, roadmaps and chats) comes back from your private rocket-data.")
+                    : "It goes into this iPhone's Keychain and never into any repository, chat or log.")
             })
             .pageHeader(model.welcomeBack ? "Welcome back" : "Your keys")
             .tkPage()
@@ -233,17 +233,20 @@ struct SourceLimitsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    StepIntro(step: 3, text: "Set two limits with the companies themselves. Then even a bug in Rocket can't spend more.")
+                    StepIntro(step: 3, text: BuildComputer.machineURLSet ? "Set a spend limit on your OneProvider key. Then even a bug in Rocket can't spend more." : "Set two limits with the companies themselves. Then even a bug in Rocket can't spend more.")
                     limitCard(icon: "sparkles", title: "OneProvider", subtitle: "Key spend limit", steps: [
                         "Open OneProvider's cabinet and go to your API keys.",
                         "Tap your key, then set its spend limit.",
                         "This limit is for the key's whole life, not each month, so set it a bit above what you expect to spend over a few months.",
                     ], button: "Open OneProvider", url: "https://oneprovider.dev")
+                    // Rocket's computer on Fly.io isn't on E2B: one limit only.
+                    if !BuildComputer.machineURLSet {
                     limitCard(icon: "lock.shield", title: "E2B", subtitle: "Spending limit", steps: [
                         "Open the E2B dashboard and go to Billing (or Usage).",
                         "Set a spending limit a little above what you expect Rocket to use, so Rocket's own stop always fires first.",
                         "If E2B ever stops because of it, Rocket tells you and your build carries on once E2B works again.",
                     ], button: "Open E2B", url: "https://e2b.dev/dashboard")
+                    }
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
             }
@@ -251,7 +254,7 @@ struct SourceLimitsView: View {
             .safeAreaBar(edge: .bottom) {
                 Button {
                     Task { await model.updateSettings("rocket: source limits set") { $0.sourceLimitsConfirmed = true } }
-                } label: { Label("I've set both limits", systemImage: "checkmark.seal.fill") }
+                } label: { Label(BuildComputer.machineURLSet ? "I've set the limit" : "I've set both limits", systemImage: "checkmark.seal.fill") }
                 .buttonStyle(AccentButtonStyle())
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
             }

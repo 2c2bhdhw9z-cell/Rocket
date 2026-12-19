@@ -18,7 +18,7 @@ export interface QuickBuildInput {
   cheap?: ModelClient
   budget: Budget
   askFirst: boolean
-  approve: (call: { name: string; input: Record<string, any> }) => Promise<boolean>
+  approve: (call: { name: string; input: Record<string, any> }) => Promise<boolean | 'later'>
   runCommand: (cmd: string) => Promise<string>
   onEvent: (e: HarnessEvent) => void
   onLedger: (e: { model: string; usd: number; usage: unknown; approximate: boolean }) => void
@@ -46,6 +46,20 @@ export const READ_ONLY_TOOL = /^(list_files|read_file|search_files)$|(_list|_rea
 export const PLAN_SYSTEM = 'Plan Mode is on: change no files and run nothing. Look at whatever you need, then reply with a short numbered plan of exactly what you would change and why, in plain words. End by saying the owner can tap Implement to build it. The Roadmap is the plan, so when the owner asks for a roadmap or for the plan to be saved, save it with the milestone tools now (Plan Mode does not stop that).'
 
 export const QUICK_SYSTEM = 'You are working on the owner\'s app in the project folder. Make the smallest change that does what the owner asked, then reply in one or two plain sentences.'
+
+const PICTURE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
+
+/** A picture file the AI looks at itself: in the project folder or under /tmp (where it keeps its own screenshots). */
+export async function viewImage(projectDir: string, p: string): Promise<ExecuteResult> {
+  const root = path.resolve(projectDir)
+  const full = p.startsWith('/') ? path.resolve(p) : path.resolve(root, p)
+  if (!(full.startsWith(root + path.sep) || full.startsWith('/tmp/'))) throw new Error('give a path in the project folder or under /tmp')
+  const mime = PICTURE_TYPES[path.extname(full).toLowerCase()]
+  if (!mime) throw new Error('view_image opens png, jpg, gif and webp pictures')
+  const bytes = await fs.readFile(full)
+  if (bytes.length > 8_000_000) throw new Error('that picture is over 8 MB; make a smaller one')
+  return { text: `${path.basename(full)}, ${Math.round(bytes.length / 1024)} KB. The picture is attached so you can look at it.`, images: [{ mime, b64: bytes.toString('base64') }] }
+}
 
 export interface QuickBuildResult extends TurnResult { commitSha?: string }
 
@@ -89,6 +103,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
         case 'write_file': return files.write(input.path, input.content)
         case 'edit_file': return files.edit(input.path, input.old_text, input.new_text, input.replace_all === true)
         case 'bash': return i.runCommand(checkCommand(input.command))
+        case 'view_image': return viewImage(i.projectDir, String(input.path ?? ''))
         case 'delete_file': return files.remove(input.path)
         case 'run_command': {
           return i.runCommand(checkCommand(input.command))

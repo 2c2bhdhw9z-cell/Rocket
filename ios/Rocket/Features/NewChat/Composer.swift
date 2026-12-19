@@ -136,21 +136,23 @@ struct Composer: View {
                 }
                 .accessibilityLabel("Add photos or files, or open Connectors")
                 Spacer(minLength: 4)
-                if let memory, let slug {
+                // The meter (and its Plan Mode switch) shows on Home too, so a new app can start in Plan Mode.
+                if let usageSlug = slug ?? (memory == nil ? AppModel.newAppKey : nil) {
+                    let used = memory ?? 0
                     Button { showUsage = true } label: {
                         HStack(spacing: 4) {
-                            ContextRing(fraction: memory, size: 16)
-                            Text("\(shownPercent(memory))%").tkFont(12, weight: .medium).monospacedDigit()
+                            ContextRing(fraction: used, size: 16)
+                            Text(slug == nil ? (model.planMode[AppModel.newAppKey] == true ? "Plan" : "") : "\(shownPercent(used))%").tkFont(12, weight: .medium).monospacedDigit()
                         }
-                        .foregroundStyle(memory >= ChatContext.warnAt ? Color.orange : t.secondary)
+                        .foregroundStyle(used >= ChatContext.warnAt ? Color.orange : t.secondary)
                         .padding(.horizontal, 4).frame(height: 36)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Context \(shownPercent(memory)) percent full, Plan Mode and fuel")
+                    .accessibilityLabel(slug == nil ? "Plan Mode and fuel" : "Context \(shownPercent(used)) percent full, Plan Mode and fuel")
                     .accessibilityIdentifier("contextMeter")
                     .popover(isPresented: $showUsage, arrowEdge: .bottom) {
-                        UsagePopover(slug: slug)
+                        UsagePopover(slug: usageSlug)
                             .presentationCompactAdaptation(.popover)
                     }
                 }

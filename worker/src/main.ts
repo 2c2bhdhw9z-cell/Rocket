@@ -6,7 +6,8 @@ import { E2BPreviewHost } from './previewHost.js'
 import { E2BInspector } from './features/inspector.js'
 import { keepTrustFresh } from './trust.js'
 import { oneProviderDrawer } from './features/pictures.js'
-import { readSpriteConfig, routeThroughGateway, ownerCheck, keepAwake, runningCommit, startUpdate } from './sprite.js'
+import { readSpriteConfig, routeThroughGateway, ownerCheck, keepAwake, runningCommit, startUpdate, gatewayCatalog, gatewayRoot, shapeCatalog, machineInfo } from './sprite.js'
+import { SpritePreviewHost } from './spritePreview.js'
 
 keepTrustFresh()
 
@@ -29,16 +30,21 @@ const secrets: SecretStore = {
   claim: (s) => { fs.mkdirSync(path.dirname(secretFile), { recursive: true }); fs.writeFileSync(secretFile, s, { mode: 0o600 }); secret = s },
 }
 const port = Number(process.env.PORT ?? 8080)
+// Previews on the Sprite run right here, reached through this computer's own address (see spritePreview.ts).
+const spritePreviews = sprite ? new SpritePreviewHost({ projectDir: (slug) => path.join(home, 'projects', slug), logDir: path.join(path.dirname(home), 'previews'), publicUrl: sprite.url }) : undefined
+const catalog = sprite ? gatewayCatalog(sprite, direct) : undefined
 let broadcast: (e: unknown) => void = () => {}
 const app = createApp({
   root: home,
-  previews: sprite ? undefined : new E2BPreviewHost(path.join(path.dirname(home), '.rocket-previews.json')),
+  previews: spritePreviews ?? new E2BPreviewHost(path.join(path.dirname(home), '.rocket-previews.json')),
   inspector: sprite ? undefined : new E2BInspector(),
   builtinSkillsDir: sprite ? path.join(sprite.appDir, 'current', 'skills') : '/opt/rocket/skills',
   ...(sprite ? {
     localCommands: true,
     onBusy: keepAwake(),
     remote: (owner: string, repo: string) => `${sprite.gitGateway.replace(/\/+$/, '')}/${owner}/${repo}.git`,
+    connectors: async (fresh?: boolean) => shapeCatalog(await catalog!(fresh), sprite),
+    gatewayRoot: gatewayRoot(sprite),
   } : {}),
   drawPicture: oneProviderDrawer(),
   broadcast: (e) => broadcast(e),
@@ -50,7 +56,7 @@ const app = createApp({
 })
 const srv = createServer(secrets, {
   async route(method, path, body) {
-    if (method === 'GET' && path === '/status') return { status: 200, body: { version: VERSION, sandbox: process.env.E2B_SANDBOX_ID ?? null, machine: sprite ? 'sprite' : 'e2b', commit: sprite ? runningCommit(sprite) : null } }
+    if (method === 'GET' && path === '/status') return { status: 200, body: { version: VERSION, sandbox: process.env.E2B_SANDBOX_ID ?? null, machine: sprite ? 'sprite' : 'e2b', commit: sprite ? runningCommit(sprite) : null, ...(sprite ? { info: machineInfo(home) } : {}) } }
     // The phone asks for the commit its app was built from; never while a job is working.
     if (sprite && method === 'POST' && path === '/update') {
       if ([...app.jobs.values()].some((j) => j.status === 'running' || j.status === 'queued')) return { status: 409, body: { error: 'Rocket is working on something; it updates after.' } }
@@ -60,6 +66,6 @@ const srv = createServer(secrets, {
     }
     return app.route(method, path, body)
   },
-}, sprite ? { verifyOwner: ownerCheck(sprite.owner, direct) } : {})
+}, sprite ? { verifyOwner: ownerCheck(sprite.owner, direct), preview: spritePreviews } : {})
 broadcast = srv.broadcast
 srv.server.listen(port, () => console.log(`Rocket build computer ${VERSION} on ${port}`))

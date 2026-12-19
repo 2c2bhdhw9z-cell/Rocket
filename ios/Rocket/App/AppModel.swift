@@ -62,6 +62,14 @@ final class AppModel {
     var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true
     /// Connectors, opened from the message box's + menu (Settings has them as a page too).
     var connectorsOpen = LaunchOptions.screen?.hasPrefix("integrations") == true
+    /// Fly.io's connectors as Rocket's computer sees them (what can be connected, and what is).
+    var flyCatalog: FlyCatalog?
+    var flyProblem: String?
+    /// How each AI provider connected through Fly.io is called (by Fly connection id), and why one's models didn't load.
+    var flyRoutes: [String: FlyAIRoute] = [:]
+    var flyModelProblems: [String: String] = [:]
+    /// Plan Mode for the next new app (Home's message box), before it has a project.
+    static let newAppKey = "_new"
     /// The Undo bar at the bottom. It goes away by itself after a few seconds, whatever put it there
     /// (removing a Canvas item never cleared it, so it stayed on screen).
     var pendingUndo: PendingUndo? {
@@ -365,7 +373,13 @@ final class AppModel {
         case .ready(let me):
             user = me
             decidePhase()
-            if phase == .ready, !demo, buildComputer.sandboxId != nil, buildComputer.blocker(for: self) == nil {
+            // Ask First was the old default, and it stopped every file change for a tap (19 Dec): Auto-Run once.
+            if !demo, settings.runMode == .askFirst, !UserDefaults.standard.bool(forKey: "runMode.autoOnce") {
+                UserDefaults.standard.set(true, forKey: "runMode.autoOnce")
+                Task { await updateSettings("rocket: auto-run") { $0.runMode = .autoRun } }
+            }
+            // Rocket's computer on Fly.io is always there: connect right after sign-in, not at the first message.
+            if phase == .ready, !demo, buildComputer.sandboxId != nil || buildComputer.onSprite, buildComputer.blocker(for: self) == nil {
                 Task { await buildComputer.setUp(self) }
             }
         case .inWithProblem(let me, let f):
@@ -868,11 +882,16 @@ final class AppModel {
         let use = choice?.modelId ?? id
         guard var m = modelPayload(use) else { return }
         if let e = choice?.effort { m["effort"] = e }
+        // A model from a provider connected through Fly.io goes by that provider's own id.
+        if let f = FlyModels.split(use) { m["id"] = f.model }
         body["model"] = m
         body["connection"] = connection(for: use)
     }
 
     func connection(for id: String?) -> [String: Any] {
+        if let id, let f = FlyModels.split(id), let r = flyRoutes[f.connection] {
+            return ["id": "fly-\(f.connection)", "preset": "custom", "protocol": r.wire, "baseURL": r.baseURL, "name": r.name]
+        }
         let claude = (id ?? "").lowercased().contains("claude")
         return ["id": claude ? "oneprovider" : "oneprovider-openai", "preset": "oneprovider",
                 "protocol": claude ? "anthropic" : "openai", "baseURL": "https://api.oneprovider.dev/v1"]

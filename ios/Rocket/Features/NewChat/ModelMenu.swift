@@ -180,6 +180,7 @@ struct ModelMenu: View {
 private struct ModelRow: View {
     let m: ProviderModel
     let current: String?
+    @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
 
@@ -202,7 +203,9 @@ private struct ModelRow: View {
     }
 
     private var detail: String {
-        let maker = ModelName.maker(m.id, ownedBy: m.ownedBy)
+        let made = ModelName.maker(m.id, ownedBy: m.ownedBy)
+        // A model from a provider connected through Fly.io says which one it runs through.
+        let maker = model.flyProviderName(m.id).map { $0 == made ? "\(made) direct" : "\(made) · via \($0)" } ?? made
         guard let p = m.price else { return maker }
         let per = p.input + p.output * 0.25
         return "\(maker) · " + (per < 1 ? "Low cost" : per < 6 ? "Medium cost" : "High cost")

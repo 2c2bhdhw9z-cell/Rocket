@@ -20,7 +20,7 @@ function repo() {
 
 describe('the bash-first tools (one machine)', () => {
   it('builds with bash, write_file and edit_file; plans with the read-only file tools', () => {
-    expect(toolsFor('build', { bash: true }).map((t) => t.name)).toEqual(['bash', 'write_file', 'edit_file'])
+    expect(toolsFor('build', { bash: true }).map((t) => t.name)).toEqual(['bash', 'write_file', 'edit_file', 'view_image'])
     expect(toolsFor('plan', { bash: true }).map((t) => t.name)).toContain('read_file')
     expect(toolsFor('build').map((t) => t.name)).toContain('run_command')
   })

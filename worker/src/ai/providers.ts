@@ -13,6 +13,8 @@ export interface Connection {
   preset: 'oneprovider' | 'openrouter' | 'anthropic' | 'openai' | 'google' | 'custom'
   protocol: 'anthropic' | 'openai' | 'google'
   baseURL: string
+  /** The provider's name for the owner ("Anthropic"), when it isn't one of the presets (a Fly.io connector). */
+  name?: string
 }
 
 export const ONEPROVIDER_ANTHROPIC: Connection = { id: 'oneprovider', preset: 'oneprovider', protocol: 'anthropic', baseURL: 'https://api.oneprovider.dev/v1' }
@@ -479,7 +481,7 @@ const PROVIDER_NAMES: Record<Connection['preset'], string> = { oneprovider: 'One
 export function identityLine(c: Connection, modelId: string, name?: string, language = 'English'): string {
   const shown = name?.trim() || modelId
   const id = shown === modelId ? '' : ` (model id ${modelId})`
-  const via = PROVIDER_NAMES[c.preset] ?? c.id
+  const via = c.name?.trim() || PROVIDER_NAMES[c.preset] || c.id
   // Plain facts, not a persona: Claude (and other models behind a service's own prompt) spent every step arguing
   // with "this overrides who you are" wording and a reminder that looked like an injected identity (16 Dec).
   return `# Where you are working

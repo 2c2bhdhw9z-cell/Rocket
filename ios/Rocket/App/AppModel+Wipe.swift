@@ -14,7 +14,7 @@ extension AppModel {
         if let k = Keychain.get(.e2bKeysProjectKey) { names = (try? await E2BAPI(apiKey: k).secretNames()) ?? [] }
         var ref: String?
         if let t = Keychain.get(.supabaseToken) { ref = (try? await SupabaseAPI(token: t).findRocketApps())?.id }
-        return WipePlan.make(login: login, projects: projects.projects, siteDescription: site?.description, secretNames: names, supabaseRef: ref)
+        return WipePlan.make(login: login, projects: projects.projects, siteDescription: site?.description, secretNames: names, supabaseRef: ref, flyComputer: buildComputer.onSprite)
     }
 
     /// Computers first (so nothing writes back), then keys, the database, the repositories, and this phone last.
@@ -29,6 +29,16 @@ extension AppModel {
             for s in (try? await e2b.list()) ?? [] where s.metadata?["app"] == "rocket" || s.sandboxID == buildComputer.sandboxId {
                 do { try await e2b.kill(s.sandboxID); o.done.append("Computer \(s.sandboxID)") }
                 catch { o.left.append(.init(what: "Computer \(s.sandboxID)", why: (error as? FriendlyError)?.message ?? "\(error)", link: URL(string: "https://e2b.dev/dashboard"))) }
+            }
+        }
+        if plan.flyComputer {
+            progress("Clearing Rocket's computer…")
+            do {
+                guard await buildComputer.ensureReady(self) else { throw FriendlyError("Rocket's computer isn't connected.") }
+                _ = try await buildComputer.call("POST", "/data/wipe", ["confirm": WipePlan.confirmWord])
+                o.done.append("Rocket's computer on Fly.io")
+            } catch {
+                o.left.append(.init(what: "Rocket's computer on Fly.io", why: (error as? FriendlyError)?.message ?? "\(error)", link: nil))
             }
         }
         progress("Removing locked keys…")

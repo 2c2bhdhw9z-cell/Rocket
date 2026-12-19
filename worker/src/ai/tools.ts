@@ -27,7 +27,8 @@ export const FILE_TOOLS: ToolSpec[] = [
     input: { type: 'object', properties: { path: { type: 'string' }, from: { type: 'number' } }, required: ['path'], additionalProperties: false } },
   { name: 'search_files', description: 'Search the text of every file in the project, including repositories copied in with clone_repo (they are folders such as Continuum-/), and file or folder names, for a word or phrase (any case). Gives matching paths and lines. Use this FIRST whenever the owner asks about something by name (a feature, an app, a person, a word): search the project before the Canvas or the GitHub repository list. dir limits it to one folder.', write: false,
     input: { type: 'object', properties: { query: { type: 'string' }, dir: { type: 'string' }, path: { type: 'string', description: 'Same as dir.' } }, required: ['query'], additionalProperties: false } },
-  { name: 'write_file', description: 'Create or replace one file in the project.', write: true,
+  // Every change to the project's files is saved as a version the owner can undo, so writing never asks (19 Dec).
+  { name: 'write_file', description: 'Create or replace one file in the project.', write: true, noAsk: true,
     input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'], additionalProperties: false } },
   { name: 'delete_file', description: 'Delete one file in the project.', write: true,
     input: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false } },
@@ -45,10 +46,12 @@ export const FILE_TOOLS: ToolSpec[] = [
 export const BASH_TOOLS: ToolSpec[] = [
   { name: 'bash', description: 'Run a bash command on the project\'s own Linux computer (Ubuntu, sudo, internet). Every command starts fresh in the project folder (a cd doesn\'t carry over to the next one), so give paths from the project folder. Use it for everything: ls, cat, grep, find, git, builds, tests, installs (sudo apt-get install -y …, npm, pip, cargo), and small scripts you write on the spot. A command may run up to 20 minutes; the last 20,000 characters of its output come back. Everything here is saved: files you change in the project folder go into the reply\'s checkpoint.', write: true, noAsk: true,
     input: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'], additionalProperties: false } },
-  { name: 'write_file', description: 'Create or replace one whole file in the project (path relative to the project folder).', write: true,
+  { name: 'write_file', description: 'Create or replace one whole file in the project (path relative to the project folder).', write: true, noAsk: true,
     input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'], additionalProperties: false } },
-  { name: 'edit_file', description: 'Change part of a file: old_text must appear in the file exactly once (copy it with enough lines around it to be unique) and is replaced by new_text. Set replace_all to change every place it appears.', write: true,
+  { name: 'edit_file', description: 'Change part of a file: old_text must appear in the file exactly once (copy it with enough lines around it to be unique) and is replaced by new_text. Set replace_all to change every place it appears.', write: true, noAsk: true,
     input: { type: 'object', properties: { path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' }, replace_all: { type: 'boolean' } }, required: ['path', 'old_text', 'new_text'], additionalProperties: false } },
+  { name: 'view_image', description: 'Look at a picture file yourself (png, jpg, gif or webp), for example a screenshot you took of the app with a headless browser to check your work. path is relative to the project folder, or an absolute path under /tmp. To show a picture to the owner, put it on the Canvas with canvas_add instead.', write: false,
+    input: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false } },
 ]
 
 /** A sub-agent: a second AI with a fresh memory that does one task with the same tools and reports back. */

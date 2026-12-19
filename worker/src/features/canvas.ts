@@ -143,6 +143,11 @@ export class CanvasToolbox {
   constructor(private base: Canvas, private io: CanvasIO = {}) {}
   takeImages(): ImageInput[] { const i = this.lastImages; this.lastImages = []; return i }
   get current() { return applyCanvasOps(this.base, this.ops) }
+  /** The card a call is about, by its title, for the step the owner sees ("Removed from the Canvas: plan.md"). */
+  titleOf(input: Record<string, any>): string | undefined {
+    const id = input.id === undefined ? undefined : this.find(String(input.id))?.title
+    return id ?? (typeof input.title === 'string' && input.title.trim() ? input.title.trim().slice(0, 120) : undefined)
+  }
   private find(id: string) {
     const c = this.current.items
     return c.find((i) => i.id === id) ?? c.find((i) => i.id.startsWith(id) && id.length >= 6)
