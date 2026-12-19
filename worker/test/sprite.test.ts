@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
-import { routeThroughGateway, shapeCatalog, connectorsPrompt, connectorModels, gatewayRoot, detectCustomAI, type SpriteConfig } from '../src/sprite.js'
+import { routeThroughGateway, shapeCatalog, connectorsPrompt, connectorModels, gatewayRoot, detectCustomAI, vilaoModels, type SpriteConfig } from '../src/sprite.js'
 import { inCallOrder } from '../src/ai/providers.js'
 import { SpritePreviewHost } from '../src/spritePreview.js'
 import { createServer } from '../src/server.js'
@@ -134,5 +134,29 @@ describe("Rocket's computer on Fly.io", () => {
       { role: 'assistant', text: 'done' },
     ]
     expect(inCallOrder(h).map((m: any) => m.role === 'tool' ? `tool ${m.toolCallId}` : `${m.role} ${m.text}`)).toEqual(['assistant ', 'tool a', 'tool b', 'user pic a', 'user pic b', 'assistant done'])
+  })
+
+  it("gives Vilao's models their real window (from its marketplace) and their price in dollars", async () => {
+    const key = { object: 'list', data: [
+      { id: 'gpt-6.3-astra', model_id: 'gpt-6.3-astra', provider_prefix: 'tinb', price_per_input_token: 750, price_per_output_token: 3750, cached_input_price: 187.5, model_type: 'text', model_options: { supports_tools: true, supports_vision: true } },
+      { id: 'gpt-6.3-astra', model_id: 'gpt-6.3-astra', provider_prefix: 'jpt', price_per_input_token: 800, price_per_output_token: 4000, model_type: 'text', model_options: { supports_tools: true } },
+      { id: 'tts-9', model_id: 'tts-9', provider_prefix: 'x', model_type: 'audio' },
+    ] }
+    const asked: string[] = []
+    const f = (async (u: any) => {
+      asked.push(String(u))
+      return new Response(JSON.stringify({ data: [
+        { provider_prefix: 'tinb', model_id: 'gpt-6.3-astra', max_context_length: 872000 },
+        { provider_prefix: 'jpt', model_id: 'gpt-6.3-astra', max_context_length: 1000000 },
+      ] }))
+    }) as typeof fetch
+    const out: any = await vilaoModels(key, f)
+    expect(out.data).toHaveLength(1)
+    expect(out.data[0].context_length).toBe(872000)
+    expect(out.data[0].pricing.prompt * 1e6).toBeCloseTo(0.032)
+    expect(out.data[0].pricing.completion * 1e6).toBeCloseTo(0.16)
+    expect(out.data[0].capabilities).toEqual({ tools: true, vision: true })
+    expect(asked[0]).toMatch(/^https:\/\/vilao\.ai\/api\/v1\/llm\/marketplace\/models\?.*search=gpt-6\.3-astra/)
+    expect(asked).toHaveLength(1)
   })
 })

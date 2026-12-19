@@ -148,7 +148,7 @@ struct ContextDetail: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(ChatContext.short(used.tokens)) / \(ChatContext.short(window)) tokens").tkFont(14, weight: .semibold).monospacedDigit()
                     Text("Compacts on its own at \(ChatContext.short(Int(Double(window) * ChatContext.autoCompactAt)))").tkFont(11).foregroundStyle(.secondary)
-                    Text(used.measured ? "Counted by OneProvider on the last reply." : "Estimated until the first reply comes back.").tkFont(10).foregroundStyle(.tertiary)
+                    Text(used.measured ? "Counted by \(model.settings.builderModel.flatMap(model.flyProviderName) ?? "OneProvider") on the last reply." : "Estimated until the first reply comes back.").tkFont(10).foregroundStyle(.tertiary)
                 }
                 Spacer(minLength: 0)
             }
