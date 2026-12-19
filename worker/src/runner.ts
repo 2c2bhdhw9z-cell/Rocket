@@ -62,26 +62,26 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
   const allowed = new Set(tools.map((t) => t.name))
   const system = i.planOnly ? `${i.system ?? QUICK_SYSTEM}\n\n${PLAN_SYSTEM}` : i.system ?? QUICK_SYSTEM
   const protectedParts = [i.rules ? `Owner's Rules:\n${i.rules}` : '', i.projectNotes ? `Project notes (drafted by the assistant):\n${i.projectNotes}` : '', ...(i.extraProtected ?? [])].filter(Boolean)
-  let helperWrites = 0
+  let subAgentWrites = 0
   const execute = async ({ name, input }: { name: string; input: Record<string, any> }): Promise<ExecuteResult> => {
       if (!allowed.has(name)) throw new Error('Plan Mode is on: nothing changes until the owner taps Implement')
       switch (name) {
         case 'agent': {
-          // A helper with its own fresh memory and the same tools (no helpers of its own). Only its spending and
+          // A sub-agent with its own fresh memory and the same tools (no sub-agents of its own). Only its spending and
           // the Stop button reach the chat; its report comes back as this step's result.
           const task = String(input.task ?? '').trim()
-          if (!task) throw new Error('task is empty: say what the helper should do and report')
+          if (!task) throw new Error('task is empty: say what the sub-agent should do and report')
           const label = String(input.label ?? '').trim().slice(0, 80) || task.split('\n')[0].slice(0, 80)
-          i.onEvent({ type: 'text', text: `A helper is working on: ${label}` })
+          i.onEvent({ type: 'text', text: `A sub-agent is working on: ${label}` })
           const sink = Object.assign((e: HarnessEvent) => { if (e.type === 'cost') i.onEvent(e) }, { signal: (i.onEvent as EventSink).signal })
           const r = await runTurn({
-            system: `${system}\n\nYou are a helper for Rocket's builder, working for the owner on one task. Do it fully with your tools, then reply with a short, plain report: what you did, what you found (exact numbers, files and lines), and anything left. Nobody can answer questions while you work.`,
+            system: `${system}\n\nYou are a sub-agent of Rocket's builder, working for the owner on one task. Do it fully with your tools, then reply with a short, plain report: what you did, what you found (exact numbers, files and lines), and anything left. Nobody can answer questions while you work.`,
             protectedParts, history: [{ role: 'user', provenance: 'owner', text: `Task from Rocket's builder (working for the owner):\n${task}` }],
             tools: tools.filter((t) => t.name !== 'agent'), model: i.model, cheap: i.cheap, budget: i.budget,
             approve: i.askFirst ? i.approve : undefined, ask: i.approve, mustAsk: i.mustAsk, onEvent: sink, onLedger: i.onLedger, execute,
           })
-          helperWrites += r.writes
-          return `Helper's report (${r.status === 'done' ? 'finished' : r.status.replace(/_/g, ' ')}):\n${r.text || '(no report)'}`
+          subAgentWrites += r.writes
+          return `Sub-agent's report (${r.status === 'done' ? 'finished' : r.status.replace(/_/g, ' ')}):\n${r.text || '(no report)'}`
         }
         case 'list_files': return files.list(input.dir ?? input.path ?? '.')
         case 'search_files': return files.search(input.query, input.dir ?? input.path)
@@ -114,7 +114,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
     execute,
   })
   let commitSha: string | undefined
-  if (result.writes + helperWrites > 0 && !i.planOnly) {
+  if (result.writes + subAgentWrites > 0 && !i.planOnly) {
     const g = (a: string[]) => git(i.projectDir, a, { allowFileProtocol: i.allowFileProtocol })
     await g(['add', '-A'])
     if (await g(['status', '--porcelain'])) {

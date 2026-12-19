@@ -19,8 +19,8 @@ function repo() {
 }
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }
 
-describe('helpers (sub-agents)', () => {
-  it('a helper gets a fresh memory and the tools minus helpers, its edits are committed, and its report comes back', async () => {
+describe('sub-agents', () => {
+  it('a sub-agent gets a fresh memory and the tools minus helpers, its edits are committed, and its report comes back', async () => {
     const dir = repo()
     const seen: { system: string; first: string; tools: string[] }[] = []
     const model: ModelClient = { id: 'm', price: { input: 1, output: 1 }, contextWindow: 200_000, async step(i): Promise<StepResult> {
@@ -44,8 +44,8 @@ describe('helpers (sub-agents)', () => {
     expect(r.text).toContain('Helper reported 3 lines.')
     expect(r.commitSha).toMatch(/^[0-9a-f]{40}$/)
     expect(fs.readFileSync(path.join(dir, 'b.txt'), 'utf8')).toBe('1\n2\n3\n')
-    // The chat sees a note when it starts and the step with its report, not the helper's own steps.
-    expect(events.some((e) => e.type === 'text' && e.text === 'A helper is working on: Make b.txt')).toBe(true)
+    // The chat sees a note when it starts and the step with its report, not the sub-agent's own steps.
+    expect(events.some((e) => e.type === 'text' && e.text === 'A sub-agent is working on: Make b.txt')).toBe(true)
     const tools = events.filter((e): e is Extract<HarnessEvent, { type: 'tool' }> => e.type === 'tool')
     expect(tools.map((t) => t.name)).toEqual(['agent'])
     expect(tools[0].output).toContain('Wrote b.txt')

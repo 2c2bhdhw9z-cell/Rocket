@@ -10,7 +10,7 @@ public enum StepLines {
         case "delete_file": return ("Deleted", "trash")
         case "run_command", "bash": return ("Ran", "terminal")
         case "edit_file": return ("Edited", "pencil")
-        case "agent": return ("Helper", "person.2")
+        case "agent": return ("Sub-agent", "person.2")
         case "list_files": return ("Listed", "folder")
         case "search_files": return ("Searched", "magnifyingglass")
         case "web_search": return ("Searched the web", "globe")
