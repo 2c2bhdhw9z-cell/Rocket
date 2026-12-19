@@ -36,6 +36,8 @@ struct WorkerEvent: Identifiable, Equatable {
     /// The finished run's step list and how long it took (they go on the reply).
     var steps: [ChatStep]?
     var workedMs: Int?
+    /// Files the AI sent with the reply.
+    var files: [ChatFile]?
     /// A thought still streaming in (more of it arrives until the step ends).
     var streaming = false
 }
@@ -471,6 +473,21 @@ final class BuildComputer {
         try await E2BAPI(apiKey: key).updateNetwork(id, network)
     }
 
+    /// Downloads a file kept on Rocket's computer (a file sent in the chat, a Canvas file) to a temporary file named `name`.
+    func download(_ path: String, name: String) async throws -> URL {
+        if status != .ready { throw FriendlyError("Rocket's computer isn't connected yet. Try again in a moment.") }
+        var req = try request("GET", path)
+        req.timeoutInterval = 600
+        let (tmp, resp) = try await URLSession.shared.download(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw FriendlyError(code == 404 ? "That file isn't on Rocket's computer any more." : "The download didn't work (\(code)). Try again.") }
+        let dir = FileManager.default.temporaryDirectory.appending(path: "rocket-files/\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: name.replacingOccurrences(of: "/", with: "-"))
+        try FileManager.default.moveItem(at: tmp, to: url)
+        return url
+    }
+
     @discardableResult
     func call(_ method: String, _ path: String, _ body: Any? = nil) async throws -> [String: Any] {
         // Opening repos is safe to repeat, so a passing network blip gets two more tries. The Fly.io computer can
@@ -787,6 +804,7 @@ final class BuildComputer {
     /// The finished run's steps and time, for the reply's "Worked for" line (the phone's own clock when the build computer sent none).
     private func worked(_ ev: inout WorkerEvent, _ obj: [String: Any]) {
         ev.steps = ChatStep.list(obj["steps"])
+        ev.files = ChatFile.list(obj["files"])
         ev.workedMs = (obj["workedMs"] as? Int) ?? jobStarted[ev.jobId].map { Int(Date().timeIntervalSince($0) * 1000) }
     }
 

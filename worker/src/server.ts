@@ -1,4 +1,6 @@
 import http from 'node:http'
+import fs from 'node:fs'
+import fsp from 'node:fs/promises'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { secretMatches } from './auth.js'
 import { scrub } from './security/scrub.js'
@@ -7,6 +9,8 @@ export const VERSION = '0.1.0'
 
 export interface Handlers {
   route(method: string, path: string, body: any): Promise<{ status: number; body: unknown }>
+  /** GET of a file kept on this computer (a file sent in a chat, a Canvas file): its place on disk and its name. */
+  file?(path: string): Promise<{ path: string; name: string } | undefined>
 }
 
 /**
@@ -67,6 +71,18 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers, 
       res.writeHead(401, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: 'not allowed' }))
       return
+    }
+    if (req.method === 'GET' && handlers.file) {
+      const f = await handlers.file(url.pathname).catch(() => undefined)
+      if (f) {
+        try {
+          const st = await fsp.stat(f.path)
+          res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(st.size),
+            'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` })
+          fs.createReadStream(f.path).pipe(res)
+        } catch { send(404, { error: 'That file is gone.' }) }
+        return
+      }
     }
     // Bytes first, text once: a letter split across two network chunks (emoji, Chinese, accents) stays whole.
     const parts: Buffer[] = []

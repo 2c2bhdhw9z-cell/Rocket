@@ -403,10 +403,19 @@ extension AppModel {
     func canvasFileURL(_ slug: String, _ item: CanvasItem) async throws -> URL {
         guard let ref = item.assetRef else { throw FriendlyError("This card has no file.", action: "OK") }
         guard !demo, ref != "demo" else { throw FriendlyError("Demo cards have no real file.", action: "OK") }
-        guard let api, let login = user?.login, let p = project(slug) else { throw FriendlyError("Sign in to GitHub first.", action: "OK") }
-        let dir = FileManager.default.temporaryDirectory.appending(path: "canvas-\(ref)", directoryHint: .isDirectory)
+        let dir = FileManager.default.temporaryDirectory.appending(path: "canvas-\(ref.replacingOccurrences(of: ":", with: "-"))", directoryHint: .isDirectory)
         let url = dir.appending(path: item.title.replacingOccurrences(of: "/", with: "-"))
         if FileManager.default.fileExists(atPath: url.path) { return url }
+        // A Canvas file the AI added on Rocket's computer stays there (it never needed the phone to be open).
+        if ref.hasPrefix("local:") {
+            guard await buildComputer.ensureReady(self) else { throw FriendlyError("Rocket's computer isn't connected yet.", action: "Try again") }
+            let got = try await buildComputer.download("/canvas/\(slug)/\(ref.dropFirst(6))", name: item.title)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.moveItem(at: got, to: url)
+            return url
+        }
+        guard let api, let login = user?.login, let p = project(slug) else { throw FriendlyError("Sign in to GitHub first.", action: "OK") }
         let data = try await api.downloadAsset(owner: login, repo: p.repo, id: ref)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: url)
@@ -527,9 +536,8 @@ extension AppModel {
         if let lines = try? await repo.thread(key), !lines.isEmpty {
             let local = threads[key] ?? []
             let hidden = Set(chats(slug).first { $0.id == key }?.hidden ?? [])
-            let known = Set(lines.filter { !hidden.contains($0.id) }.map(\.text))
-            // Keep messages typed on this phone that haven't reached rocket-data yet.
-            threads[key] = lines + local.filter { !known.contains($0.text) && $0.createdAt > (lines.last?.createdAt ?? .distantPast) }
+            // Keep messages typed on this phone that haven't reached rocket-data yet (by id, so a reply is never doubled).
+            threads[key] = ChatMerge.merge(saved: lines, local: local, hidden: hidden)
         }
     }
 

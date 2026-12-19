@@ -224,13 +224,43 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Hashable, Sendable 
     public var steps: [ChatStep]?
     /// How long the reply's run took, in milliseconds.
     public var workedMs: Int?
+    /// Files the AI sent with this reply (an .ipa, a zip…), kept on Rocket's computer to download.
+    public var files: [ChatFile]?
 
     public init(id: String = UUID().uuidString.lowercased(), threadId: String, parentId: String?, role: Role,
                 provenance: Provenance, text: String, commitSha: String? = nil, createdAt: Date = Date(),
-                steps: [ChatStep]? = nil, workedMs: Int? = nil) {
+                steps: [ChatStep]? = nil, workedMs: Int? = nil, files: [ChatFile]? = nil) {
         self.id = id; self.threadId = threadId; self.parentId = parentId; self.role = role
         self.provenance = provenance; self.text = text; self.commitSha = commitSha; self.createdAt = createdAt
-        self.steps = steps; self.workedMs = workedMs
+        self.steps = steps; self.workedMs = workedMs; self.files = files
+    }
+}
+
+/// A file the AI sent in the chat: its id on Rocket's computer (GET /files/<id>), name and size.
+public struct ChatFile: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var size: Int
+    public init(id: String, name: String, size: Int) { self.id = id; self.name = name; self.size = size }
+
+    public static func list(_ any: Any?) -> [ChatFile]? {
+        guard let arr = any as? [Any], !arr.isEmpty, let d = try? JSONSerialization.data(withJSONObject: arr) else { return nil }
+        return try? JSONDecoder().decode([ChatFile].self, from: d)
+    }
+
+    /// "998 KB", "4.2 MB".
+    public var sizeText: String { ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file) }
+}
+
+/// Chat lists merged without doubles: the same message (by id) once, the newer copy winning.
+public enum ChatMerge {
+    /// rocket-data's lines, then this phone's messages that aren't there yet. A reply the phone added itself (with
+    /// "Saved as a checkpoint" on it) is the same message as rocket-data's copy, so it isn't shown twice (19 Dec).
+    public static func merge(saved: [ChatMessage], local: [ChatMessage], hidden: Set<String> = []) -> [ChatMessage] {
+        let ids = Set(saved.map(\.id))
+        let texts = Set(saved.filter { !hidden.contains($0.id) }.map(\.text))
+        let after = saved.last?.createdAt ?? .distantPast
+        return saved + local.filter { !ids.contains($0.id) && !texts.contains($0.text) && $0.createdAt > after }
     }
 }
 

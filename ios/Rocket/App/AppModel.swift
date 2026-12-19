@@ -809,7 +809,9 @@ final class AppModel {
         if let sha = event.commitSha { text += "\n\nSaved as a checkpoint (\(sha.prefix(7)))." }
         let reply = ChatMessage(id: event.replyId ?? UUID().uuidString.lowercased(), threadId: key, parentId: list.last?.id, role: .assistant, provenance: .agent,
                                 text: SecretScrubber.scrub(text), commitSha: event.commitSha,
-                                steps: event.steps, workedMs: event.workedMs)
+                                steps: event.steps, workedMs: event.workedMs, files: event.files)
+        // The same reply read back again (after a reconnect, or already loaded from rocket-data) replaces itself.
+        list.removeAll { $0.id == reply.id }
         if event.commitSha != nil, !RunOutcome.madeNewVersion(commitSha: event.commitSha, tools: runTools.removeValue(forKey: event.jobId) ?? []) {
             notVersions.insert(reply.id)
             UserDefaults.standard.set(Array(notVersions.suffix(500)), forKey: "notVersions")

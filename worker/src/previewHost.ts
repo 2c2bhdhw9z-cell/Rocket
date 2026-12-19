@@ -20,6 +20,8 @@ export interface PreviewHost {
   exportSite?(slug: string, base: string): Promise<{ built: boolean; files: { path: string; b64: string }[] }>
   pause(slug: string): Promise<void>
   url(slug: string): string | null
+  /** The running preview's address on this computer, for the AI to check its own work (a Sprite). */
+  localUrl?(slug: string): string | null
 }
 
 interface Entry { sandboxId: string; domain: string; agentSecret: string; traffic?: string; claimed?: boolean }

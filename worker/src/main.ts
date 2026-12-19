@@ -60,6 +60,7 @@ const app = createApp({
   },
 })
 const srv = createServer(secrets, {
+  file: (p) => app.file(p),
   async route(method, path, body) {
     if (method === 'GET' && path === '/status') return { status: 200, body: { version: VERSION, sandbox: process.env.E2B_SANDBOX_ID ?? null, machine: sprite ? 'sprite' : 'e2b', commit: sprite ? runningCommit(sprite) : null, ...(sprite ? { info: machineInfo(home) } : {}) } }
     // The phone asks for the commit its app was built from; never while a job is working.
