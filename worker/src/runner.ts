@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { git } from './git.js'
-import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type TurnResult, type ImageInput , type ExecuteResult } from './ai/harness.js'
-import { FileTools, toolsFor, checkCommand, type ToolSpec } from './ai/tools.js'
+import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type EventSink, type TurnResult, type ImageInput, type ExecuteResult } from './ai/harness.js'
+import { FileTools, toolsFor, checkCommand, AGENT_TOOL, type ToolSpec } from './ai/tools.js'
 import { Budget } from './ai/spending.js'
 
 export interface QuickBuildInput {
@@ -56,27 +56,33 @@ export interface QuickBuildResult extends TurnResult { commitSha?: string }
 export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> {
   const files = new FileTools(i.projectDir)
   // Plan Mode always looks with the read-only file tools; building gets bash when the computer has the files.
-  const all = [...toolsFor('build', { bash: !!i.bashTools && !i.planOnly }), ...(i.extraTools ?? [])]
+  const all = [...toolsFor('build', { bash: !!i.bashTools && !i.planOnly }), AGENT_TOOL, ...(i.extraTools ?? [])]
   // Plan Mode keeps the Roadmap tools: the roadmap is the plan itself, not a change to the app.
   const tools = i.planOnly ? all.filter((t) => (!t.write && READ_ONLY_TOOL.test(t.name)) || t.name.startsWith('milestone_')) : all
   const allowed = new Set(tools.map((t) => t.name))
-  const result = await runTurn({
-    system: i.planOnly ? `${i.system ?? QUICK_SYSTEM}\n\n${PLAN_SYSTEM}` : i.system ?? QUICK_SYSTEM,
-    protectedParts: [i.rules ? `Owner's Rules:\n${i.rules}` : '', i.projectNotes ? `Project notes (drafted by the assistant):\n${i.projectNotes}` : '', ...(i.extraProtected ?? [])].filter(Boolean),
-    history: [...i.history, { role: 'user', provenance: 'owner', text: i.message, ...(i.images?.length ? { images: i.images } : {}) }],
-    tools,
-    model: i.model,
-    cheap: i.cheap,
-    budget: i.budget,
-    approve: i.askFirst ? i.approve : undefined,
-    ask: i.approve,
-    mustAsk: i.mustAsk,
-    onEvent: i.onEvent,
-    onLedger: i.onLedger,
-    inbox: i.inbox,
-    execute: async ({ name, input }) => {
+  const system = i.planOnly ? `${i.system ?? QUICK_SYSTEM}\n\n${PLAN_SYSTEM}` : i.system ?? QUICK_SYSTEM
+  const protectedParts = [i.rules ? `Owner's Rules:\n${i.rules}` : '', i.projectNotes ? `Project notes (drafted by the assistant):\n${i.projectNotes}` : '', ...(i.extraProtected ?? [])].filter(Boolean)
+  let helperWrites = 0
+  const execute = async ({ name, input }: { name: string; input: Record<string, any> }): Promise<ExecuteResult> => {
       if (!allowed.has(name)) throw new Error('Plan Mode is on: nothing changes until the owner taps Implement')
       switch (name) {
+        case 'agent': {
+          // A helper with its own fresh memory and the same tools (no helpers of its own). Only its spending and
+          // the Stop button reach the chat; its report comes back as this step's result.
+          const task = String(input.task ?? '').trim()
+          if (!task) throw new Error('task is empty: say what the helper should do and report')
+          const label = String(input.label ?? '').trim().slice(0, 80) || task.split('\n')[0].slice(0, 80)
+          i.onEvent({ type: 'text', text: `A helper is working on: ${label}` })
+          const sink = Object.assign((e: HarnessEvent) => { if (e.type === 'cost') i.onEvent(e) }, { signal: (i.onEvent as EventSink).signal })
+          const r = await runTurn({
+            system: `${system}\n\nYou are a helper for Rocket's builder, working for the owner on one task. Do it fully with your tools, then reply with a short, plain report: what you did, what you found (exact numbers, files and lines), and anything left. Nobody can answer questions while you work.`,
+            protectedParts, history: [{ role: 'user', provenance: 'owner', text: `Task from Rocket's builder (working for the owner):\n${task}` }],
+            tools: tools.filter((t) => t.name !== 'agent'), model: i.model, cheap: i.cheap, budget: i.budget,
+            approve: i.askFirst ? i.approve : undefined, ask: i.approve, mustAsk: i.mustAsk, onEvent: sink, onLedger: i.onLedger, execute,
+          })
+          helperWrites += r.writes
+          return `Helper's report (${r.status === 'done' ? 'finished' : r.status.replace(/_/g, ' ')}):\n${r.text || '(no report)'}`
+        }
         case 'list_files': return files.list(input.dir ?? input.path ?? '.')
         case 'search_files': return files.search(input.query, input.dir ?? input.path)
         case 'read_file': return files.read(input.path, input.from)
@@ -91,10 +97,24 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
           if (i.extraExecute) return i.extraExecute(name, input)
           throw new Error(`no such tool ${name}`)
       }
-    },
+  }
+  const result = await runTurn({
+    system, protectedParts,
+    history: [...i.history, { role: 'user', provenance: 'owner', text: i.message, ...(i.images?.length ? { images: i.images } : {}) }],
+    tools,
+    model: i.model,
+    cheap: i.cheap,
+    budget: i.budget,
+    approve: i.askFirst ? i.approve : undefined,
+    ask: i.approve,
+    mustAsk: i.mustAsk,
+    onEvent: i.onEvent,
+    onLedger: i.onLedger,
+    inbox: i.inbox,
+    execute,
   })
   let commitSha: string | undefined
-  if (result.writes > 0 && !i.planOnly) {
+  if (result.writes + helperWrites > 0 && !i.planOnly) {
     const g = (a: string[]) => git(i.projectDir, a, { allowFileProtocol: i.allowFileProtocol })
     await g(['add', '-A'])
     if (await g(['status', '--porcelain'])) {

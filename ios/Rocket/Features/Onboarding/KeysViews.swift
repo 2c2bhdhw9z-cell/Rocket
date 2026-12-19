@@ -125,17 +125,20 @@ struct KeysForm<Top: View>: View {
                     }
                     return "Works. \(models.count) models."
                 }
-                KeyField(title: "E2B", subtitle: "Keys project", placeholder: "e2b_…",
-                         help: "From an E2B project called “keys”. Only this iPhone holds it. Rocket uses it to lock your other keys away and to start your build computer.",
-                         icon: "lock.shield", value: $e2bKeys, stored: Keychain.has(.e2bKeysProjectKey)) { key in
-                    try await E2BAPI(apiKey: key).check()
-                    return "Works."
-                }
-                KeyField(title: "E2B", subtitle: "Sandboxes project · optional", placeholder: "e2b_…",
-                         help: "From a second E2B project called “sandboxes” that holds no secrets. Your build computer uses it to start previews. You can add it later in Settings.",
-                         icon: "play.rectangle", value: $e2bSandboxes, stored: Keychain.has(.e2bSandboxesProjectKey)) { key in
-                    try await E2BAPI(apiKey: key).check()
-                    return "Works."
+                // Rocket's computer on Fly.io has its keys already: no E2B keys to add.
+                if !BuildComputer.machineURLSet {
+                    KeyField(title: "E2B", subtitle: "Keys project", placeholder: "e2b_…",
+                             help: "From an E2B project called “keys”. Only this iPhone holds it. Rocket uses it to lock your other keys away and to start your build computer.",
+                             icon: "lock.shield", value: $e2bKeys, stored: Keychain.has(.e2bKeysProjectKey)) { key in
+                        try await E2BAPI(apiKey: key).check()
+                        return "Works."
+                    }
+                    KeyField(title: "E2B", subtitle: "Sandboxes project · optional", placeholder: "e2b_…",
+                             help: "From a second E2B project called “sandboxes” that holds no secrets. Your build computer uses it to start previews. You can add it later in Settings.",
+                             icon: "play.rectangle", value: $e2bSandboxes, stored: Keychain.has(.e2bSandboxesProjectKey)) { key in
+                        try await E2BAPI(apiKey: key).check()
+                        return "Works."
+                    }
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
@@ -152,7 +155,7 @@ struct KeysForm<Top: View>: View {
                 .buttonStyle(AccentButtonStyle(enabled: canSave))
                 .disabled(!canSave)
                 if !canSave {
-                    Text("Add your OneProvider key and the E2B keys-project key to carry on.")
+                    Text(BuildComputer.machineURLSet ? "Add your OneProvider key to carry on." : "Add your OneProvider key and the E2B keys-project key to carry on.")
                         .tkFont(12).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
@@ -161,7 +164,7 @@ struct KeysForm<Top: View>: View {
     }
 
     private var canSave: Bool {
-        (!oneprovider.isEmpty || Keychain.has(.oneproviderKey)) && (!e2bKeys.isEmpty || Keychain.has(.e2bKeysProjectKey))
+        (!oneprovider.isEmpty || Keychain.has(.oneproviderKey)) && (BuildComputer.machineURLSet || !e2bKeys.isEmpty || Keychain.has(.e2bKeysProjectKey))
     }
 }
 

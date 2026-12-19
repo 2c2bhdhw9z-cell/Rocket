@@ -40,7 +40,8 @@ export interface ModelClient {
 export type EventSink = ((e: HarnessEvent) => void) & { signal?: AbortSignal }
 
 export type HarnessEvent =
-  | { type: 'tool'; name: string; ok: boolean; detail: string; target?: string }
+  /** `input` / `output`: what the step ran and what came back, for the chat's tap-to-open step (secrets removed). */
+  | { type: 'tool'; name: string; ok: boolean; detail: string; target?: string; input?: string; output?: string }
   /** `final`: the step's text is the reply itself (no tool calls follow). */
   | { type: 'text'; text: string; final?: boolean }
   /** The whole thinking of a step, sent when the step ends (it replaces what streamed in). */
@@ -133,10 +134,25 @@ export function liveThinking(onEvent?: EventSink, everyMs = 120) {
   }
 }
 
+/** The whole command (or the call's input) and what came back, cut to size: a command's output keeps its end. */
+export function stepDetail(name: string, input: unknown, result: string): { input?: string; output?: string } {
+  const i = (input ?? {}) as Record<string, unknown>
+  const raw = typeof i.command === 'string' ? i.command
+    : typeof i.task === 'string' ? i.task
+    : Object.keys(i).length ? JSON.stringify(i, null, 1) : ''
+  const out = String(result ?? '')
+  const isCommand = name === 'bash' || name === 'run_command'
+  const cut = (s: string, n: number, tail: boolean) => (s.length <= n ? s : tail ? `…${s.slice(-n)}` : `${s.slice(0, n)}…`)
+  return {
+    ...(raw ? { input: scrub(cut(raw, 4000, false)) } : {}),
+    ...(out ? { output: scrub(cut(out, isCommand ? 4000 : 2500, isCommand)) } : {}),
+  }
+}
+
 /** What a tool call was about, for the chat's step list: a path, a command, a search, an address… */
 export function toolTarget(input: unknown): string | undefined {
   const i = (input ?? {}) as Record<string, unknown>
-  for (const k of ['path', 'dir', 'command', 'query', 'url', 'repo', 'name', 'title', 'id', 'folder']) {
+  for (const k of ['path', 'dir', 'command', 'task', 'query', 'url', 'repo', 'name', 'title', 'id', 'folder']) {
     const v = i[k]
     if (typeof v === 'string' && v.trim()) return scrub(v.trim().replace(/\s+/g, ' ')).slice(0, 160)
   }
@@ -313,12 +329,12 @@ async function turnLoop(o: TurnOptions): Promise<TurnResult> {
           result = capToolResult(result)
           if (spec.write) writes++
         }
-        o.onEvent?.({ type: 'tool', name: call.name, ok: !isError, detail: result.slice(0, 200), target: toolTarget(call.input) })
+        o.onEvent?.({ type: 'tool', name: call.name, ok: !isError, detail: result.slice(0, 200), target: toolTarget(call.input), ...stepDetail(call.name, call.input, result) })
       } catch (e) {
         isError = true
         if (e instanceof ToolInputError) malformedInARow++
         result = `Error: ${(e as Error).message}`
-        o.onEvent?.({ type: 'tool', name: call.name, ok: false, detail: result, target: toolTarget(call.input) })
+        o.onEvent?.({ type: 'tool', name: call.name, ok: false, detail: result, target: toolTarget(call.input), ...stepDetail(call.name, call.input, result) })
       }
       history.push({ role: 'tool', toolCallId: call.id, toolName: call.name, result: isError ? result : asData(`tool:${call.name}`, result), isError })
       if (images?.length) {

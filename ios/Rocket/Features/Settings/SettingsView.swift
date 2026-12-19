@@ -87,10 +87,13 @@ struct SettingsSheet: View {
                 }
 
                 RKGroup {
-                    NavigationLink(value: SettingsRoute.allowances) {
-                        RKRow(icon: "checkmark.shield", title: "Allowed tools", value: grantsValue)
+                    // Only when you've let a connector act without asking for 24 hours, so you can take that back.
+                    if grantsValue != "None" {
+                        NavigationLink(value: SettingsRoute.allowances) {
+                            RKRow(icon: "checkmark.shield", title: "Allowed for 24 hours", value: grantsValue)
+                        }
+                        RKDivider()
                     }
-                    RKDivider()
                     NavigationLink(value: SettingsRoute.backup) {
                         RKRow(icon: "externaldrive", title: "Backup",
                               value: model.lastWeeklyBackup.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "None yet")
@@ -129,13 +132,13 @@ struct SettingsSheet: View {
     }
 
     private var keysMissing: Bool {
-        !model.demo && (!Keychain.has(.oneproviderKey) || !Keychain.has(.e2bKeysProjectKey)) || model.keyBalance?.warning() != nil
+        !model.demo && (!Keychain.has(.oneproviderKey) || (!BuildComputer.machineURLSet && !Keychain.has(.e2bKeysProjectKey))) || model.keyBalance?.warning() != nil
     }
 
     private var keysValue: String {
         if model.keyBalance?.warning() != nil { return "Needs you" }
         if model.demo { return "All saved" }
-        let missing = [Keychain.Item.oneproviderKey, .e2bKeysProjectKey].filter { !Keychain.has($0) }.count
+        let missing = (BuildComputer.machineURLSet ? [Keychain.Item.oneproviderKey] : [.oneproviderKey, .e2bKeysProjectKey]).filter { !Keychain.has($0) }.count
         return missing == 0 ? "All saved" : "\(missing) missing"
     }
 
@@ -227,11 +230,17 @@ struct KeysPage: View {
                         .padding(.horizontal, 6)
                 }
                 RKGroup {
-                    keyRow(.oneproviderKey, "sparkles"); RKDivider()
-                    keyRow(.e2bKeysProjectKey, "lock.shield"); RKDivider()
-                    keyRow(.e2bSandboxesProjectKey, "play.rectangle")
+                    keyRow(.oneproviderKey, "sparkles")
+                    // Your computer on Fly.io keeps its keys in Fly's vault, so the E2B keys aren't used.
+                    if !BuildComputer.machineURLSet {
+                        RKDivider()
+                        keyRow(.e2bKeysProjectKey, "lock.shield"); RKDivider()
+                        keyRow(.e2bSandboxesProjectKey, "play.rectangle")
+                    }
                 }
-                RKFootnote("Keys stay in this iPhone's Keychain. Rocket locks them away at E2B for your build computer, and never puts them in a repository, chat or log.")
+                RKFootnote(BuildComputer.machineURLSet
+                    ? "Your OneProvider key stays in this iPhone's Keychain, for the model list and your balance. Your computer on Fly.io uses its own copy from Fly's vault. Keys never go in a repository, chat or log."
+                    : "Keys stay in this iPhone's Keychain. Rocket locks them away at E2B for your build computer, and never puts them in a repository, chat or log.")
                 Button { changing = true } label: { Label("Change keys", systemImage: "key") }
                     .buttonStyle(SecondaryButtonStyle())
                     .padding(.top, 8)

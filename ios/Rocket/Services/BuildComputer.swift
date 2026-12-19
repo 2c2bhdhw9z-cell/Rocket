@@ -29,6 +29,9 @@ struct WorkerEvent: Identifiable, Equatable {
     var kind: String?
     /// What a tool step was about (a path, a command, a search).
     var target: String?
+    /// The step's whole command (or input) and its output, for opening the step.
+    var input: String?
+    var output: String?
     var ok = true
     /// The finished run's step list and how long it took (they go on the reply).
     var steps: [ChatStep]?
@@ -97,6 +100,10 @@ final class BuildComputer {
         return s.hasPrefix("https://") ? URL(string: s) : nil
     }
     var onSprite: Bool { Self.machineURL != nil }
+    /// The same, for screens that don't hold a BuildComputer (Keys, onboarding).
+    nonisolated static var machineURLSet: Bool {
+        ((Bundle.main.object(forInfoDictionaryKey: "RocketMachineURL") as? String) ?? "").hasPrefix("https://")
+    }
 
     // MARK: Set up
 
@@ -565,6 +572,8 @@ final class BuildComputer {
                 ev.kind = "tool"
                 ev.ok = (e["ok"] as? Bool) ?? true
                 ev.target = e["target"] as? String
+                ev.input = e["input"] as? String
+                ev.output = e["output"] as? String
                 jobTools[jobId, default: []].append(tool)
                 ev.text = RunOutcome.stepLabel(tool: tool, ok: ev.ok, detail: e["detail"] as? String ?? "")
             case "thinking.delta":

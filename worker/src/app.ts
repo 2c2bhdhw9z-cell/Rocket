@@ -155,12 +155,12 @@ export interface AppDeps {
 /** What a job is waiting on (the phone's background check-in reads it to post "needs you"). */
 interface Waiting { requestId: string; actionHash: string; expiresAt: number; action: string; deletesData: boolean }
 /** One line of a reply's "Worked for" list: the model's thinking, a tool step, or a short note it wrote between steps. */
-export type JobStep = { kind: 'thought'; text: string } | { kind: 'tool'; name: string; ok: boolean; target?: string } | { kind: 'note'; text: string }
+export type JobStep = { kind: 'thought'; text: string } | { kind: 'tool'; name: string; ok: boolean; target?: string; input?: string; output?: string } | { kind: 'note'; text: string }
 interface RunningJob { id: string; slug: string; kind: string; status: string; result?: string; waiting?: Waiting; contextTokens?: number; inbox?: string[]; threadId?: string; text?: string; commitSha?: string; costUsd?: number; error?: string; stop?: boolean; steps?: JobStep[]; startedAt?: number; stepChars?: number; workedMs?: number; split?: ContextSplit }
 
-const MAX_STEPS = 150
+const MAX_STEPS = 400
 /** Thinking kept per reply in rocket-data (the live list on the phone shows all of it). */
-const MAX_STEP_CHARS = 60_000
+const MAX_STEP_CHARS = 200_000
 
 /** Adds a harness event to the job's step list (kept small: it is saved with the reply). */
 export function recordStep(job: RunningJob, e: HarnessEvent) {
@@ -172,7 +172,11 @@ export function recordStep(job: RunningJob, e: HarnessEvent) {
     const text = e.text.trim().slice(0, Math.min(8000, room()))
     if (text) add({ kind: 'thought', text }, text.length)
   } else if (e.type === 'tool') {
-    add({ kind: 'tool', name: e.name, ok: e.ok, ...(e.target ? { target: e.target.slice(0, 200) } : {}) })
+    // The command and its output go with the step while there's room (tap a step in the chat to open it).
+    const input = e.input && room() > 0 ? e.input.slice(0, Math.min(4000, room())) : undefined
+    const output = e.output && room() - (input?.length ?? 0) > 0 ? e.output.slice(-Math.min(4000, room() - (input?.length ?? 0))) : undefined
+    add({ kind: 'tool', name: e.name, ok: e.ok, ...(e.target ? { target: e.target.slice(0, 200) } : {}), ...(input ? { input } : {}), ...(output ? { output } : {}) },
+      (input?.length ?? 0) + (output?.length ?? 0))
   } else if (e.type === 'text' && !e.final) {
     const text = e.text.trim().slice(0, Math.min(1000, room()))
     if (text && !(last?.kind === 'note' && last.text === text)) add({ kind: 'note', text }, text.length)

@@ -75,24 +75,68 @@ struct StepRow: View {
         case "tool":
             let name = step.name ?? ""
             let v = StepLines.verb(tool: name)
-            HStack(spacing: 10) {
-                StepIcon(name: step.ok == false ? "exclamationmark.triangle" : v.icon, t: t)
-                Text(v.verb).tkFont(15, weight: .medium).foregroundStyle(t.text.opacity(0.85)).layoutPriority(1)
-                if let target = step.target, !target.isEmpty, StepLines.showsTarget(tool: name) {
-                    Text(target).tkFont(13, design: .monospaced).foregroundStyle(t.secondary)
-                        .lineLimit(1).truncationMode(.middle)
+            let opens = step.input != nil || step.output != nil
+            VStack(alignment: .leading, spacing: 8) {
+                Button { withAnimation(.snappy) { open.toggle() } } label: {
+                    HStack(spacing: 10) {
+                        StepIcon(name: step.ok == false ? "exclamationmark.triangle" : v.icon, t: t)
+                        Text(v.verb).tkFont(15, weight: .medium).foregroundStyle(t.text.opacity(0.85)).layoutPriority(1)
+                        if let target = step.target, !target.isEmpty, StepLines.showsTarget(tool: name) {
+                            Text(target).tkFont(13, design: .monospaced).foregroundStyle(t.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                        if step.ok == false { Text("didn't work").tkFont(13).foregroundStyle(t.secondary).layoutPriority(1) }
+                        Spacer(minLength: 0)
+                        if opens {
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
+                                .rotationEffect(.degrees(open ? 90 : 0))
+                        }
+                    }
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
                 }
-                if step.ok == false { Text("didn't work").tkFont(13).foregroundStyle(t.secondary).layoutPriority(1) }
-                Spacer(minLength: 0)
+                .buttonStyle(.plain)
+                .disabled(!opens)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(opens ? (open ? "Hides the details" : "Shows the command and what came back") : "")
+                if open, opens { StepDetail(input: step.input, output: step.output, command: name == "bash" || name == "run_command", t: t) }
             }
-            .frame(minHeight: 28)
-            .accessibilityElement(children: .combine)
         default:
             Text(MessageRow.rich(step.text ?? "")).tkFont(14).lineSpacing(2).foregroundStyle(t.text.opacity(0.8))
                 .lineLimit(open ? nil : 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture { withAnimation(.snappy) { open.toggle() } }
+        }
+    }
+}
+
+/// An opened tool step: the whole command (or what it was given) and what came back, in a code box you can copy from.
+struct StepDetail: View {
+    let input: String?
+    let output: String?
+    var command = false
+    let t: TK
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let input, !input.isEmpty { block(command ? "$ \(input)" : input, title: command ? "Command" : "Input") }
+            if let output, !output.isEmpty { block(output, title: "Output") }
+        }
+        .padding(.leading, 32)
+        .transition(.opacity)
+    }
+
+    private func block(_ text: String, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).tkFont(11, weight: .semibold).foregroundStyle(t.tertiary)
+            // Wrapped, all of it: the step list itself scrolls.
+            Text(text).font(.system(size: 12, design: .monospaced)).foregroundStyle(t.text.opacity(0.85))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(t.dark ? 0.35 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
         }
     }
 }
