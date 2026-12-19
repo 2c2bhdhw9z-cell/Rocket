@@ -436,35 +436,29 @@ struct FuelCard: View {
     @Environment(\.rkOnSheet) private var onSheet
     @Environment(\.openURL) private var openURL
 
+    /// One compact row: what's left, what this month cost, and Add fuel.
     var body: some View {
         let t = TK(scheme: scheme, appearance: appearance)
         let fuel = model.prepaidFuel
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Fuel").tkFont(15, weight: .semibold).foregroundStyle(t.secondary)
-            if let left = fuel.lastSeen {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(String(format: "$%.2f", left)).tkFont(40, weight: .bold).monospacedDigit().foregroundStyle(t.text)
-                    Text(fuel.afterTopUp.map { String(format: "left of $%.2f", $0) } ?? "left").tkFont(15).foregroundStyle(t.secondary)
+        HStack(spacing: 12) {
+            Image(systemName: "fuelpump").font(.system(size: 17, weight: .medium)).foregroundStyle(t.text).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                if let left = fuel.lastSeen {
+                    Text(String(format: "$%.2f left", left)).tkFont(17, weight: .semibold).monospacedDigit()
+                        .foregroundStyle(fuel.fraction.map { $0 <= 0.1 } == true ? Color.orange : t.text)
+                } else {
+                    Text("Fuel").tkFont(17, weight: .semibold).foregroundStyle(t.text)
                 }
-                if let f = fuel.fraction {
-                    FuelBar(fraction: f, tint: f <= 0.1 ? .orange : t.text, height: 6)
-                }
-            } else {
-                Text("Your OneProvider balance shows here once Rocket can read it.").tkFont(15).foregroundStyle(t.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(alignment: .center) {
                 Text(String(format: "$%.2f spent this month", model.spentThisMonth)).tkFont(13).foregroundStyle(t.secondary).monospacedDigit()
-                Spacer(minLength: 8)
-                Button("Add fuel") { if let u = URL(string: "https://oneprovider.dev") { openURL(u) } }
-                    .buttonStyle(CompactCapsuleStyle(prominent: true))
             }
-            .padding(.top, 2)
+            Spacer(minLength: 8)
+            Button("Add fuel") { if let u = URL(string: "https://oneprovider.dev") { openURL(u) } }
+                .buttonStyle(CompactCapsuleStyle(prominent: true))
         }
-        .padding(18)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(onSheet ? t.raised : t.surface))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(onSheet ? t.raised : t.surface))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
         .accessibilityElement(children: .combine)
     }
 }

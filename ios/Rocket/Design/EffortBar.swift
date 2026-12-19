@@ -1,8 +1,8 @@
 import SwiftUI
 import RocketCore
 
-/// The effort bar: an upright bar of space with the levels marked on it and a drawn rocket at the chosen level.
-/// The bar fills up to the rocket. The more effort, the bigger its flame and the faster the stars streak past;
+/// The effort bar: an upright bar of space (black sky, stars, Earth's edge at the bottom) with the levels marked on
+/// it and a drawn rocket at the chosen level, its exhaust trail running down to Earth. The more effort, the bigger its flame and the faster the stars streak past;
 /// at Off it stands at the bottom with no flame and the stars hold still. Drag the rocket or tap a level.
 struct EffortBar: View {
     var slug: String? = nil
@@ -55,29 +55,34 @@ struct EffortBar: View {
         let power = ThinkingChoice.power(of: choices.indices.contains(sel) ? choices[sel].label : nil, in: choices)
         let lo = Self.y(0, n: n, h: h), hi = Self.y(n - 1, n: n, h: h)
         let y = dragY.map { min(lo, max(hi, $0)) } ?? Self.y(sel, n: n, h: h)
-        // Filled up to the rocket's nose; the top level fills the whole bar (it blends in over the last step).
-        let f = lo > hi ? (lo - y) / (lo - hi) : 1
-        let blend = n > 1 ? min(1, max(0, (f - CGFloat(n - 2) / CGFloat(n - 1)) * CGFloat(n - 1))) : 1
-        let top = (y - SpaceRocket.rocketHeight / 2) * (1 - blend)
-        let fill = power < 0 && dragY == nil ? 0 : h - top
+        // The exhaust trail from the nozzle down: brighter and wider with more effort, none at Off.
+        let nozzle = y + SpaceRocket.rocketHeight * 0.36
+        let p = CGFloat(max(0, power))
+        let trailW: CGFloat = 8 + 12 * p
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return ZStack(alignment: .topLeading) {
-            shape.fill(LinearGradient(colors: [Color(red: 0.05, green: 0.06, blue: 0.16), Color(red: 0.01, green: 0.01, blue: 0.04)], startPoint: .top, endPoint: .bottom))
-            Rectangle()
-                .fill(LinearGradient(stops: [
-                    .init(color: Color(red: 0.22, green: 0.34, blue: 0.98).opacity(0.8), location: 0),
-                    .init(color: Color(red: 0.58, green: 0.32, blue: 0.98).opacity(0.92), location: 0.55),
-                    .init(color: Color(red: 0.99, green: 0.40, blue: 0.58), location: 1),
-                ], startPoint: .bottom, endPoint: .top))
-                .frame(width: w, height: max(0, fill))
-                .offset(y: h - max(0, fill))
+            // Deep space: near-black, no colour cast.
+            shape.fill(LinearGradient(colors: [Color(red: 0.012, green: 0.016, blue: 0.03), Color(red: 0.03, green: 0.036, blue: 0.055)], startPoint: .top, endPoint: .bottom))
+            EarthEdge().frame(width: w, height: h)
             StarField(power: power).frame(width: w, height: h)
+            if power >= 0 || dragY != nil {
+                Capsule()
+                    .fill(LinearGradient(stops: [
+                        .init(color: Color(red: 1, green: 0.78, blue: 0.45).opacity(0.30 + 0.35 * Double(p)), location: 0),
+                        .init(color: Color(red: 1, green: 0.6, blue: 0.3).opacity(0.12 + 0.18 * Double(p)), location: 0.25),
+                        .init(color: Color(red: 0.8, green: 0.8, blue: 0.85).opacity(0), location: 1),
+                    ], startPoint: .top, endPoint: .bottom))
+                    .frame(width: trailW, height: max(0, h - nozzle))
+                    .blur(radius: 3)
+                    .position(x: w / 2 - 3, y: nozzle + max(0, h - nozzle) / 2)
+                    .allowsHitTesting(false)
+            }
             ForEach(0..<n, id: \.self) { i in
                 let lit = power >= 0 && i <= sel
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(Color.white.opacity(lit ? 0.9 : 0.3))
-                    .frame(width: 5, height: 5)
-                    .position(x: w - 10.5, y: Self.y(i, n: n, h: h))
+                Capsule()
+                    .fill(Color.white.opacity(lit ? 0.85 : 0.28))
+                    .frame(width: 6, height: 2)
+                    .position(x: w - 9, y: Self.y(i, n: n, h: h))
             }
             SpaceRocket(power: power)
                 .frame(width: SpaceRocket.boxWidth, height: SpaceRocket.boxHeight)
@@ -139,8 +144,9 @@ struct EffortMeter: View {
         let f = power < 0 ? 0 : 0.2 + 0.8 * power
         ZStack(alignment: .bottom) {
             Capsule().fill(Color.primary.opacity(0.14))
+            // The rocket's flame colours: deep orange at the bottom to pale yellow at the top.
             Capsule()
-                .fill(LinearGradient(colors: [Color(red: 0.22, green: 0.34, blue: 0.98), Color(red: 0.58, green: 0.32, blue: 0.98), Color(red: 0.99, green: 0.40, blue: 0.58)], startPoint: .bottom, endPoint: .top))
+                .fill(LinearGradient(colors: [Color(red: 1, green: 0.42, blue: 0.1), Color(red: 1, green: 0.66, blue: 0.2), Color(red: 1, green: 0.9, blue: 0.55)], startPoint: .bottom, endPoint: .top))
                 .frame(height: 18 * f)
         }
         .frame(width: 6, height: 18)
@@ -149,16 +155,21 @@ struct EffortMeter: View {
     }
 }
 
-/// Stars rushing down past the rocket: faster, brighter and longer streaks the more effort; still at Off.
+/// Stars rushing down past the rocket in three depths (far ones small and slow, near ones bigger and faster):
+/// faster and longer streaks the more effort; still at Off.
 struct StarField: View {
     var power: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// A fixed sky (the same stars every time): x and starting height as fractions, size, brightness.
-    private static let stars: [(x: CGFloat, y: CGFloat, size: CGFloat, alpha: Double)] = {
+    struct Star { let x: CGFloat; let y: CGFloat; let size: CGFloat; let alpha: Double; let depth: CGFloat; let tint: Bool }
+    /// A fixed sky (the same stars every time).
+    private static let stars: [Star] = {
         var seed: UInt64 = 0x9E37_79B9_7F4A_7C15
         func next() -> CGFloat { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return CGFloat(seed >> 33) / CGFloat(1 << 31) }
-        return (0..<38).map { _ in (next(), next(), 0.5 + next() * 1.1, 0.35 + Double(next()) * 0.6) }
+        let layers: [(count: Int, size: CGFloat, bright: Double, depth: CGFloat)] = [(46, 0.45, 0.45, 0.35), (22, 0.8, 0.7, 0.7), (9, 1.3, 0.95, 1.2)]
+        return layers.enumerated().flatMap { i, l in
+            (0..<l.count).map { _ in Star(x: next(), y: next(), size: l.size * (0.7 + next() * 0.6), alpha: l.bright * (0.6 + Double(next()) * 0.4), depth: l.depth, tint: i == 0) }
+        }
     }()
 
     var body: some View {
@@ -166,17 +177,41 @@ struct StarField: View {
             let t = reduceMotion ? 0.4 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
             Canvas { ctx, box in
                 let p = CGFloat(max(0, power))
-                let speed = power < 0 ? 0 : 14 + 260 * pow(p, 1.3)
-                let streak = power < 0 ? 0 : 22 * p * p
                 for s in Self.stars {
-                    let x = 5 + s.x * (box.width - 10)
+                    let speed = power < 0 ? 0 : (10 + 220 * pow(p, 1.3)) * s.depth
+                    let streak = power < 0 ? 0 : 26 * p * p * s.depth
+                    let x = 4 + s.x * (box.width - 8)
                     let y = (s.y * box.height + CGFloat(t) * speed).truncatingRemainder(dividingBy: box.height)
                     let r = CGRect(x: x - s.size / 2, y: y - streak, width: s.size, height: s.size + streak)
-                    ctx.fill(Path(roundedRect: r, cornerRadius: s.size / 2), with: .color(.white.opacity(s.alpha)))
+                    let color = s.tint ? Color(red: 0.85, green: 0.9, blue: 1) : Color.white
+                    ctx.fill(Path(roundedRect: r, cornerRadius: s.size / 2), with: .color(color.opacity(s.alpha)))
                 }
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Earth's edge at the bottom of the bar: a dark planet with a thin blue line of atmosphere (the rocket is leaving it).
+struct EarthEdge: View {
+    var body: some View {
+        Canvas { ctx, box in
+            let r = box.width * 2.6
+            let c = CGPoint(x: box.width / 2, y: box.height + r - 22)
+            var glow = ctx
+            glow.addFilter(.blur(radius: 1.2))
+            let ring = Path(ellipseIn: CGRect(x: c.x - r - 5, y: c.y - r - 5, width: 2 * (r + 5), height: 2 * (r + 5)))
+            glow.fill(ring, with: .radialGradient(Gradient(stops: [
+                .init(color: Color(red: 0.35, green: 0.6, blue: 1).opacity(0), location: 0.96),
+                .init(color: Color(red: 0.45, green: 0.7, blue: 1).opacity(0.55), location: 0.985),
+                .init(color: Color(red: 0.45, green: 0.7, blue: 1).opacity(0), location: 1),
+            ]), center: c, startRadius: 0, endRadius: r + 5))
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                     with: .radialGradient(Gradient(colors: [Color(red: 0.06, green: 0.12, blue: 0.22), Color(red: 0.01, green: 0.02, blue: 0.04)]),
+                                           center: CGPoint(x: c.x - r * 0.3, y: c.y - r * 0.9), startRadius: 0, endRadius: r * 1.2))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

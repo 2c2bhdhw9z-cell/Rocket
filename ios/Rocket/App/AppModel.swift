@@ -398,7 +398,7 @@ final class AppModel {
             return
         }
         if token == nil { phase = .signIn }
-        else if !Keychain.has(.oneproviderKey) || !Keychain.has(.e2bKeysProjectKey) { phase = .keys }
+        else if !Keychain.has(.oneproviderKey) || (!BuildComputer.machineURLSet && !Keychain.has(.e2bKeysProjectKey)) { phase = .keys }
         else if !settings.sourceLimitsConfirmed { phase = .limits }
         else { phase = .ready }
     }

@@ -8,7 +8,9 @@ public enum StepLines {
         case "read_file": return ("Read", "doc.text")
         case "write_file": return ("Edited", "pencil")
         case "delete_file": return ("Deleted", "trash")
-        case "run_command": return ("Ran", "terminal")
+        case "run_command", "bash": return ("Ran", "terminal")
+        case "edit_file": return ("Edited", "pencil")
+        case "agent": return ("Helper", "person.2")
         case "list_files": return ("Listed", "folder")
         case "search_files": return ("Searched", "magnifyingglass")
         case "web_search": return ("Searched the web", "globe")
@@ -44,7 +46,7 @@ public enum StepLines {
         func plural(_ k: Int, _ one: String, _ many: String) -> String { "\(k) \(k == 1 ? one : many)" }
         var parts: [String] = []
         if thoughts > 0 { parts.append("thought " + (thoughts == 1 ? "once" : "\(thoughts) times")) }
-        let ran = n(["run_command"]), read = n(["read_file"]), edited = n(["write_file", "delete_file"])
+        let ran = n(["run_command", "bash"]), read = n(["read_file"]), edited = n(["write_file", "edit_file", "delete_file"])
         let searched = n(["search_files", "list_files", "search_old_messages"]), web = n(["web_search", "web_open"])
         if ran > 0 { parts.append("ran " + plural(ran, "command", "commands")) }
         if read > 0 { parts.append("read " + plural(read, "file", "files")) }

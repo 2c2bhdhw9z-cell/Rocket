@@ -241,12 +241,15 @@ public struct ChatStep: Codable, Equatable, Hashable, Sendable {
     public var name: String?
     public var ok: Bool?
     public var target: String?
+    /// A tool step's whole command (or input) and what came back: shown when the step is opened.
+    public var input: String?
+    public var output: String?
 
-    public init(kind: String, text: String? = nil, name: String? = nil, ok: Bool? = nil, target: String? = nil) {
-        self.kind = kind; self.text = text; self.name = name; self.ok = ok; self.target = target
+    public init(kind: String, text: String? = nil, name: String? = nil, ok: Bool? = nil, target: String? = nil, input: String? = nil, output: String? = nil) {
+        self.kind = kind; self.text = text; self.name = name; self.ok = ok; self.target = target; self.input = input; self.output = output
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, text, name, ok, target }
+    private enum CodingKeys: String, CodingKey { case kind, text, name, ok, target, input, output }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -255,6 +258,8 @@ public struct ChatStep: Codable, Equatable, Hashable, Sendable {
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil
         ok = (try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? nil
         target = (try? c.decodeIfPresent(String.self, forKey: .target)) ?? nil
+        input = (try? c.decodeIfPresent(String.self, forKey: .input)) ?? nil
+        output = (try? c.decodeIfPresent(String.self, forKey: .output)) ?? nil
     }
 
     /// Steps as the build computer sends them in a job's end (plain JSON).

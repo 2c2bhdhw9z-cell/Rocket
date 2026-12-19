@@ -15,7 +15,7 @@ The owner's bare-minimum standard is the iPhone apps of Claude, Gemini, Grok, Fr
 ## Pieces (`ios/Rocket/Design`)
 
 - `RocketKit.swift`: `RocketMark` (the logo, drawn in code; picture in `docs/rocket-logo.png`), `AvatarButton`, `TabTopBar` + `.tabHeader`, `RKGroup` / `RKRow` / `RKDivider` / `RKFootnote`, `TileRow` / `RKEmptyState`, `CompactCapsuleStyle`, `FuelPill`, `FuelCard`.
-- `EffortBar.swift`: the effort bar. An upright bar of space with the levels marked, filled up to a drawn rocket (no emoji) at the chosen level; more effort means a bigger flame and faster star streaks; Off parks the rocket at the bottom. `EffortMeter` is the small gauge in the effort pill. The model pill is only the model's picture.
+- `EffortBar.swift`: the effort bar. Real space, no purple or pink: a near-black sky, stars in three depths that streak faster with more effort, Earth's edge with a thin blue atmosphere line at the bottom, and the drawn rocket at the chosen level with its exhaust trail running down. Off parks the rocket on Earth's edge with the stars still. `EffortMeter` (the pill's small gauge) uses the flame's orange-to-yellow. The model pill is only the model's picture. Purple/pink gradients are out (the owner calls them AI slop, 18 Dec).
 - `Theme.swift`: `AccentButtonStyle` (solid capsule: white on dark, black on light), `SecondaryButtonStyle` (soft grey capsule), `PillButtonStyle` (small).
 - `PageHeader.swift`: `.pageHeader(title, leading:, trailing:, inline:)`. Large for pushed pages, inline for the Settings sheet.
 - `Kit.swift`: colours (`TK`): black page, `surface` grey cards on the page, `raised` cards on sheets, 0.5 pt hairlines.

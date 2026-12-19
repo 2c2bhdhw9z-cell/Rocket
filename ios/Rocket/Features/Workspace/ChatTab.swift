@@ -661,7 +661,7 @@ struct WorkingCard: View {
             case "progress":
                 switch ev.kind {
                 case "thought": return .init(id: id, step: ChatStep(kind: "thought", text: ev.text))
-                case "tool": return .init(id: id, step: ChatStep(kind: "tool", name: ev.tool, ok: ev.ok, target: ev.target))
+                case "tool": return .init(id: id, step: ChatStep(kind: "tool", name: ev.tool, ok: ev.ok, target: ev.target, input: ev.input, output: ev.output))
                 default: return ev.text.isEmpty ? nil : .init(id: id, step: ChatStep(kind: "note", text: ev.text))
                 }
             case "step": return .init(id: id, step: ChatStep(kind: "note", text: ev.text))
