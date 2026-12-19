@@ -66,9 +66,32 @@ export function claudeBudgetThinking(modelId: string): boolean {
 /** How much a budget-only Claude model may think per step, by thinking level (the SDK adds it on top of the reply's room). */
 const THINKING_BUDGET: Record<string, number> = { low: 1024, medium: 2048, high: 4096, xhigh: 8192, max: 8192 }
 
+/**
+ * Tool results must follow their assistant message straight away. A message saved in between (pictures from a tool,
+ * a steering note) is moved to just after that step's results, so an older saved chat never fails to send.
+ */
+export function inCallOrder(history: HMessage[]): HMessage[] {
+  const out: HMessage[] = []
+  let held: HMessage[] = []
+  let open = new Set<string>()
+  for (const m of history) {
+    if (m.role === 'assistant') {
+      out.push(...held); held = []
+      out.push(m)
+      open = new Set((m.toolCalls ?? []).map((c) => c.id))
+    } else if (m.role === 'tool') {
+      out.push(m)
+      open.delete(m.toolCallId)
+      if (!open.size) { out.push(...held); held = [] }
+    } else if (open.size) held.push(m)
+    else out.push(m)
+  }
+  return [...out, ...held]
+}
+
 export function toModelMessages(history: HMessage[], provider?: 'anthropic' | 'openai' | 'google'): ModelMessage[] {
   const out: ModelMessage[] = []
-  for (const m of history) {
+  for (const m of inCallOrder(history)) {
     if (m.role === 'user') {
       if (m.images?.length) out.push({ role: 'user', content: [{ type: 'text', text: m.text }, ...m.images.map((i) => ({ type: 'image', image: i.b64, mediaType: i.mime }))] } as ModelMessage)
       else out.push({ role: 'user', content: m.text })

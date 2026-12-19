@@ -32,6 +32,9 @@ public struct FlyConnection: Codable, Equatable, Identifiable, Sendable {
     public var ai: Bool
     /// Rocket's own (its AI key and git access), set up ahead of time: not shown as the owner's.
     public var rocket: Bool
+    /// A custom connection's address, and which picture it gets (deepseek, openrouter…).
+    public var host: String?
+    public var logo: String?
 
     public init(id: String, provider: String, name: String, account: String? = nil, description: String = "", categories: [String] = [],
                 gatewayBaseUrl: String, manageUrl: String? = nil, ai: Bool = false, rocket: Bool = false) {
@@ -40,9 +43,24 @@ public struct FlyConnection: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A well-known AI provider Fly.io has no ready-made connector for: added as a Fly.io custom connection.
+public struct MoreAIProvider: Codable, Equatable, Identifiable, Sendable {
+    public var key: String
+    public var name: String
+    public var baseUrl: String
+    public var keysUrl: String?
+    public var description: String
+    public var id: String { key }
+    public init(key: String, name: String, baseUrl: String, keysUrl: String? = nil, description: String = "") {
+        self.key = key; self.name = name; self.baseUrl = baseUrl; self.keysUrl = keysUrl; self.description = description
+    }
+}
+
 public struct FlyCatalog: Codable, Equatable, Sendable {
     public var available: [FlyConnector]
     public var connected: [FlyConnection]
+    /// Well-known AI providers to add as custom connections (from Rocket's computer).
+    public var more: [MoreAIProvider]?
 
     public init(available: [FlyConnector] = [], connected: [FlyConnection] = []) {
         self.available = available; self.connected = connected
@@ -70,6 +88,17 @@ public struct FlyCatalog: Codable, Equatable, Sendable {
         .sorted { a, b in
             let ca = isConnected(a.provider), cb = isConnected(b.provider)
             return ca != cb ? ca : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        }
+    }
+
+    /// Fly.io's page for a custom connection (address and key typed in there).
+    public var customSetupUrl: String? { available.first { $0.provider == "custom_api" }?.setupUrl }
+
+    /// The well-known extra providers not connected yet (by their address).
+    public var moreToAdd: [MoreAIProvider] {
+        (more ?? []).filter { m in
+            let host = URL(string: m.baseUrl)?.host?.lowercased()
+            return !yours.contains { $0.host == host || $0.logo == m.key }
         }
     }
 

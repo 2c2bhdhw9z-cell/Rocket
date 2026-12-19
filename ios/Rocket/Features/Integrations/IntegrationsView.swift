@@ -137,7 +137,7 @@ struct IntegrationsView: View {
 
     private func connectedRow(_ t: TK, _ c: FlyConnection) -> some View {
         HStack(spacing: 14) {
-            ConnectorLogo(provider: c.provider, name: c.name)
+            ConnectorLogo(provider: c.provider, name: c.name, logo: c.logo)
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.name).tkFont(16, weight: .medium).foregroundStyle(t.text).lineLimit(1)
                 Text(c.account.map { "Connected as \($0)" } ?? "Connected").tkFont(13).foregroundStyle(t.secondary).lineLimit(1)
@@ -231,7 +231,7 @@ struct FlyConnectionSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 14) {
-                        ConnectorLogo(provider: connection.provider, name: connection.name, size: 56)
+                        ConnectorLogo(provider: connection.provider, name: connection.name, size: 56, logo: connection.logo)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(connection.name).tkFont(20, weight: .semibold).foregroundStyle(t.text)
                             Text(connection.account.map { "Connected as \($0)" } ?? "Connected").tkFont(14).foregroundStyle(t.secondary)
