@@ -54,6 +54,14 @@ export const BASH_TOOLS: ToolSpec[] = [
     input: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false } },
 ]
 
+/** A file for the owner, right in the chat under the reply (an .ipa, .apk, .zip, PDF, picture…). */
+export const SEND_FILE_TOOL: ToolSpec = {
+  name: 'send_file',
+  description: 'Give the owner a file in the chat: it shows under your reply with a Download button, and they can save it or open it in another app (an .ipa to install, an .apk, a .zip, a PDF, a picture, a video). path is in the project folder or under /tmp; name is what they see (optional). Use this for every file the owner should get, instead of links to this computer, the preview or GitHub artifacts. Up to 500 MB.',
+  write: false, noAsk: true,
+  input: { type: 'object', properties: { path: { type: 'string' }, name: { type: 'string' } }, required: ['path'], additionalProperties: false },
+}
+
 /** A sub-agent: a second AI with a fresh memory that does one task with the same tools and reports back. */
 export const AGENT_TOOL: ToolSpec = {
   name: 'agent',
@@ -80,7 +88,8 @@ export const MILESTONE_TOOLS: ToolSpec[] = [
 export function checkCommand(cmd: string): string {
   const c = String(cmd ?? '').trim()
   if (!c) throw new ToolInputError('command is empty')
-  if (c.length > 8000 || c.includes('\0')) throw new ToolInputError('command is too long')
+  // Long enough for a whole patch or script in one command (19 Dec: a patch over 8,000 characters was refused).
+  if (c.length > 200_000 || c.includes('\0')) throw new ToolInputError('command is too long (over 200,000 characters); write it to a file with write_file first')
   return c
 }
 

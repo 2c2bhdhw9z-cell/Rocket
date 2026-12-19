@@ -55,6 +55,11 @@ export class SpritePreviewHost implements PreviewHost {
     return s ? `${(this.o.publicUrl ?? '').replace(/\/+$/, '')}/__preview/${slug}/${s.token}/` : null
   }
 
+  localUrl(slug: string): string | null {
+    const s = this.servers.get(slug)
+    return s && s.kind === 'dev' ? `http://127.0.0.1:${s.port}/` : null
+  }
+
   async sync() { /* the project folder is the preview's folder: the dev server sees every change itself */ }
 
   async run(slug: string, command: string) {

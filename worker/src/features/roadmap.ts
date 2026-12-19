@@ -153,6 +153,42 @@ export function canMarkDone(m: Milestone, allTasksPassed: boolean): boolean {
 export interface RoadmapCounts { added: number; updated: number; deleted: number }
 
 /**
+ * The milestone a tool call means. The AI may give the id, its first 8 characters, the card's number ("2", "02",
+ * "#2", "position:1"), or its title (19 Dec: it tried "02 · First playable…", "02" and "position:1" and every one was
+ * refused, so a finished milestone stayed open).
+ */
+export function findMilestone(ms: Milestone[], ref: unknown): Milestone | undefined {
+  const r = String(ref ?? '').trim()
+  if (!r) return undefined
+  const sorted = [...ms].sort((a, b) => a.position - b.position)
+  const exact = sorted.find((m) => m.id === r)
+  if (exact) return exact
+  const short = r.replace(/^\[|\]$/g, '').toLowerCase()
+  if (/^[0-9a-f-]{6,}$/.test(short)) { const hits = sorted.filter((m) => m.id.startsWith(short)); if (hits.length === 1) return hits[0] }
+  const pos = /^position\s*[:=]?\s*(\d+)$/i.exec(r)
+  if (pos) return sorted.find((m) => m.position === Number(pos[1]))
+  const num = /^(?:#|no\.?\s*|milestone\s*)?(\d{1,3})$/i.exec(r)
+  if (num) return sorted[Number(num[1]) - 1]
+  // Titles compared without case, punctuation or a leading card number ("02 · First playable" = "First playable").
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^\d{1,3} /, '')
+  const t = norm(r)
+  const byTitle = sorted.filter((m) => norm(m.title) === t)
+  if (byTitle.length === 1) return byTitle[0]
+  const starts = sorted.filter((m) => t.length >= 4 && (norm(m.title).startsWith(t) || t.startsWith(norm(m.title))))
+  if (starts.length === 1) return starts[0]
+  // "02 · First playable version" where the card's own title starts with its number.
+  const lead = /^(\d{1,3})\b/.exec(r)
+  if (lead) { const hits = sorted.filter((m) => new RegExp(`^0*${Number(lead[1])}\\b`).test(m.title)); if (hits.length === 1) return hits[0] }
+  return undefined
+}
+
+/** The error when a reference matches no card: what to use instead. */
+function noSuch(ms: Milestone[], ref: unknown): Error {
+  const list = [...ms].sort((a, b) => a.position - b.position).slice(0, 30).map((m, i) => `${i + 1} = ${m.id.slice(0, 8)} (${m.title.slice(0, 50)})`).join('; ')
+  return new Error(`no milestone matches "${String(ref ?? '').slice(0, 60)}". Give its number, its id or the first 8 characters of the id: ${list}`)
+}
+
+/**
  * Milestone tools for one planning turn. Collects operations; the caller saves them.
  * Results are short plain text; card text the agent wrote comes back as data.
  */
@@ -165,9 +201,12 @@ export class MilestoneToolbox {
 
   run(name: string, input: Record<string, any>): string {
     switch (name) {
-      case 'milestone_list':
-        return JSON.stringify(this.current.milestones.sort((a, b) => a.position - b.position)
-          .map((m) => ({ id: m.id, position: m.position, title: m.title, description: m.description, status: m.status })))
+      case 'milestone_list': {
+        // Numbered, with the short id first: any of these works as id in the other milestone tools.
+        const ms = this.current.milestones.sort((a, b) => a.position - b.position)
+        return `${ms.length} milestones. Use the number (1 to ${ms.length}) or the id in the other milestone tools.\n\n` +
+          ms.map((m, i) => `${i + 1}. [${m.id.slice(0, 8)}] ${m.status}: ${m.title}\n   ${m.description.replace(/\s+/g, ' ').slice(0, 1200)}`).join('\n')
+      }
       case 'milestone_add': {
         const m = newMilestone({ title: input.title, description: input.description, icon_name: input.icon_name, glyph_words: input.glyph_words, mockup_brief: input.mockup_brief }, this.now())
         this.ops.push({ op: 'add', milestone: m })
@@ -175,33 +214,34 @@ export class MilestoneToolbox {
         return `added ${m.id}`
       }
       case 'milestone_update': {
-        if (!this.current.milestones.some((m) => m.id === input.id)) throw new Error('no milestone with that id')
-        if ('status' in input) throw new Error('only the owner can change status')
-        this.ops.push({ op: 'update', id: input.id, fields: { title: input.title, description: input.description, icon_name: input.icon_name ? pickIcon(input.icon_name, '', '') : undefined, mockup_brief: input.mockup_brief } })
+        const found = findMilestone(this.current.milestones, input.id)
+        if (!found) throw noSuch(this.current.milestones, input.id)
+        if ('status' in input) throw new Error('use milestone_status to change status')
+        this.ops.push({ op: 'update', id: found.id, fields: { title: input.title, description: input.description, icon_name: input.icon_name ? pickIcon(input.icon_name, '', '') : undefined, mockup_brief: input.mockup_brief } })
         this.counts.updated++
-        return `updated ${input.id}`
+        return `updated ${found.id}`
       }
       case 'milestone_status': {
-        const m = this.current.milestones.find((x) => x.id === input.id)
-        if (!m) throw new Error('no milestone with that id')
+        const m = findMilestone(this.current.milestones, input.id)
+        if (!m) throw noSuch(this.current.milestones, input.id)
         const status = String(input.status)
         if (!['pending', 'in_progress', 'done'].includes(status)) throw new Error('status is pending, in_progress or done')
         const proof = String(input.proof ?? '').trim()
         if (status === 'done' && proof.length < 12) throw new Error('say what you checked and what it showed (proof) before marking it done')
         this.ops.push({ op: 'status', id: m.id, status: status as Status, done_by: status === 'done' ? 'system' : null })
         this.counts.updated++
-        return status === 'done' ? `marked ${m.id} done (${proof.slice(0, 200)})` : `marked ${m.id} ${status}`
+        return status === 'done' ? `marked "${m.title}" done (${proof.slice(0, 200)})` : `marked "${m.title}" ${status}`
       }
       case 'milestone_delete': {
-        const m = this.current.milestones.find((x) => x.id === input.id)
-        if (!m) throw new Error('no milestone with that id')
+        const m = findMilestone(this.current.milestones, input.id)
+        if (!m) throw noSuch(this.current.milestones, input.id)
         if (m.status !== 'pending') throw new Error('that milestone has started; ask the owner to remove it on the board')
-        this.ops.push({ op: 'delete', id: input.id })
+        this.ops.push({ op: 'delete', id: m.id })
         this.counts.deleted++
-        return `deleted ${input.id}`
+        return `deleted "${m.title}"`
       }
       case 'milestone_reorder': {
-        const ids = (input.ids as unknown[]).filter((x): x is string => typeof x === 'string')
+        const ids = (input.ids as unknown[]).map((x) => findMilestone(this.current.milestones, x)?.id).filter((x): x is string => !!x)
         this.ops.push({ op: 'reorder', ids })
         this.counts.updated++
         return 'reordered'

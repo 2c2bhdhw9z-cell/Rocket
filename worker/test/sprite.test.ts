@@ -159,4 +159,21 @@ describe("Rocket's computer on Fly.io", () => {
     expect(asked[0]).toMatch(/^https:\/\/vilao\.ai\/api\/v1\/llm\/marketplace\/models\?.*search=gpt-6\.3-astra/)
     expect(asked).toHaveLength(1)
   })
+
+  it('streams a file kept on this computer to the phone (with the secret only), never anything else', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'files-'))
+    fs.writeFileSync(path.join(dir, 'Orbitra.ipa'), 'IPA-BYTES')
+    const srv = createServer('s'.repeat(40), { route: async () => ({ status: 404, body: {} }), file: async (p) => p === '/files/abc' ? { path: path.join(dir, 'Orbitra.ipa'), name: 'Orbitra.ipa' } : undefined })
+    await new Promise<void>((r) => srv.server.listen(0, r))
+    const port = (srv.server.address() as any).port
+    const get = (p: string, headers: Record<string, string> = {}) => new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }>((resolve) => {
+      http.get({ port, path: p, headers }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve({ status: res.statusCode!, headers: res.headers, body: b })) })
+    })
+    const ok = await get('/files/abc', { 'x-rocket-secret': 's'.repeat(40) })
+    expect(ok.status).toBe(200)
+    expect(ok.body).toBe('IPA-BYTES')
+    expect(String(ok.headers['content-disposition'])).toContain('Orbitra.ipa')
+    expect((await get('/files/abc')).status).toBe(401)
+    srv.server.close()
+  })
 })

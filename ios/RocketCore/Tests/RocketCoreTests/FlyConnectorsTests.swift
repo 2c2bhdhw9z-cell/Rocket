@@ -55,6 +55,17 @@ final class FlyConnectorsTests: XCTestCase {
         XCTAssertEqual(listed.first?.contextLength, 1_000_000)
     }
 
+    func testAReplyIsNeverShownTwice() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let saved = [ChatMessage(id: "r1", threadId: "x", parentId: nil, role: .assistant, provenance: .agent, text: "Orbitra is ready", commitSha: "abc", createdAt: t0)]
+        // The phone's own copy has the checkpoint line and a later time: still the same message.
+        let local = [ChatMessage(id: "r1", threadId: "x", parentId: nil, role: .assistant, provenance: .agent, text: "Orbitra is ready\n\nSaved as a checkpoint (abc).", commitSha: "abc", createdAt: t0.addingTimeInterval(2)),
+                     ChatMessage(id: "o2", threadId: "x", parentId: "r1", role: .owner, provenance: .owner, text: "next", createdAt: t0.addingTimeInterval(5))]
+        XCTAssertEqual(ChatMerge.merge(saved: saved, local: local).map(\.id), ["r1", "o2"])
+        let lines = ChatLines.parse(Data(#"{"id":"r9","thread_id":"x","role":"assistant","provenance":"agent","text":"here","created_at":"2026-12-19T21:00:00Z","files":[{"id":"f1","name":"Orbitra.ipa","size":1021952}]}"#.utf8), threadId: "x")
+        XCTAssertEqual(lines.first?.files?.first?.name, "Orbitra.ipa")
+    }
+
     func testNewSettingsRunWithoutAsking() {
         XCTAssertEqual(Settings().runMode, RunMode.autoRun)
     }

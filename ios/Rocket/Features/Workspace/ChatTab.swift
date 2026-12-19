@@ -396,6 +396,8 @@ struct MessageRow: View {
                                 CodeBlock(language: lang, code: code)
                             }
                         }
+                        // Files the AI sent (an .ipa, a zip…): download right here.
+                        ForEach(message.files ?? []) { FileCard(file: $0) }
                         if let sha = message.commitSha, !model.notVersions.contains(message.id) { VersionCard(slug: slug, sha: sha, at: message.createdAt) }
                         if let implement {
                             Button(action: implement) { Text("Implement").padding(.horizontal, 18) }
