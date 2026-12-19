@@ -51,10 +51,10 @@ export const BASH_TOOLS: ToolSpec[] = [
     input: { type: 'object', properties: { path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' }, replace_all: { type: 'boolean' } }, required: ['path', 'old_text', 'new_text'], additionalProperties: false } },
 ]
 
-/** A helper: a second AI with a fresh memory that does one task with the same tools and reports back. */
+/** A sub-agent: a second AI with a fresh memory that does one task with the same tools and reports back. */
 export const AGENT_TOOL: ToolSpec = {
   name: 'agent',
-  description: 'Hand one self-contained task to a helper: an AI with the same model and tools but a fresh, empty memory. Use it for big side jobs that would fill your own memory, such as reading through a large part of the code to answer a question, running and sorting a long test suite, or trying an idea. It works on its own and returns a short report. It can\'t see this chat, so put everything it needs in task: the goal, the files or folders, the commands, and what to report. Files it changes are saved with your reply. One helper runs at a time.',
+  description: 'Hand one self-contained task to a sub-agent: an AI with the same model and tools but a fresh, empty memory. Use it for big side jobs that would fill your own memory, such as reading through a large part of the code to answer a question, running and sorting a long test suite, or trying an idea. It works on its own and returns a short report. It can\'t see this chat, so put everything it needs in task: the goal, the files or folders, the commands, and what to report. Files it changes are saved with your reply. One sub-agent runs at a time.',
   write: false, noAsk: true,
   input: { type: 'object', properties: { task: { type: 'string' }, label: { type: 'string', description: 'A few words for the owner, like "Sort the 36 failing tests".' } }, required: ['task'], additionalProperties: false },
 }
