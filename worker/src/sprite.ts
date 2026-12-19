@@ -309,7 +309,58 @@ export async function connectorModels(entry: ConnectedEntry, f: typeof fetch = f
   if (!r.ok) throw Object.assign(new Error(`${entry.name} answered ${r.status}: ${text.slice(0, 200)}`), { friendly: `${entry.name} didn't list its models (it answered ${r.status}).`, httpStatus: 502 })
   let models: unknown
   try { models = JSON.parse(text) } catch { throw Object.assign(new Error('not JSON'), { friendly: `${entry.name} sent back a model list Rocket can't read.`, httpStatus: 502 }) }
+  if (entry.host === 'api.vilao.ai') models = await vilaoModels(models, f)
   return { connection: { id: `fly-${entry.id}`, preset: 'custom', protocol: r0.protocol, baseURL, name: entry.name }, models }
+}
+
+/** Vilao's prices are in Vietnamese dong per million tokens; its own site counts 25,000 to the dollar. */
+const VND_PER_USD = 25_000
+const vilaoListings = new Map<string, { at: number; rows: any[] }>()
+
+/**
+ * A Vilao key lists the models added to it with their price for that key, but not how much they can read. Vilao's
+ * public marketplace has that per provider (tinb's gpt-6.3-astra reads 872K, jpt's 1M), so it's looked up there.
+ * The list goes on in the usual shape (context_length, prices per token), one entry per model id: with the same model
+ * from several providers on the key, the smallest window and the highest price count (Vilao picks among them).
+ */
+export async function vilaoModels(raw: any, f: typeof fetch = fetch): Promise<unknown> {
+  const rows: any[] = Array.isArray(raw?.data) ? raw.data : []
+  const listing = async (modelId: string): Promise<any[]> => {
+    const had = vilaoListings.get(modelId)
+    if (had && Date.now() - had.at < 3_600_000) return had.rows
+    try {
+      const r = await f(`https://vilao.ai/api/v1/llm/marketplace/models?page=1&limit=100&search=${encodeURIComponent(modelId)}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+      const j: any = await r.json()
+      const list = Array.isArray(j?.data) ? j.data : []
+      vilaoListings.set(modelId, { at: Date.now(), rows: list })
+      return list
+    } catch { return had?.rows ?? [] }
+  }
+  const byId = new Map<string, any>()
+  for (const m of rows) {
+    const id = String(m?.id ?? m?.model_id ?? '')
+    if (!id || (m.model_type && m.model_type !== 'text')) continue
+    const listed = (await listing(m.model_id ?? id)).find((x) => x.provider_prefix === m.provider_prefix && x.model_id === (m.model_id ?? id))
+    const ctx = Number(listed?.max_context_length) || undefined
+    const usd = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) / VND_PER_USD / 1_000_000 : undefined)
+    const input = usd(m.price_per_input_token ?? listed?.price_per_input_token)
+    const output = usd(m.price_per_output_token ?? listed?.price_per_output_token)
+    const cacheRead = usd(m.cached_input_price ?? listed?.price_per_cached_read_token)
+    const opts = m.model_options ?? listed?.options ?? {}
+    const prev = byId.get(id)
+    const entry = {
+      id,
+      ...(ctx ? { context_length: prev?.context_length ? Math.min(prev.context_length, ctx) : ctx } : prev?.context_length ? { context_length: prev.context_length } : {}),
+      ...(input !== undefined && output !== undefined ? { pricing: {
+        prompt: Math.max(input, prev?.pricing?.prompt ?? 0), completion: Math.max(output, prev?.pricing?.completion ?? 0),
+        ...(cacheRead !== undefined ? { input_cache_read: Math.max(cacheRead, prev?.pricing?.input_cache_read ?? 0) } : {}),
+      } } : prev?.pricing ? { pricing: prev.pricing } : {}),
+      capabilities: { tools: (prev?.capabilities?.tools ?? true) && opts.supports_tools !== false, vision: !!prev?.capabilities?.vision || opts.supports_vision === true },
+      owned_by: 'vilao',
+    }
+    byId.set(id, entry)
+  }
+  return { object: 'list', data: [...byId.values()] }
 }
 
 /** What the AI is told about the services the owner connected (it calls them with curl; the gateway adds the key). */

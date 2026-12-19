@@ -55,8 +55,11 @@ public enum ChatContext {
     public static func window(model id: String?, listed: [ProviderModel]) -> Int {
         guard let id else { return Compaction.defaultContext }
         let base = Thinking.base(id)
+        // A model from a provider connected through Fly.io: its own list first, then what the same model reads elsewhere.
+        let plain = FlyModels.split(base)?.model
         return listed.first { $0.id == id }?.contextLength ?? listed.first { $0.id == base }?.contextLength
-            ?? OneProviderCatalog.models[id]?.context ?? OneProviderCatalog.models[base]?.context ?? Compaction.defaultContext
+            ?? OneProviderCatalog.models[id]?.context ?? OneProviderCatalog.models[base]?.context
+            ?? plain.flatMap { OneProviderCatalog.models[$0]?.context } ?? Compaction.defaultContext
     }
 
     /// "12.4K", "1M": short token counts for the meter.

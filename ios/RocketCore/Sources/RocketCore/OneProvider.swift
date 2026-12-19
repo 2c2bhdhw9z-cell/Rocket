@@ -130,7 +130,7 @@ public struct ModelCatalog: Sendable {
                 if let s = v as? String { return Double(s) }
                 return nil
             }
-            let ctx = (m["context_length"] as? Int) ?? (m["context_window"] as? Int)
+            let ctx = (m["context_length"] as? Int) ?? (m["context_window"] as? Int) ?? (m["max_context_length"] as? Int)
                 ?? ((m["top_provider"] as? [String: Any])?["context_length"] as? Int)
             var price: ModelPrice?
             if let p = m["pricing"] as? [String: Any], let i = num(p["prompt"] ?? p["input"]), let o = num(p["completion"] ?? p["output"]) {

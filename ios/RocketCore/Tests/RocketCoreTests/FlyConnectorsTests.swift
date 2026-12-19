@@ -48,6 +48,13 @@ final class FlyConnectorsTests: XCTestCase {
         XCTAssertEqual(StepLines.summary(steps), "Ran 1 command, added 2 to the Canvas, removed 1 from the Canvas")
     }
 
+    func testWindowOfAModelFromAConnectedProvider() {
+        let vilao = ProviderModel(id: FlyModels.id(connection: "V1", model: "gpt-6.3-astra"), contextLength: 872_000)
+        XCTAssertEqual(ChatContext.window(model: vilao.id, listed: [vilao]), 872_000)
+        let listed = ModelCatalog.parse(Data(#"{"data":[{"id":"m","max_context_length":1000000}]}"#.utf8))
+        XCTAssertEqual(listed.first?.contextLength, 1_000_000)
+    }
+
     func testNewSettingsRunWithoutAsking() {
         XCTAssertEqual(Settings().runMode, RunMode.autoRun)
     }
