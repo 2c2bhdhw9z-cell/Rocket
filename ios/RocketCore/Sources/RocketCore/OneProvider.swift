@@ -124,11 +124,10 @@ public struct ModelCatalog: Sendable {
               let list = obj["data"] as? [[String: Any]] else { return [] }
         return list.compactMap { m in
             guard let id = m["id"] as? String else { return nil }
+            // Only real numbers: "nan" or "inf" in a price list would break every request that carries the price.
             func num(_ v: Any?) -> Double? {
-                if let d = v as? Double { return d }
-                if let i = v as? Int { return Double(i) }
-                if let s = v as? String { return Double(s) }
-                return nil
+                let d: Double? = (v as? Double) ?? (v as? Int).map(Double.init) ?? (v as? String).flatMap(Double.init)
+                return d.flatMap { $0.isFinite ? $0 : nil }
             }
             let ctx = (m["context_length"] as? Int) ?? (m["context_window"] as? Int) ?? (m["max_context_length"] as? Int)
                 ?? ((m["top_provider"] as? [String: Any])?["context_length"] as? Int)

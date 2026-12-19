@@ -533,7 +533,17 @@ extension AppModel {
             deletedChatIds.formUnion(gone)
         }
         let key = chatKey(slug)
-        if let lines = try? await repo.thread(key), !lines.isEmpty {
+        // Rocket's computer has the chat as it is right now (GitHub only gets it when a run ends); GitHub otherwise.
+        let fromComputer: [ChatMessage]? = await {
+            guard buildComputer.onSprite, buildComputer.isReady, let r = try? await buildComputer.call("GET", "/threads/\(key)"),
+                  let rows = r["messages"] as? [Any], let data = try? JSONSerialization.data(withJSONObject: rows) else { return nil }
+            _ = data
+            // The same lines GitHub would give, one JSON object each.
+            let jsonl = rows.compactMap { (try? JSONSerialization.data(withJSONObject: $0)).flatMap { String(data: $0, encoding: .utf8) } }.joined(separator: "\n")
+            var seen = Set<String>()
+            return ChatLines.parse(Data(jsonl.utf8), threadId: key).filter { seen.insert($0.id).inserted }
+        }()
+        if let lines = (fromComputer?.isEmpty == false ? fromComputer : nil) ?? (try? await repo.thread(key)), !lines.isEmpty {
             let local = threads[key] ?? []
             let hidden = Set(chats(slug).first { $0.id == key }?.hidden ?? [])
             // Keep messages typed on this phone that haven't reached rocket-data yet (by id, so a reply is never doubled).

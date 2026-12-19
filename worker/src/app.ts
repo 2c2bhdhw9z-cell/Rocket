@@ -1263,6 +1263,25 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         }
       }
 
+      // The phone's way back after the app was closed mid-job: the chat as this computer has it right now (rocket-data on
+      // GitHub only gets it when the job ends), and the jobs still working.
+      m = p.match(/^\/threads\/([A-Za-z0-9-]{1,64})$/)
+      if (method === 'GET' && m) {
+        if (!data) return { status: 409, body: { error: 'Open rocket-data first.' } }
+        return { status: 200, body: { messages: await data.readLines(`threads/${m[1]}`) } }
+      }
+      if (method === 'GET' && p === '/jobs') {
+        const live = [...jobs.values()].filter((j) => j.status === 'running' || j.status === 'queued')
+        return { status: 200, body: { jobs: live.map((j) => ({ id: j.id, slug: j.slug, kind: j.kind, status: j.status, threadId: j.threadId ?? null, startedAt: j.startedAt ?? null })) } }
+      }
+      // Crash reports from the phone (MetricKit), kept here so they can be read.
+      if (method === 'POST' && p === '/diagnostics') {
+        const reports = Array.isArray(b.reports) ? b.reports.filter((r: unknown) => typeof r === 'string').slice(0, 20) : []
+        const dir = path.join(d.root, 'diagnostics')
+        await fs.mkdir(dir, { recursive: true })
+        for (const r of reports) await fs.writeFile(path.join(dir, `${isoNow(now()).replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}.json`), String(r).slice(0, 2_000_000))
+        return { status: 200, body: { saved: reports.length } }
+      }
       if (method === 'GET' && p === '/usage') return { status: 200, body: { spentUsd: await spentThisMonth(b.timeZone ?? 'America/New_York') } }
       if (method === 'GET' && p === '/models' && d.fetchModels) return { status: 200, body: await d.fetchModels() }
       // ---- Fly connectors (a Sprite): the catalog, and the models of AI providers connected there ----

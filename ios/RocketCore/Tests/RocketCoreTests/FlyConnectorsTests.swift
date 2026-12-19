@@ -66,6 +66,12 @@ final class FlyConnectorsTests: XCTestCase {
         XCTAssertEqual(lines.first?.files?.first?.name, "Orbitra.ipa")
     }
 
+    func testPricesThatArentNumbersAreDropped() {
+        let m = ModelCatalog.parse(Data(#"{"data":[{"id":"x","pricing":{"prompt":"nan","completion":"inf"}},{"id":"y","pricing":{"prompt":"0.000001","completion":"0.000002"}}]}"#.utf8))
+        XCTAssertNil(m.first { $0.id == "x" }?.price.flatMap { $0.input.isFinite ? nil : $0 })
+        XCTAssertEqual(m.first { $0.id == "y" }?.price?.input ?? 0, 1, accuracy: 0.0001)
+    }
+
     func testNewSettingsRunWithoutAsking() {
         XCTAssertEqual(Settings().runMode, RunMode.autoRun)
     }

@@ -34,9 +34,9 @@ final class AppModel {
     var thinkingPicks: [String: String] = UserDefaults.standard.dictionary(forKey: "thinkingPicks") as? [String: String] ?? [:]
     var projects = ProjectsIndex()
     var roadmaps: [String: Roadmap] = [:]
-    var threads: [String: [ChatMessage]] = [:]   // keyed by chat (thread) id; a project's first chat id is its slug
+    var threads: [String: [ChatMessage]] = [:] { didSet { if !demo { ChatStore.shared.save(threads: threads, activeChat: activeChat) } } }   // keyed by chat (thread) id; a project's first chat id is its slug
     var chatLists: [String: [ChatThread]] = [:]   // slug -> its chats
-    var activeChat: [String: String] = [:]        // slug -> the chat on screen
+    var activeChat: [String: String] = [:] { didSet { if !demo { ChatStore.shared.save(threads: threads, activeChat: activeChat) } } }        // slug -> the chat on screen
     /// Chat ids deleted on this phone (tombstones, kept in UserDefaults). A deleted chat never comes
     /// back — not even the first chat (id == project slug) — until a brand-new chat is started.
     var deletedChatIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "deletedChatIds") ?? []) {
@@ -948,12 +948,19 @@ final class AppModel {
     }
 
     func clearCache() {
+        ChatStore.shared.clear()
         guard let ctx = modelContext else { return }
         for e in (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? [] { ctx.delete(e) }
         try? ctx.save()
     }
 
     private func loadCache() {
+        // The chats and the running jobs as they were when the app last closed (a crash included).
+        if !demo, let snap = ChatStore.shared.load() {
+            threads = snap.threads
+            activeChat = snap.activeChat
+        }
+        if !demo { buildComputer.restoreRunning() }
         guard let ctx = modelContext else { return }
         let all = (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? []
         for e in all {

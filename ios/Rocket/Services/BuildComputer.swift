@@ -67,6 +67,8 @@ final class BuildComputer {
     }
     var runningJob: [String: String] = [:] {
         didSet {
+            // Kept on the phone, so a run still shows (and its end arrives) after the app was closed or crashed.
+            UserDefaults.standard.set(runningJob, forKey: "bc.runningJob")
             // The screenshot run shows a build without a Lock Screen card or a notification prompt.
             guard !LaunchOptions.demo else { return }
             for (slug, job) in runningJob where oldValue[slug] != job {
@@ -265,8 +267,9 @@ final class BuildComputer {
             connectSocket(app)
             status = .ready
             await catchUp(app)
-            // Connectors and the AI providers connected through Fly.io (their models join the menu).
-            Task { await loadMachine(); await app.loadFly() }
+            // Runs still going on the computer (started before the app was closed), then connectors and providers.
+            await syncRunning(app)
+            Task { await loadMachine(); await app.loadFly(); await CrashReports.shared.send(self) }
         } catch {
             let f = error as? FriendlyError
             let msg = f?.message ?? error.localizedDescription
@@ -546,6 +549,8 @@ final class BuildComputer {
         req.url = URL(string: req.url!.absoluteString.replacingOccurrences(of: "https://", with: "wss://"))
         socket?.cancel(with: .goingAway, reason: nil)
         let task = URLSession.shared.webSocketTask(with: req)
+        // A long run's end carries all its steps: more than the 1 MB a socket takes by default.
+        task.maximumMessageSize = 64 * 1024 * 1024
         socket = task
         task.resume()
         receive(task, app)
@@ -563,12 +568,11 @@ final class BuildComputer {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
                 guard let self, !Task.isCancelled, self.socket === task, self.status == .ready else { return }
-                let alive = await withTaskGroup(of: Bool.self) { g in
-                    g.addTask { await withCheckedContinuation { c in task.sendPing { c.resume(returning: $0 == nil) } } }
-                    g.addTask { try? await Task.sleep(for: .seconds(10)); return false }
-                    let first = await g.next() ?? false
-                    g.cancelAll()
-                    return first
+                // Whichever comes first, the pong or 10 seconds, answers (never both, never neither).
+                let alive = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+                    let once = Once()
+                    task.sendPing { err in if once.take() { c.resume(returning: err == nil) } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if once.take() { c.resume(returning: false) } }
                 }
                 if !alive, self.socket === task { await self.refreshLive(app); return }
             }
@@ -608,7 +612,29 @@ final class BuildComputer {
     }
 
     /// When each job started working, for "Working for 36s".
-    var jobStarted: [String: Date] = [:]
+    var jobStarted: [String: Date] = [:] {
+        didSet { UserDefaults.standard.set(jobStarted.mapValues(\.timeIntervalSince1970), forKey: "bc.jobStarted") }
+    }
+
+    /// The runs that were going when the app last closed.
+    func restoreRunning() {
+        let jobs = UserDefaults.standard.dictionary(forKey: "bc.runningJob") as? [String: String] ?? [:]
+        let started = (UserDefaults.standard.dictionary(forKey: "bc.jobStarted") as? [String: Double] ?? [:]).mapValues { Date(timeIntervalSince1970: $0) }
+        jobStarted = started.filter { jobs.values.contains($0.key) }
+        runningJob = jobs
+    }
+
+    /// What Rocket's computer is working on right now, so a run started before the app was closed shows again.
+    func syncRunning(_ app: AppModel) async {
+        guard isReady, let r = try? await call("GET", "/jobs"), let list = r["jobs"] as? [[String: Any]] else { return }
+        for j in list {
+            guard let id = j["id"] as? String, let slug = j["slug"] as? String, runningJob[slug] == nil else { continue }
+            if let at = j["startedAt"] as? Double { jobStarted[id] = Date(timeIntervalSince1970: at / 1000) }
+            if let thread = j["threadId"] as? String { app.jobThreads[id] = thread }
+            track(id, for: slug)
+        }
+        await catchUp(app)
+    }
 
     /// Marks a job as this project's running one, unless it already ended (a quick job's end can arrive before its start reply).
     func track(_ job: String, for slug: String, building: Bool = false) {
@@ -623,7 +649,14 @@ final class BuildComputer {
     func catchUp(_ app: AppModel) async {
         guard isReady else { return }
         for (slug, job) in runningJob {
-            guard let r = try? await call("GET", "/jobs/\(job)") else { continue }
+            let r: [String: Any]
+            do { r = try await call("GET", "/jobs/\(job)") }
+            catch let f as FriendlyError where f.detail.contains("HTTP 404") {
+                // The computer restarted (an update) and forgot the run: its reply, if any, is in the saved chat.
+                if runningJob[slug] == job { runningJob[slug] = nil; events[slug]?.removeAll { $0.jobId == job }; live.finish(job: job, ok: true, line: "Finished") }
+                await app.loadThread(slug)
+                continue
+            } catch { continue }
             let status = r["status"] as? String ?? ""
             // Still working: show every step it took while the phone wasn't listening.
             if !["done", "failed", "stopped"].contains(status) {
