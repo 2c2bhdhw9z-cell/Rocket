@@ -2,12 +2,29 @@ import SwiftUI
 import UserNotifications
 import RocketCore
 
+/// Connectors on their own, from the + menu in any message box.
+struct ConnectorsSheet: View {
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let t = TK(scheme: scheme, appearance: appearance)
+        NavigationStack { IntegrationsView(closes: true) }
+            .environment(\.rkOnSheet, true)
+            .presentationDetents([.large])
+            .presentationCornerRadius(40)
+            .presentationBackground(t.sheet)
+    }
+}
+
 /// Connectors: everything Rocket can reach, laid out like the reference apps' Integrations page.
 /// Built in (GitHub, AI models, build computer, Supabase), connectors (MCP servers), web services, skills,
 /// and things on this iPhone (two shown, the rest under More).
 struct IntegrationsView: View {
     /// The Connectors tab (your picture top left) rather than a page pushed from elsewhere (a back button).
     var isTab = false
+    /// Opened on its own from the + menu: a close button instead of back.
+    var closes = false
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.colorScheme) private var scheme
@@ -124,6 +141,8 @@ struct IntegrationsView: View {
     @ViewBuilder private func withHeader<V: View>(_ v: V) -> some View {
         if isTab {
             v.tabHeader(TabTopBar(title: "Connectors"))
+        } else if closes {
+            v.pageHeader("Connectors", leading: .close)
         } else {
             v.pageHeader("Connectors", leading: .back)
         }

@@ -97,10 +97,11 @@ struct RootView: View {
 }
 
 /// The three main places, in the tab bar at the bottom.
-enum MainTab: Hashable { case home, apps, connectors }
+enum MainTab: Hashable { case home, apps }
 
-/// The app once you're signed in: a Liquid Glass tab bar with Home (describe a new app), Apps (everything
-/// you've made) and Connectors. A project opens on top of its tab, and the tab bar steps aside for it.
+/// The app once you're signed in: a Liquid Glass tab bar with Home (describe a new app) and Apps (everything
+/// you've made). Connectors open from the message box's + menu and from Settings, whenever you need them.
+/// A project opens on top of its tab, and the tab bar steps aside for it.
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
@@ -110,7 +111,6 @@ struct MainTabs: View {
 
     static var firstTab: MainTab {
         let s = LaunchOptions.screen ?? ""
-        if s.hasPrefix("integrations") { return .connectors }
         if s.hasPrefix("apps") { return .apps }
         return .home
     }
@@ -132,14 +132,9 @@ struct MainTabs: View {
                         .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
                 }
             }
-            Tab("Connectors", systemImage: "puzzlepiece.extension", value: MainTab.connectors) {
-                NavigationStack {
-                    IntegrationsView(isTab: true)
-                        .tkPage()
-                }
-            }
         }
         .sheet(isPresented: $model.settingsOpen) { SettingsSheet().preferredColorScheme(appearance.palette.scheme) }
+        .sheet(isPresented: $model.connectorsOpen) { ConnectorsSheet().preferredColorScheme(appearance.palette.scheme) }
         .onChange(of: model.openRequest) { _, slug in
             // A notification or "Copy to Rocket" asked for a project: open it from Apps.
             guard let slug, let p = model.projects.projects.first(where: { $0.slug == slug }) else { return }

@@ -125,13 +125,16 @@ struct Composer: View {
                     if UIImagePickerController.isSourceTypeAvailable(.camera) {
                         Button { camera = true } label: { Label("Camera", systemImage: "camera") }
                     }
+                    Divider()
+                    // Connectors whenever you need them (also in Settings): what the AI can reach and its skills.
+                    Button { model.connectorsOpen = true } label: { Label("Connectors", systemImage: "puzzlepiece.extension") }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 17, weight: .medium)).foregroundStyle(t.text)
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(t.text.opacity(0.07)))
                         .overlay(Circle().strokeBorder(t.text.opacity(0.08), lineWidth: 0.5))
                 }
-                .accessibilityLabel("Add photos or files")
+                .accessibilityLabel("Add photos or files, or open Connectors")
                 Spacer(minLength: 4)
                 if let memory, let slug {
                     Button { showUsage = true } label: {

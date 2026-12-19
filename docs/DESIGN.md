@@ -4,10 +4,10 @@ The owner's bare-minimum standard is the iPhone apps of Claude, Gemini, Grok, Fr
 
 ## Layout
 
-- **Tab bar** (native iOS 26 Liquid Glass `TabView`): Home, Apps, Connectors. A project opens on top of its tab and hides the tab bar.
+- **Tab bar** (native iOS 26 Liquid Glass `TabView`): Home and Apps. A project opens on top of its tab and hides the tab bar. Connectors has no tab (the owner removed it, 18 Dec): it opens from the + menu in every message box (Photos, Files, Camera, then Connectors) as a sheet, and from Settings as a page.
 - **Home**: your picture top left (opens Settings), the fuel pill top right. In the middle: the Rocket logo (hovering gently), "What are we building?" and one pill (Continue the last app, or Bring in a project). At the bottom: the chat box. No ready-made idea buttons (the owner turned them down on 14 Dec).
 - **Apps**: large title, a glass pill with Search and New. A two-column grid of app previews, pinned first. Hold a card for Pin, Rename and Delete. Empty: a row of tiles, "Make your first app", New app.
-- **Connectors**: large title. Groups: Built in (GitHub, AI models, Build computer, Supabase), Connectors, Web services, Skills, On this iPhone (two rows, the rest under More).
+- **Connectors** (sheet from the + menu, or Settings › Connectors): large title. Groups: Built in (GitHub, AI models, Build computer, Supabase), Connectors, Web services, Skills, On this iPhone (two rows, the rest under More).
 - **Settings** (sheet): close on the left, centred title. Your account card, the fuel card, then short groups of rows that each open a page (Appearance, Notifications | Keys, GitHub, Build computer | Allowed tools, Backup). Sign out and Delete all my data at the bottom.
 - **First launch**: Welcome (three fanned app screens, the promise, Continue with GitHub pinned at the bottom, Use a token instead in a sheet), then Your keys and Hard limits. Each step has a pinned title and a pinned main button.
 - **Project**: back, the app's name and status, Roadmap and the menu; under them a glass strip with Chat, Preview, Plan, Canvas and Files.
