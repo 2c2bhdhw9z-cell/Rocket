@@ -1450,7 +1450,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const said: NameMessage[] = cleanHistory(b.messages, 12).flatMap((x) => (x.role === 'tool' ? [] : [{ role: x.role, text: x.text }]))
         if (!said.some((x) => x.role === 'user')) return { status: 400, body: { error: 'Nothing to name yet.' } }
         const taken = Array.isArray(b.taken) ? b.taken.filter((x: unknown): x is string => typeof x === 'string') : []
-        const r = await askForName(b, await budgetFor(b), NAME_SYSTEM, namingText(said, taken), AbortSignal.timeout(30_000))
+        const r = await askForName(b, await budgetFor(b), NAME_SYSTEM, namingText(said, taken, typeof b.app === 'string' ? b.app : undefined), AbortSignal.timeout(30_000))
         if (!r) return { status: 502, body: { error: "The AI couldn't name this just now." } }
         const n = parseNames(r.text)
         if (!n.app && !n.chat) return { status: 502, body: { error: "The AI couldn't name this just now." } }

@@ -20,6 +20,7 @@ extension AppModel {
         if let asking { named = await Self.value(of: asking, within: 5) }
         let name = named?.app ?? Naming.standIn(for: request)
         guard let p = await createProject(name: name, mode: .quick, nameSource: named?.app != nil && named?.idea == true ? .ai : .draft, firstMessage: nil) else { return nil }
+        // The app was made with its name already, so this only names the chat.
         if let named { use(named, slug: p.slug, chat: p.slug, asked: 1) }
         else if let asking {
             namingNow.insert(p.slug)
@@ -48,6 +49,7 @@ extension AppModel {
     private func askForNames(_ messages: [[String: String]], slug: String?) async -> Named? {
         var body: [String: Any] = ["messages": messages, "spentUsd": spentThisMonth, "timeZone": settings.timeZone,
                                    "taken": projects.visible.filter { $0.slug != slug && !$0.needsName }.map(\.name)]
+        if let slug, let p = project(slug), !p.needsName { body["app"] = p.name }
         addBuilder(slug, to: &body)
         guard let r = try? await buildComputer.call("POST", "/names", body) else { return nil }
         let n = Named(app: r["app"] as? String, chat: r["chat"] as? String, idea: r["idea"] as? Bool ?? false, costUsd: r["costUsd"] as? Double ?? 0)
@@ -62,7 +64,8 @@ extension AppModel {
               p.needsName || chats(slug).first(where: { $0.id == key })?.needsName == true else { return }
         let messages = Naming.messages(threads[key] ?? [])
         let asked = messages.filter { $0.role == .owner }.count
-        guard asked > (namesAsked[key] ?? 0), asked <= Naming.patience else { return }
+        let before = namesAsked[key] ?? 0
+        guard asked > before, before == 0 || asked <= Naming.patience else { return }
         namingNow.insert(key)
         defer { namingNow.remove(key) }
         let sent = messages.map { ["role": $0.role == .owner ? "user" : "assistant", "content": SecretScrubber.scrub($0.text)] }
@@ -93,7 +96,7 @@ extension AppModel {
         let first = (namesAsked[key] ?? 0) == 0
         namesAsked[key] = asked
         // Until it's clear what the app is, its first name stays rather than changing with every question.
-        if let name = n.app, let p = project(slug), p.needsName, n.idea || first { giveName(slug, name, instead: p.name, settled: n.idea) }
+        if let name = n.app, let p = project(slug), p.needsName, name != p.name, n.idea || first { giveName(slug, name, instead: p.name, settled: n.idea) }
         if let title = n.chat, let c = chats(slug).first(where: { $0.id == key }), c.needsName {
             giveTitle(slug, key, title, instead: c.title, settled: n.idea || asked >= 2)
         }

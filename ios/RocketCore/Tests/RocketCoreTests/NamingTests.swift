@@ -71,6 +71,19 @@ final class NamingTests: XCTestCase {
         XCTAssertEqual(Naming.messages(Array(list.prefix(2))).count, 2)
     }
 
+    /// Opening an app reads its chats from GitHub, which may not have the new name yet.
+    func testAFreshListKeepsNamesThatAreStillBeingSaved() {
+        func chat(_ id: String, _ t: String, _ s: NameSource? = nil) -> ChatThread { ChatThread(id: id, projectSlug: "p", title: t, titleSource: s) }
+        let local = [chat("a", "Pelican scene", .ai), chat("b", "My chat", .owner), chat("c", "New chat", .draft), chat("d", "Old AI name", .ai)]
+        let saved = [chat("a", "First chat"), chat("b", "Some idea", .draft), chat("c", "Renamed on the iPad", .owner), chat("d", "Typed elsewhere", .owner), chat("e", "First chat")]
+        XCTAssertEqual(saved.keepingNames(of: local).map(\.title), ["Pelican scene", "My chat", "Renamed on the iPad", "Typed elsewhere", "First chat"])
+    }
+
+    func testSmallJobsUseTheLightestThinking() {
+        XCTAssertEqual(Thinking.lightest(for: "claude-opus-5-5", catalog: []), "low")
+        XCTAssertNil(Thinking.lightest(for: "some-model", catalog: ["some-model", "some-model-thinking"]))
+    }
+
     func testNamesOfThingsBroughtIn() {
         XCTAssertEqual(Naming.fromFile("tip-calculator-main"), "Tip Calculator")
         XCTAssertEqual(Naming.fromFile("my_iOS_app"), "My iOS App")

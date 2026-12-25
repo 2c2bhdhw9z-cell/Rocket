@@ -6,7 +6,8 @@ import { scrub } from '../security/scrub.js'
 /**
  * Names for what the owner makes: apps, chats, saved versions and pasted notes. The AI writes them from what was
  * asked. A name is never the opening words of a request, and never a catchy one that hides what the thing is
- * (the owner's rule, 25 Dec: "Sunset Ride" still doesn't say it's a pelican on a bike).
+ * (the owner's rules, 25 Dec: "Sunset Ride" still doesn't say it's a pelican on a bike, and a chat that began "Get up
+ * to date with the whole repo" is "Get up to speed on Continuum": what was asked, with the real thing named).
  */
 
 const PLAIN = `A good name says what the thing actually is. The owner sees it in a list weeks later and must know from the name alone which one it is.
@@ -22,7 +23,7 @@ ${PLAIN}
 Answer with exactly these three lines and nothing else:
 IDEA: yes if the owner has said what app to make or bring in, otherwise no
 APP: the name of the app, Like This. When IDEA is no, name what the owner is asking about instead
-CHAT: the name of this chat, Like this: what the owner wants done or answered in it. Not the same words as APP`
+CHAT: what the owner wants done or answered in this chat, summed up in 3 to 7 plain words, Like this. Start with the verb of what they want, and name the specific app, repository, feature or thing instead of "the app", "the repo", "it" or "this". In an app called Continuum, "get up to date with the whole repo." is "Get up to speed on Continuum"; "the save button does nothing when i tap it??" is "Fix the save button in Continuum"`
 
 export const VERSION_SYSTEM = `You write one line for an app's history. You get what the owner asked for and what the builder says it did. Say what changed in the app, literally and in plain words, so the owner can find this version again: "Added a dark mode switch", "Fixed the timer stopping early", "Made the pelican's bike red".
 Start with a verb in the past tense. 3 to 9 words, 60 characters at most, in the language the owner writes in. Don't copy the owner's first words, and no file names, quotes, emoji or full stop. Answer with that line only.`
@@ -87,10 +88,12 @@ export async function ask(model: ModelClient, budget: Budget, system: string, te
 }
 
 /** The start of the chat as the AI sees it for naming: enough to know what it's about, never the whole thing. */
-export function namingText(messages: NameMessage[], taken: string[] = []): string {
+export function namingText(messages: NameMessage[], taken: string[] = [], app?: string): string {
   const said = messages.slice(0, 12).map((m) => `${m.role === 'user' ? 'Owner' : 'Builder'}: ${m.text.trim().slice(0, m.role === 'user' ? 3000 : 600)}`).join('\n\n')
   const used = taken.map((n) => cleanName(n)).filter((n): n is string => !!n).slice(0, 60)
-  return asData('chat-to-name', said) + (used.length ? `\n\n${asData('names-already-used', used.join('\n'))}\nIf one of those would fit, say what makes this one different.` : '')
+  // The app already has its name: the chat's name can say it.
+  const inApp = cleanName(app)
+  return (inApp ? `${asData('app-this-chat-is-in', inApp)}\n\n` : '') + asData('chat-to-name', said) + (used.length ? `\n\n${asData('names-already-used', used.join('\n'))}\nIf one of those would fit, say what makes this one different.` : '')
 }
 
 export const versionText = (asked: string, did: string) =>
