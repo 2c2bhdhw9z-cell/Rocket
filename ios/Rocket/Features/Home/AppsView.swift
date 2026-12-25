@@ -65,7 +65,7 @@ struct AppsView: View {
             Button("Delete app", role: .destructive) { if let p = deleting { model.delete(p) }; deleting = nil }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: {
-            Text("Its chats, roadmap and Canvas are removed from Rocket. The app's own GitHub repository is archived, not deleted, so the code is never lost.")
+            if let p = deleting { Text(DeleteWords.message(p, published: model.published[p.slug] != nil)) }
         }
     }
 
@@ -96,7 +96,7 @@ struct AppsView: View {
         Button { path.append(p) } label: { Label("Open", systemImage: "arrow.up.right") }
         Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", systemImage: p.pinned ? "pin.slash" : "pin") }
         Button { newName = p.name; renaming = p } label: { Label("Rename", systemImage: "pencil") }
-        Button(role: .destructive) { deleting = p } label: { Label("Delete", systemImage: "trash") }
+        Button(role: .destructive) { deleting = p; Task { await model.loadPublished(p.slug) } } label: { Label("Delete", systemImage: "trash") }
     }
 }
 

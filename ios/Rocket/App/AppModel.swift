@@ -85,6 +85,7 @@ final class AppModel {
     }
     /// Deletes waiting out their Undo window, kept on the phone so they still happen after a relaunch.
     var pendingDeletes: [PendingDelete] = PendingDeletes.load() { didSet { PendingDeletes.save(pendingDeletes) } }
+    private var clearingComputer = false
     var tokenPermissions: TokenPermissions?
     // Running and alerts (AppModel+Alerts.swift)
     /// The workspace tab a notification asked for when it opened a project.
@@ -552,7 +553,8 @@ final class AppModel {
     func setMode(_ p: Project, _ m: BuildMode) { mutateProject(p.slug, "rocket: mode \(p.slug)") { $0.mode = m } }
 
     /// Delete = hide now; after the 5-second Undo window its data really leaves rocket-data (a tombstone in
-    /// deleted.json first, then the folder, its chats and the index line) and the app's repo is archived (rule 50).
+    /// deleted.json first, then its code branch, Canvas files, folder, chats and index line) and Rocket's
+    /// computer. An app with its own repository has that archived instead (rule 50).
     /// The delete is kept on the phone until it succeeds, so closing Rocket inside the window can't lose it.
     func delete(_ p: Project) {
         let pending = PendingDelete(kind: "project", slug: p.slug, chatIds: chats(p.slug).map(\.id), repo: p.repo,
@@ -560,7 +562,7 @@ final class AppModel {
         pendingDeletes.append(pending)
         hidePending()
         if activeChat[p.slug] != nil { activeChat[p.slug] = nil }
-        pendingUndo = PendingUndo(text: "“\(p.name)” removed") { [weak self] in
+        pendingUndo = PendingUndo(text: "“\(p.name)” deleted") { [weak self] in
             guard let self else { return }
             self.pendingDeletes.removeAll { $0.id == pending.id }
             if let i = self.projects.projects.firstIndex(where: { $0.slug == p.slug }) { self.projects.projects[i].archived = p.archived }
@@ -588,7 +590,8 @@ final class AppModel {
     /// Runs the deletes whose Undo window is over (all of them at launch). A failure is shown, never silent,
     /// and the delete stays on the list to try again.
     func runPendingDeletes(all: Bool = false) async {
-        let due = pendingDeletes.filter { all || $0.due <= Date() }
+        defer { Task { await clearDeletedFromComputer() } }
+        let due = pendingDeletes.filter { $0.kind != PendingDeletes.computer && (all || $0.due <= Date()) }
         guard !due.isEmpty else { return }
         if demo {
             for d in due {
@@ -607,9 +610,12 @@ final class AppModel {
         pendingDeletes.removeAll { p in due.contains { $0.id == p.id } && !result.left.contains { $0.id == p.id } }
         for d in due where !result.left.contains(where: { $0.id == d.id }) {
             if d.kind == "project" {
+                pendingDeletes.append(PendingDeletes.computerCopy(of: d))
                 projects.projects.removeAll { $0.slug == d.slug }
                 for id in d.chatIds { threads[id] = nil }
                 chatLists[d.slug] = nil
+                roadmaps[d.slug] = nil
+                canvases[d.slug] = nil
                 if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: login, name: d.repo, true) }
             } else if let c = d.chatId {
                 threads[c] = nil
@@ -624,6 +630,33 @@ final class AppModel {
             let (d, e) = first
             problem = FriendlyError("Rocket couldn't delete “\(d.name)” from GitHub. It stays hidden here and Rocket tries again the next time it opens.",
                                     action: "OK", detail: e.localizedDescription)
+        }
+    }
+
+    /// Removes deleted projects from Rocket's computer. One it can't reach now stays on the list for the next launch.
+    private func clearDeletedFromComputer() async {
+        guard !demo, !clearingComputer else { return }
+        clearingComputer = true
+        defer { clearingComputer = false }
+        var failed: (PendingDelete, Error)?
+        var tried = Set<String>()
+        // Looks again each time round, so an app deleted meanwhile is cleared too.
+        while let d = pendingDeletes.first(where: { $0.kind == PendingDeletes.computer && !tried.contains($0.id) }) {
+            tried.insert(d.id)
+            // No computer set up (or an old throwaway one that isn't running): there's no copy to remove.
+            guard buildComputer.onSprite || buildComputer.isReady else { pendingDeletes.removeAll { $0.id == d.id }; continue }
+            do {
+                guard await buildComputer.ensureReady(self) else { throw FriendlyError("Rocket's computer isn't connected.") }
+                try await buildComputer.call("POST", "/projects/delete", ["slug": d.slug, "chatIds": d.chatIds])
+                // A build that was saving at that very moment may have put the code back on GitHub: remove it again.
+                try await dataRepo?.removeProjectBranch(d.slug)
+                openedProjects.remove(d.slug)
+                pendingDeletes.removeAll { $0.id == d.id }
+            } catch { failed = failed ?? (d, error) }
+        }
+        if let (d, e) = failed {
+            problem = FriendlyError("“\(d.name)” is deleted from GitHub, but Rocket couldn't clear its copy on Rocket's computer yet. Rocket tries again the next time it opens.",
+                                    action: "OK", detail: (e as? FriendlyError)?.message ?? e.localizedDescription)
         }
     }
 
