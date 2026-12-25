@@ -42,6 +42,9 @@ final class MemoryGitHub: HTTPTransport, @unchecked Sendable {
         if m == "GET", p.hasPrefix(base + "/releases/tags/"), let id = releases[String(p.split(separator: "/").last!)] {
             return ok(["id": id, "tag_name": "x", "upload_url": "https://x"])
         }
+        if m == "GET", p.hasPrefix(base + "/git/matching-refs/heads/project") {
+            return ok(branches.sorted().map { ["ref": "refs/heads/" + $0] })
+        }
         if m == "GET", p == base { return ok(["default_branch": "main"]) }
         if p == base + "/git/ref/heads/main" { return ok(["object": ["sha": "c\(head)"]]) }
         if p.hasPrefix(base + "/git/commits/c") { return ok(["tree": ["sha": "t\(head)"]]) }

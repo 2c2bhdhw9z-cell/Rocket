@@ -657,6 +657,30 @@ final class AppModel {
         }
     }
 
+    /// Settings › Old deleted apps: what's left of apps deleted earlier.
+    func leftovers() async throws -> [Leftover] {
+        if demo { return [Leftover(slug: "old-scores")] }
+        guard let repo = dataRepo else { throw FriendlyError("Sign in to GitHub first.") }
+        return try await repo.leftovers()
+    }
+
+    /// Erases the chosen ones for good, here and on Rocket's computer. Returns those that didn't go, with why.
+    func eraseLeftovers(_ list: [Leftover], progress: (String) -> Void) async -> [(Leftover, String)] {
+        guard !demo else { return [] }
+        guard let repo = dataRepo else { return list.map { ($0, "Rocket isn't connected to GitHub.") } }
+        var failed: [(Leftover, String)] = []
+        for l in list {
+            progress("Erasing \(l.name)…")
+            do {
+                try await repo.eraseLeftover(l.slug)
+                let copy = PendingDeletes.computerCopy(of: PendingDelete(kind: "project", slug: l.slug, chatIds: [l.slug], name: l.name, due: Date()))
+                if !pendingDeletes.contains(where: { $0.id == copy.id }) { pendingDeletes.append(copy) }
+            } catch { failed.append((l, (error as? FriendlyError)?.message ?? error.localizedDescription)) }
+        }
+        Task { await clearDeletedFromComputer() }
+        return failed
+    }
+
     /// Renames one chat (its title in the project's chat list).
     func renameChat(_ slug: String, _ id: String, to name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
