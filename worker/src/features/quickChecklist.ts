@@ -2,7 +2,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { runTurn, type HarnessEvent, type ModelClient } from '../ai/harness.js'
 import { FileTools, toolsFor, type ToolSpec } from '../ai/tools.js'
-import { parseTasks, tickTask, checkCommand, checkPassed, commitAll, type Task } from './guided.js'
+import { parseTasks, tickTask, keepChecklist, commitAll, type Task } from './guided.js'
+import { checkBrief, checkChoices, runCheck } from './checks.js'
 import { quickBuild, type QuickBuildInput } from '../runner.js'
 import type { Budget } from '../ai/spending.js'
 import type { Milestone } from './roadmap.js'
@@ -14,7 +15,7 @@ export async function readQuickChecklist(projectDir: string, milestoneId: string
   try { return parseTasks(await fs.readFile(quickFile(projectDir, milestoneId), 'utf8')) } catch { return [] }
 }
 
-const PROMPT = 'Write a short checklist of 1 to 3 items for this milestone. Each item: "- [ ] N. Title", then "  - Changes: <files>" and "  - Check: <one of: npm run build | npm test | npx tsc --noEmit>". Every item must have a Check. No other text.'
+const prompt = (checks: string) => `Write a short checklist of 1 to 3 items for this milestone. Each item: "- [ ] N. Title", then "  - Changes: <files>" and "  - Check: <one of: ${checks}>". Every item must have a Check. No other text.`
 
 export async function writeQuickChecklist(i: {
   projectDir: string; milestone: Milestone; model: ModelClient; cheap?: ModelClient; budget: Budget
@@ -26,7 +27,7 @@ export async function writeQuickChecklist(i: {
   const tool: ToolSpec = { name: 'checklist_write', description: 'Write the 1–3 item checklist as tasks.md.', write: true,
     input: { type: 'object', properties: { content: { type: 'string' } }, required: ['content'], additionalProperties: false } }
   const r = await runTurn({
-    system: `You are writing a short Quick Build checklist. ${PROMPT} Use checklist_write once, then reply with one plain sentence.`,
+    system: `You are writing a short Quick Build checklist. ${prompt(await checkChoices(i.projectDir))} Use checklist_write once, then reply with one plain sentence.`,
     protectedParts: [`Roadmap milestone: ${i.milestone.title}\n${i.milestone.description}`],
     history: [{ role: 'user', provenance: 'owner', text: 'Write the short checklist.' }],
     tools: [...toolsFor('build').filter((t) => !t.write), tool],
@@ -62,35 +63,39 @@ export async function runQuickChecklist(i: QuickRunInput): Promise<{ status: str
   const lines: string[] = []
   for (;;) {
     if (i.shouldStop?.()) return { status: 'stopped', text: 'Stopped.', commitShas: shas, costUsd: cost, tasks: await readQuickChecklist(i.projectDir, i.milestone.id) }
-    const tasks = await readQuickChecklist(i.projectDir, i.milestone.id)
+    const md = await fs.readFile(file, 'utf8').catch(() => '')
+    const tasks = parseTasks(md)
     const t = tasks.find((x) => !x.done)
-    if (!t) return { status: 'passed', text: lines.join('\n') || 'Every item passed its check.', commitShas: shas, costUsd: cost, tasks }
+    if (!t) return { status: 'passed', text: lines.join('\n') || (tasks.some((x) => x.notChecked) ? 'Every item is built, but not every check could run here.' : 'Every item passed its check.'), commitShas: shas, costUsd: cost, tasks }
     const g = { allowFileProtocol: i.allowFileProtocol }
     const { git } = await import('../git.js')
     const before = await git(i.projectDir, ['rev-parse', 'HEAD'], g)
     let failure = ''
+    const brief = await checkBrief(i.projectDir, t)
     let ok = false
     for (let attempt = 0; attempt < 2; attempt++) {
       const msg = attempt === 0
-        ? `Do checklist item ${t.n}: ${t.title}. Changes: ${t.changes || 'as needed'}. It will be checked with: ${checkCommand(t)}.`
+        ? `Do checklist item ${t.n}: ${t.title}. Changes: ${t.changes || 'as needed'}. ${brief}`
         : `The check failed. Fix it, keeping to item ${t.n}.\n${failure}`
       const r = await quickBuild({ ...i, message: msg, history: [], commitSubject: `Task ${t.n}: ${t.title}`,
         system: 'You are doing one item from a short Quick Build checklist. Change only what the item needs, then reply in one plain sentence.',
         extraProtected: [`Roadmap milestone: ${i.milestone.title}\n${i.milestone.description}`, ...(i.extraProtected ?? [])], milestoneId: i.milestone.id })
       cost += r.costUsd
       if (r.commitSha) shas.push(r.commitSha)
+      const kept = await keepChecklist(i, file, md)
+      if (kept) shas.push(kept)
       if (r.status === 'paused_cap') return { status: 'paused_cap', text: 'Paused: the spending limit was reached.', commitShas: shas, costUsd: cost, tasks: await readQuickChecklist(i.projectDir, i.milestone.id) }
       if (r.status !== 'done') return { status: r.status, text: r.text, commitShas: shas, costUsd: cost, tasks: await readQuickChecklist(i.projectDir, i.milestone.id) }
-      const out = await i.runCommand(checkCommand(t)).then((o) => ({ ok: checkPassed(o), o }), (e) => ({ ok: false, o: String((e as Error)?.message ?? e) }))
+      const out = await runCheck(i.projectDir, t, i.runCommand)
       if (out.ok) {
-        await fs.writeFile(file, tickTask(await fs.readFile(file, 'utf8'), t))
-        const tick = await commitAll(i.projectDir, `Task ${t.n} checked: ${t.title}`, i.milestone.id, i.allowFileProtocol)
+        await fs.writeFile(file, tickTask(md, t, out.notChecked))
+        const tick = await commitAll(i.projectDir, `Task ${t.n} ${out.notChecked ? 'built, not checked' : 'checked'}: ${t.title}`, i.milestone.id, i.allowFileProtocol)
         if (tick) shas.push(tick)
-        lines.push(r.text || `Item ${t.n} done.`)
+        lines.push(`${r.text || `Item ${t.n} done.`}${out.notChecked ? ` Not checked: ${out.notChecked}.` : ''}`)
         ok = true
         break
       }
-      failure = out.o.slice(-3000)
+      failure = out.output.slice(-3000)
     }
     if (!ok) {
       if (i.autoRun) { await git(i.projectDir, ['reset', '-q', '--hard', before], g); shas.length = 0 }

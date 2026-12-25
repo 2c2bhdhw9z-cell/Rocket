@@ -5,7 +5,8 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { startApp, scripted, show, money, env, bareRepo } from './helpers.js'
 import { pickIcon, applyRoadmapOps, newMilestone, canMarkDone } from '../src/features/roadmap.js'
-import { parseTasks, tickTask, checkCommand, nextPart } from '../src/features/guided.js'
+import { parseTasks, tickTask, nextPart } from '../src/features/guided.js'
+import { checkFor } from '../src/features/checks.js'
 import { parseSkill, scanSkill, worksCheck, narrowTools } from '../src/features/skills.js'
 import { webApiUrl, McpClient, labelOf, mcpToolSpecs, pinOf, relevantTools } from '../src/features/integrations.js'
 import { isDestructive, checkSchemaScope, dataLayout, writeMigration } from '../src/features/migrations.js'
@@ -95,12 +96,12 @@ describe('roadmap (step 4)', () => {
 })
 
 describe('guided build (step 5)', () => {
-  it('parses and ticks tasks, keeps checks on the allow-list', () => {
+  it('parses and ticks tasks, keeps checks on the allow-list', async () => {
     const md = '# Tasks\n- [ ] 1. Add list\n  - Changes: src/List.tsx\n  - Check: npm run build\n- [x] 2. Done one\n- [ ] 3. Risky\n  - Check: rm -rf /\n'
     const t = parseTasks(md)
     expect(t.map((x) => [x.n, x.done])).toEqual([[1, false], [2, true], [3, false]])
     expect(t[0].changes).toBe('src/List.tsx')
-    expect(checkCommand(t[2])).toBe('npm run build')
+    expect(await checkFor(os.tmpdir() + '/no-such-project', t[2])).toEqual({ cmd: 'npm run build' })
     expect(parseTasks(tickTask(md, t[0]))[0].done).toBe(true)
     expect(nextPart({ approved: { requirements: 'x' }, kind: 'feature' })).toBe('design')
   })

@@ -6,7 +6,7 @@ import RocketCore
 
 /// A Guided Build spec as the build computer reports it (step 5).
 struct SpecInfo: Equatable {
-    struct Step: Equatable, Identifiable { var n: Int; var title: String; var done: Bool; var changes: String = ""; var check: String = ""; var id: Int { n } }
+    struct Step: Equatable, Identifiable { var n: Int; var title: String; var done: Bool; var changes: String = ""; var check: String = ""; var notChecked: String? = nil; var id: Int { n } }
     static let parts = ["requirements", "design", "tasks"]
     static func title(_ part: String) -> String {
         switch part {
@@ -37,7 +37,8 @@ struct SpecInfo: Equatable {
         kind = st["kind"] as? String ?? "feature"
         tasks = ((json["tasks"] as? [[String: Any]]) ?? []).compactMap { t in
             guard let n = t["n"] as? Int, let title = t["title"] as? String else { return nil }
-            return Step(n: n, title: title, done: t["done"] as? Bool ?? false, changes: t["changes"] as? String ?? "", check: t["check"] as? String ?? "")
+            return Step(n: n, title: title, done: t["done"] as? Bool ?? false, changes: t["changes"] as? String ?? "",
+                        check: t["check"] as? String ?? "", notChecked: t["notChecked"] as? String)
         }
     }
 }
@@ -261,7 +262,8 @@ extension AppModel {
             let tasks = ((r["tasks"] as? [[String: Any]]) ?? []).compactMap { t -> SpecInfo.Step? in
                 guard let n = t["n"] as? Int, let title = t["title"] as? String else { return nil }
                 return SpecInfo.Step(n: n, title: title, done: t["done"] as? Bool ?? false,
-                                     changes: t["changes"] as? String ?? "", check: t["check"] as? String ?? "")
+                                     changes: t["changes"] as? String ?? "", check: t["check"] as? String ?? "",
+                                     notChecked: t["notChecked"] as? String)
             }
             if !tasks.isEmpty { quickLists[milestoneId] = tasks }
         } catch {}

@@ -3,7 +3,8 @@ import path from 'node:path'
 import { git } from '../git.js'
 import { quickBuild, type QuickBuildInput } from '../runner.js'
 import { runTurn, type HarnessEvent, type ModelClient } from '../ai/harness.js'
-import { FileTools, toolsFor, ALLOWED_COMMANDS, type ToolSpec } from '../ai/tools.js'
+import { FileTools, toolsFor, type ToolSpec } from '../ai/tools.js'
+import { checkBrief, checkChoices, runCheck } from './checks.js'
 import type { Budget } from '../ai/spending.js'
 import type { Milestone } from './roadmap.js'
 
@@ -16,7 +17,7 @@ export const PARTS = ['requirements', 'design', 'tasks'] as const
 export type Part = (typeof PARTS)[number]
 export interface SpecStatus { approved: Partial<Record<Part, string>>; kind: 'feature' | 'bugfix' }
 
-export interface Task { n: number; title: string; done: boolean; changes: string; check: string; line: number }
+export interface Task { n: number; title: string; done: boolean; changes: string; check: string; line: number; /** Why this finished item's check couldn't run here. */ notChecked?: string }
 
 export function specSlug(title: string, taken: string[] = []): string {
   const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'spec'
@@ -55,29 +56,35 @@ export function parseTasks(md: string): Task[] {
     if (c) t.changes = c[1].trim()
     const k = l.match(/^\s+-\s*(?:Check|Checked by|How it is checked):\s*(.+)$/i)
     if (k) t.check = k[1].trim()
+    const u = l.match(/^\s+-\s*Not checked:\s*(.+)$/i)
+    if (u) t.notChecked = u[1].trim()
   })
   return tasks
 }
 
-export function tickTask(md: string, t: Task): string {
+/** Ticks an item off; `notChecked` says why its check couldn't run, right under it. */
+export function tickTask(md: string, t: Task, notChecked?: string): string {
   const lines = md.split('\n')
   lines[t.line] = lines[t.line].replace(/\[ \]/, '[x]')
+  if (notChecked) lines.splice(t.line + 1, 0, `  - Not checked: ${notChecked}`)
   return lines.join('\n')
 }
 
-/** A check is either an allow-listed command or the default build. */
-/** A check's output passed: no non-zero exit, npm error, TypeScript error or failing test. */
-export const checkPassed = (o: string) => !/^exit [1-9]/m.test(o) && !/ERR!|error TS|FAIL/.test(o)
-
-export function checkCommand(t: Task): string {
-  const cmd = t.check.replace(/^`|`$/g, '').trim()
-  return ALLOWED_COMMANDS.some((re) => re.test(cmd)) ? cmd : 'npm run build'
+/**
+ * The checklist belongs to Rocket and the owner. The AI can reach the file while it builds an item, so put back
+ * what was there before: a moved or unticked line would build (and pay for) the same item again, and a ticked one would skip its check.
+ */
+export async function keepChecklist(i: { projectDir: string; milestone: Milestone; allowFileProtocol?: boolean }, file: string, md: string): Promise<string | undefined> {
+  if ((await fs.readFile(file, 'utf8').catch(() => null)) === md) return undefined
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, md)
+  return commitAll(i.projectDir, 'Keep the checklist as it was', i.milestone.id, i.allowFileProtocol)
 }
 
 const PART_PROMPTS: Record<Part, string> = {
   requirements: 'Write requirements.md: what the milestone must do, as short numbered statements an owner can check ("When I tap Save, the match appears in the list"). No code.',
   design: 'Write design.md: which screens, files and data change, in plain words, following the approved requirements. Keep it short.',
-  tasks: 'Write tasks.md as a checklist. Each task: "- [ ] N. Title", then "  - Changes: <files>" and "  - Check: <one of: npm run build | npm test | npx tsc --noEmit>". 3 to 8 tasks, each small.',
+  tasks: 'Write tasks.md as a checklist. Each task: "- [ ] N. Title", then "  - Changes: <files>" and "  - Check: <one of: CHECKS>". 3 to 8 tasks, each small.',
 }
 const BUGFIX_PROMPTS: Record<Part, string> = {
   requirements: 'Write requirements.md for a bug fix: what happens now, what should happen, and how to see it. No code.',
@@ -106,12 +113,13 @@ export async function writeSpecPart(i: SpecTurnInput): Promise<{ part: Part | nu
   const dir = specDir(i.projectDir, i.slug)
   await fs.mkdir(dir, { recursive: true })
   const files = new FileTools(i.projectDir)
+  const checks = await checkChoices(i.projectDir)
   const earlier = await Promise.all(PARTS.slice(0, PARTS.indexOf(part)).map(async (p) => `${p}.md (approved):\n${await fs.readFile(path.join(dir, `${p}.md`), 'utf8').catch(() => '')}`))
   const specTool: ToolSpec = { name: 'spec_write', description: `Write ${part}.md for this milestone's spec.`, write: true,
     input: { type: 'object', properties: { content: { type: 'string' } }, required: ['content'], additionalProperties: false } }
   const prompts = st.kind === 'bugfix' ? BUGFIX_PROMPTS : PART_PROMPTS
   const r = await runTurn({
-    system: `You are writing one part of a spec for a milestone. ${prompts[part]} Use spec_write once, then reply with one plain sentence.`,
+    system: `You are writing one part of a spec for a milestone. ${prompts[part].replace('CHECKS', () => checks)} Use spec_write once, then reply with one plain sentence.`,
     protectedParts: [`Milestone: ${i.milestone.title}\n${i.milestone.description}`, ...earlier],
     history: [{ role: 'user', provenance: 'owner', text: i.feedback ? `Rewrite ${part}.md with this change: ${i.feedback}` : `Write ${part}.md.` }],
     tools: [...toolsFor('build').filter((t) => !t.write), specTool],
@@ -187,25 +195,28 @@ export async function runNextStep(i: StepInput): Promise<StepResult> {
   const shas: string[] = []
   let cost = 0
   let failure = ''
+  const brief = await checkBrief(i.projectDir, t)
   for (let attempt = 0; attempt < 2; attempt++) {
     const msg = attempt === 0
-      ? `Do task ${t.n}: ${t.title}. Changes: ${t.changes || 'as needed'}. It will be checked with: ${checkCommand(t)}.`
+      ? `Do task ${t.n}: ${t.title}. Changes: ${t.changes || 'as needed'}. ${brief}`
       : `The check failed. Fix it, keeping to task ${t.n}.\n${failure}`
     const r = await quickBuild({ ...i, message: msg, history: [], commitSubject: `Task ${t.n}: ${t.title}`,
       system: 'You are doing one task from an approved checklist. Change only what the task needs, then reply in one plain sentence.',
       extraProtected: [`Milestone: ${i.milestone.title}\n${i.milestone.description}`, ...spec, ...(i.extraProtected ?? [])], milestoneId: i.milestone.id })
     cost += r.costUsd
     if (r.commitSha) shas.push(r.commitSha)
+    const kept = await keepChecklist(i, file, md)
+    if (kept) shas.push(kept)
     if (r.status === 'paused_cap') return { status: 'paused_cap', task: t, commitShas: shas, text: 'Paused: the spending limit was reached.', costUsd: cost, remaining: tasks.filter((x) => !x.done).length }
     if (r.status !== 'done') return { status: 'stopped', task: t, commitShas: shas, text: r.text, costUsd: cost, remaining: tasks.filter((x) => !x.done).length }
-    const out = await i.runCommand(checkCommand(t)).then((o) => ({ ok: checkPassed(o), o }), (e) => ({ ok: false, o: String(e?.message ?? e) }))
+    const out = await runCheck(i.projectDir, t, i.runCommand)
     if (out.ok) {
-      await fs.writeFile(file, tickTask(await fs.readFile(file, 'utf8'), t))
-      const tick = await commitAll(i.projectDir, `Task ${t.n} checked: ${t.title}`, i.milestone.id, i.allowFileProtocol)
+      await fs.writeFile(file, tickTask(md, t, out.notChecked))
+      const tick = await commitAll(i.projectDir, `Task ${t.n} ${out.notChecked ? 'built, not checked' : 'checked'}: ${t.title}`, i.milestone.id, i.allowFileProtocol)
       if (tick) shas.push(tick)
-      return { status: 'passed', task: t, commitShas: shas, text: r.text || `Task ${t.n} done.`, costUsd: cost, remaining: tasks.filter((x) => !x.done).length - 1 }
+      return { status: 'passed', task: t, commitShas: shas, text: `${r.text || `Task ${t.n} done.`}${out.notChecked ? ` Not checked: ${out.notChecked}.` : ''}`, costUsd: cost, remaining: tasks.filter((x) => !x.done).length - 1 }
     }
-    failure = out.o.slice(-3000)
+    failure = out.output.slice(-3000)
   }
   if (i.autoRun) {
     await g(['reset', '-q', '--hard', before])
@@ -230,10 +241,10 @@ export async function buildAll(i: StepInput, onStep: (r: StepResult) => void, sh
   }
 }
 
-/** Every task ticked (for the done rule). */
+/** Every task ticked and really checked (for the done rule); the owner can still mark the rest done by hand. */
 export async function allTasksPassed(projectDir: string, slug: string): Promise<boolean> {
   try {
     const tasks = parseTasks(await fs.readFile(path.join(specDir(projectDir, slug), 'tasks.md'), 'utf8'))
-    return tasks.length > 0 && tasks.every((t) => t.done)
+    return tasks.length > 0 && tasks.every((t) => t.done && !t.notChecked)
   } catch { return false }
 }

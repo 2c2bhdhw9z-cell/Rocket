@@ -5,7 +5,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import type { Duplex } from 'node:stream'
+import { pipeline, type Duplex } from 'node:stream'
 import type { PreviewHost } from './previewHost.js'
 import { shell, commandEnv, exportSite } from './previewAgent.js'
 
@@ -148,7 +148,7 @@ export class SpritePreviewHost implements PreviewHost {
   private fromCookie(req: http.IncomingMessage): { slug: string; s: Server } | undefined {
     const c = String(req.headers.cookie ?? '').split(/;\s*/).find((x) => x.startsWith(COOKIE + '='))
     if (!c) return undefined
-    const [slug, token] = decodeURIComponent(c.slice(COOKIE.length + 1)).split('.')
+    const [slug, token] = (decoded(c.slice(COOKIE.length + 1)) ?? '').split('.')
     const s = slug ? this.servers.get(slug) : undefined
     return s && token && safeEqual(token, s.token) ? { slug, s } : undefined
   }
@@ -173,10 +173,10 @@ export class SpritePreviewHost implements PreviewHost {
     const hit = this.fromCookie(req)
     if (!hit) { res.writeHead(401); res.end(); return }
     hit.s.lastUsed = Date.now()
-    if (hit.s.kind === 'static') { void serveStatic(hit.s.root, p, res); return }
+    if (hit.s.kind === 'static') { serveStatic(hit.s.root, p, res).catch(() => res.destroy()); return }
     const up = http.request({ host: '127.0.0.1', port: hit.s.port, method: req.method, path: req.url, headers: { ...req.headers, host: `127.0.0.1:${hit.s.port}` } }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers)
-      r.pipe(res)
+      pipeline(r, res, () => { /* either side left: the answer just ends */ })
     })
     up.on('error', () => { if (!res.headersSent) { res.writeHead(502, { 'content-type': 'text/plain' }); res.end('The preview server stopped. Open the Preview tab in Rocket again.') } else res.end() })
     req.pipe(up)
@@ -202,8 +202,15 @@ export class SpritePreviewHost implements PreviewHost {
   }
 }
 
+/** Text from a request with its %-codes decoded, or undefined when they are malformed (decodeURIComponent throws). */
+function decoded(text: string): string | undefined {
+  try { return decodeURIComponent(text) } catch { return undefined }
+}
+
 async function serveStatic(root: string, urlPath: string, res: http.ServerResponse) {
-  let rel = decodeURIComponent(urlPath).replace(/^\/+/, '')
+  const asked = decoded(urlPath)
+  if (asked === undefined) { res.writeHead(400); res.end(); return }
+  let rel = asked.replace(/^\/+/, '')
   if (!rel || rel.endsWith('/')) rel += 'index.html'
   let full = path.resolve(root, rel)
   if (!full.startsWith(path.resolve(root) + path.sep) || rel.split('/').some((x) => x === '.git' || x.startsWith('.env'))) { res.writeHead(404); res.end(); return }
@@ -213,7 +220,7 @@ async function serveStatic(root: string, urlPath: string, res: http.ServerRespon
   if (!st && !path.extname(full)) { full = path.join(root, 'index.html'); st = await fsp.stat(full).catch(() => null) }
   if (!st) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return }
   res.writeHead(200, { 'content-type': TYPES[path.extname(full).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-cache' })
-  fs.createReadStream(full).pipe(res)
+  pipeline(fs.createReadStream(full), res, () => { /* a failed read or a phone that left: the answer just ends */ })
 }
 
 function portOpen(port: number): Promise<boolean> {

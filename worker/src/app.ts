@@ -20,7 +20,8 @@ import type { Handlers } from './server.js'
 import { NeedsNetwork, type PreviewHost } from './previewHost.js'
 import { shell } from './previewAgent.js'
 import { MilestoneToolbox, PLAN_SYSTEM, MORE_IDEAS, canMarkDone, isoNow, type Roadmap, type Milestone, type RoadmapOp } from './features/roadmap.js'
-import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, checkCommand, checkPassed, specSlug, PARTS, type Part, type StepResult } from './features/guided.js'
+import { writeSpecPart, approvePart, startSpec, runNextStep, buildAll, allTasksPassed, readStatus, parseTasks, specDir, specSlug, PARTS, type Part, type StepResult, type Task } from './features/guided.js'
+import { runCheck } from './features/checks.js'
 import { readProblems } from './features/problems.js'
 import { prepareUndo, applyUndo, cancelUndo } from './features/undo.js'
 import { describeFile, inspectFile, fetchPublicPage } from './features/canvasFiles.js'
@@ -855,14 +856,25 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     let checked = 0
     for (const m of (await roadmapOf(slug)).milestones) {
       if (m.status !== 'done' || !m.spec_slug || m.id === exceptId) continue
-      let cmds: string[]
-      try { cmds = [...new Set(parseTasks(await fs.readFile(path.join(specDir(dir, m.spec_slug), 'tasks.md'), 'utf8')).map(checkCommand))] } catch { continue }
+      let tasks: Task[]
+      try { tasks = parseTasks(await fs.readFile(path.join(specDir(dir, m.spec_slug), 'tasks.md'), 'utf8')) } catch { continue }
       let failed: string | null = null
-      checked++
-      for (const cmd of cmds) {
-        const o = await runCommandFor(slug)(cmd).catch((e) => `exit 1\n${String(e?.message ?? e)}`)
-        if (!checkPassed(o)) { failed = `${cmd} failed:\n${scrub(o).slice(-800)}`; break }
+      let ran = 0
+      const seen = new Map<string, string>()
+      for (const t of tasks) {
+        let used = ''
+        const r = await runCheck(dir, t, async (cmd) => {
+          used = cmd
+          const o = seen.get(cmd) ?? await runCommandFor(slug)(cmd)
+          seen.set(cmd, o)
+          return o
+        })
+        if (r.ok) { if (!r.notChecked) ran++; continue }
+        ran++
+        failed = `${used} failed:\n${scrub(r.output).slice(-800)}`
+        break
       }
+      if (ran) checked++
       if (failed) broken.push(m.title)
       if (failed || m.retest_failed) ops.push({ op: 'retest', id: m.id, failed })
     }
