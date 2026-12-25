@@ -10,6 +10,13 @@ final class MemoryGitHub: HTTPTransport, @unchecked Sendable {
     var files: [String: Data] = [:]
     var head = 1
     var staged: [String: [String: Data]] = [:]
+    /// Branches besides main, release files by id, and releases by tag.
+    var branches: Set<String> = []
+    var assets: Set<Int> = []
+    var releases: [String: Int] = [:]
+    /// Every DELETE, in order; one matching `failOnce` is refused the first time.
+    var deletes: [String] = []
+    var failOnce: String?
     let lock = NSLock()
     func sha(_ d: Data) -> String { String(d.hashValue, radix: 16) }
     func send(_ r: URLRequest) async throws -> HTTPResponse {
@@ -18,6 +25,23 @@ final class MemoryGitHub: HTTPTransport, @unchecked Sendable {
         let body = r.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         func ok(_ o: Any, _ s: Int = 200) -> HTTPResponse { HTTPResponse(status: s, headers: [:], body: try! JSONSerialization.data(withJSONObject: o)) }
         let base = "/repos/me/rocket-data"
+        if m == "DELETE" {
+            let what = String(p.dropFirst(base.count))
+            if let f = failOnce, what.contains(f) { failOnce = nil; return ok(["message": "Server Error"], 500) }
+            deletes.append(what)
+            let last = what.split(separator: "/").last.map(String.init) ?? ""
+            let gone: Bool
+            if what.hasPrefix("/git/refs/heads/") {
+                gone = branches.remove(String(what.dropFirst("/git/refs/heads/".count))) != nil
+                if !gone { return ok(["message": "Reference does not exist"], 422) }
+            } else if what.hasPrefix("/releases/assets/") { gone = assets.remove(Int(last) ?? -1) != nil }
+            else if what.hasPrefix("/releases/"), let tag = releases.first(where: { String($0.value) == last })?.key { releases[tag] = nil; gone = true }
+            else { gone = false }
+            return gone ? HTTPResponse(status: 204, headers: [:], body: Data()) : ok(["message": "Not Found"], 404)
+        }
+        if m == "GET", p.hasPrefix(base + "/releases/tags/"), let id = releases[String(p.split(separator: "/").last!)] {
+            return ok(["id": id, "tag_name": "x", "upload_url": "https://x"])
+        }
         if m == "GET", p == base { return ok(["default_branch": "main"]) }
         if p == base + "/git/ref/heads/main" { return ok(["object": ["sha": "c\(head)"]]) }
         if p.hasPrefix(base + "/git/commits/c") { return ok(["tree": ["sha": "t\(head)"]]) }
@@ -36,7 +60,13 @@ final class MemoryGitHub: HTTPTransport, @unchecked Sendable {
                 if let d = files[path] { return ok(["sha": sha(d), "content": d.base64EncodedString(), "encoding": "base64"]) }
                 let kids = files.keys.filter { $0.hasPrefix(path + "/") }.sorted()
                 if kids.isEmpty { return ok(["message": "Not Found"], 404) }
-                return ok(kids.map { ["name": String($0.split(separator: "/").last!), "path": $0, "type": "file", "sha": sha(files[$0]!)] })
+                // Folders inside show once, as GitHub lists them.
+                var seen = Set<String>()
+                return ok(kids.compactMap { k -> [String: Any]? in
+                    let rest = k.dropFirst(path.count + 1).split(separator: "/"), name = String(rest[0])
+                    guard seen.insert(name).inserted else { return nil }
+                    return ["name": name, "path": path + "/" + name, "type": rest.count > 1 ? "dir" : "file", "sha": sha(files[k]!)]
+                })
             }
             if m == "PUT" {
                 if let cur = files[path], body?["sha"] as? String != sha(cur) { return ok(["message": "sha does not match"], 409) }

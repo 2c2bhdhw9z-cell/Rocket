@@ -54,6 +54,19 @@ export class DataRepo {
     return { projects: new Set(d.projects ?? []), chats: new Set(d.chats ?? []) }
   }
 
+  /** True when GitHub's newest deleted.json lists this project. Only reads: the working copy and unsaved changes stay as they are. */
+  async projectDeleted(slug: string): Promise<boolean> {
+    if ((await this.deletedIds()).projects.has(slug)) return true
+    return this.queue.run(async () => {
+      try {
+        await this.g(['fetch', '-q', '--depth=1', 'origin'])
+        const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
+        const d = JSON.parse(await this.g(['show', `origin/${branch}:deleted.json`])) as { projects?: string[] }
+        return (d.projects ?? []).includes(slug)
+      } catch { return false /* offline, or nothing was ever deleted */ }
+    })
+  }
+
   /** True when an operation would write into a deleted project or chat (a stale copy resurrecting it). */
   private async touchesDeleted(op: Op): Promise<boolean> {
     const gone = await this.deletedIds()

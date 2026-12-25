@@ -1,6 +1,11 @@
 import Foundation
 
 public enum Slug {
+    /// Only names Rocket itself makes (the build computer's rule too): a-z, 0-9 and dashes. Checked before anything is erased.
+    public static func isSafe(_ slug: String) -> Bool {
+        slug.range(of: "^[a-z0-9][a-z0-9-]{0,60}$", options: .regularExpression) == slug.startIndex..<slug.endIndex && !slug.isEmpty
+    }
+
     /// "My Club App!" -> "my-club-app". Never empty.
     public static func make(_ name: String) -> String {
         let lowered = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .init(identifier: "en_US")).lowercased()
