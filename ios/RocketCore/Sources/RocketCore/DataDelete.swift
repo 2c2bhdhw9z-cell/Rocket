@@ -139,6 +139,30 @@ extension RocketDataRepo {
         try await api.deleteBranch(owner: owner, repo: Self.name, branch: "project/\(slug)")
     }
 
+    /// Apps deleted before Delete also erased the code: their branch is still in rocket-data.
+    /// Only ones the owner deleted (deleted.json), never an app that's merely missing from the list.
+    public func leftovers() async throws -> [Leftover] {
+        struct Ref: Decodable { var ref: String }
+        let gone = Set(try await deleted().projects)
+        guard !gone.isEmpty else { return [] }
+        let prefix = "refs/heads/project/"
+        var found = Set<Leftover>()
+        for page in 1...20 {
+            let r = try await api.request("GET", "/repos/\(owner)/\(Self.name)/git/matching-refs/heads/project?per_page=100&page=\(page)")
+            let refs = try GitHubAPI.decode([Ref].self, r, "list your old apps")
+            found.formUnion(refs.compactMap { $0.ref.hasPrefix(prefix) ? String($0.ref.dropFirst(prefix.count)) : nil }
+                .filter { gone.contains($0) && Slug.isSafe($0) }.map { Leftover(slug: $0) })
+            if refs.count < 100 { break }
+        }
+        return found.sorted { $0.slug < $1.slug }
+    }
+
+    /// Finishes an old delete. Checks again that the owner deleted this app before anything goes.
+    public func eraseLeftover(_ slug: String) async throws {
+        guard try await deleted().projects.contains(slug) else { throw FriendlyError("This app isn't deleted, so Rocket left it alone.", action: "OK") }
+        try await removeProject(slug, chatIds: [])
+    }
+
     /// A file as it is stored, deleted chats included; nil when it isn't there or can't be read.
     private func stored<T: Decodable>(_ type: T.Type, _ path: String) async throws -> T? {
         guard let f = try await api.getFile(owner: owner, repo: Self.name, path: path) else { return nil }
@@ -153,6 +177,15 @@ extension RocketDataRepo {
         try await api.deleteFolders(owner: owner, repo: Self.name, folders: ["threads/\(id)"], message: "rocket: delete chat \(id)")
         try await updateChats(slug, "rocket: delete chat \(id)") { $0.chats.removeAll { $0.id == id } }
     }
+}
+
+/// An app that was deleted while its code stayed behind.
+public struct Leftover: Equatable, Hashable, Identifiable, Sendable {
+    public var slug: String
+    public var id: String { slug }
+    public init(slug: String) { self.slug = slug }
+    /// "what-model-are" -> "What Model Are" (the name it had is gone with its line in the list).
+    public var name: String { slug.split(separator: "-").map { String($0.prefix(1).uppercased() + $0.dropFirst()) }.joined(separator: " ") }
 }
 
 /// Projects and chats that were deleted (rocket-data/deleted.json).

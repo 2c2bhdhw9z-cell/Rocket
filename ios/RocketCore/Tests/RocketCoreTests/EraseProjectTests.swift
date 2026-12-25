@@ -84,6 +84,24 @@ final class EraseProjectTests: XCTestCase {
         XCTAssertTrue(r.errors.isEmpty)
     }
 
+    func testOldDeletedAppsAreFoundAndErasedAndLiveOnesNeverAre() async throws {
+        let gh = seeded()
+        gh.branches.formUnion(["project/what-model-are", "project/not-listed"])
+        let none = try await repo(gh).leftovers()
+        XCTAssertEqual(none, [], "nothing was deleted yet")
+        try await repo(gh).markDeleted(projects: ["what-model-are", "long-gone"])
+        let found = try await repo(gh).leftovers()
+        XCTAssertEqual(found.map(\.name), ["What Model Are"], "only apps the owner deleted")
+
+        do { try await repo(gh).eraseLeftover("garden"); XCTFail("erased a live app") } catch {}
+        XCTAssertTrue(gh.deletes.isEmpty)
+        try await repo(gh).eraseLeftover("what-model-are")
+        XCTAssertEqual(gh.branches, ["project/garden", "project/garden-2", "project/not-listed"])
+        XCTAssertNotNil(gh.files["projects/garden/chats.json"])
+        let after = try await repo(gh).leftovers()
+        XCTAssertEqual(after, [])
+    }
+
     func testTheQuestionSaysWhatReallyHappens() {
         let branch = DeleteWords.message(Project(slug: "a", name: "A", repo: "rocket-data", branch: "project/a"), published: false)
         XCTAssertTrue(branch.contains("erases the app's code"))

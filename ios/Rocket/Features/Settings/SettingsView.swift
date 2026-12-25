@@ -13,6 +13,7 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [SettingsRoute] = Self.firstRoute
     @State private var confirmSignOut = false
+    @State private var showLeftovers = false
     @State private var showWipe = LaunchOptions.screen == "settings-delete-all"
 
     static var firstRoute: [SettingsRoute] {
@@ -51,6 +52,7 @@ struct SettingsSheet: View {
         .presentationCornerRadius(40)
         .presentationBackground(t.sheet)
         .sheet(isPresented: $showWipe) { DeleteAllSheet() }
+        .sheet(isPresented: $showLeftovers) { LeftoversSheet() }
         .confirmationDialog("Sign out of GitHub on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { dismiss(); model.signOut() }
         } message: {
@@ -130,6 +132,11 @@ struct SettingsSheet: View {
                         RKRow(icon: "externaldrive", title: "Backup",
                               value: model.lastWeeklyBackup.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "None yet")
                     }
+                }
+
+                RKGroup {
+                    Button { showLeftovers = true } label: { RKRow(icon: "trash", title: "Old deleted apps") }
+                        .accessibilityIdentifier("oldDeletedApps")
                 }
 
                 Button { confirmSignOut = true } label: {
