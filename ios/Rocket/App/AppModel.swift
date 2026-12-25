@@ -34,15 +34,16 @@ final class AppModel {
     var thinkingPicks: [String: String] = UserDefaults.standard.dictionary(forKey: "thinkingPicks") as? [String: String] ?? [:]
     var projects = ProjectsIndex()
     var roadmaps: [String: Roadmap] = [:]
-    var threads: [String: [ChatMessage]] = [:]   // keyed by chat (thread) id; a project's first chat id is its slug
+    var threads: [String: [ChatMessage]] = [:] { didSet { if !demo { ChatStore.shared.save(threads: threads, activeChat: activeChat) } } }   // keyed by chat (thread) id; a project's first chat id is its slug
     var chatLists: [String: [ChatThread]] = [:]   // slug -> its chats
-    var activeChat: [String: String] = [:]        // slug -> the chat on screen
+    var activeChat: [String: String] = [:] { didSet { if !demo { ChatStore.shared.save(threads: threads, activeChat: activeChat) } } }        // slug -> the chat on screen
     /// Chat ids deleted on this phone (tombstones, kept in UserDefaults). A deleted chat never comes
     /// back — not even the first chat (id == project slug) — until a brand-new chat is started.
     var deletedChatIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "deletedChatIds") ?? []) {
         didSet { UserDefaults.standard.set(Array(deletedChatIds), forKey: "deletedChatIds") }
     }
-    var jobThreads: [String: String] = [:]        // job id -> the chat it answers in
+    /// job id -> the chat it answers in (kept on the phone with the running jobs)
+    var jobThreads: [String: String] = [:] { didSet { if !demo { UserDefaults.standard.set(jobThreads, forKey: "bc.jobThreads") } } }
     var published: [String: URL] = [:]            // slug -> its web address on GitHub Pages
     /// What Rocket recorded spending this month, kept across launches. It used to start at zero on every launch (every
     /// new install), so the daily balance check blamed "something else" for Rocket's own spending.
@@ -84,6 +85,7 @@ final class AppModel {
     }
     /// Deletes waiting out their Undo window, kept on the phone so they still happen after a relaunch.
     var pendingDeletes: [PendingDelete] = PendingDeletes.load() { didSet { PendingDeletes.save(pendingDeletes) } }
+    private var clearingComputer = false
     var tokenPermissions: TokenPermissions?
     // Running and alerts (AppModel+Alerts.swift)
     /// The workspace tab a notification asked for when it opened a project.
@@ -427,6 +429,8 @@ final class AppModel {
         signedInProblem = nil
         saveCache()
         projects = ProjectsIndex()
+        // The chats leave this phone too (Rocket's computer and GitHub have them), so another account never sees them.
+        forgetChats()
         phase = .signIn
     }
 
@@ -549,7 +553,8 @@ final class AppModel {
     func setMode(_ p: Project, _ m: BuildMode) { mutateProject(p.slug, "rocket: mode \(p.slug)") { $0.mode = m } }
 
     /// Delete = hide now; after the 5-second Undo window its data really leaves rocket-data (a tombstone in
-    /// deleted.json first, then the folder, its chats and the index line) and the app's repo is archived (rule 50).
+    /// deleted.json first, then its code branch, Canvas files, folder, chats and index line) and Rocket's
+    /// computer. An app with its own repository has that archived instead (rule 50).
     /// The delete is kept on the phone until it succeeds, so closing Rocket inside the window can't lose it.
     func delete(_ p: Project) {
         let pending = PendingDelete(kind: "project", slug: p.slug, chatIds: chats(p.slug).map(\.id), repo: p.repo,
@@ -557,7 +562,7 @@ final class AppModel {
         pendingDeletes.append(pending)
         hidePending()
         if activeChat[p.slug] != nil { activeChat[p.slug] = nil }
-        pendingUndo = PendingUndo(text: "“\(p.name)” removed") { [weak self] in
+        pendingUndo = PendingUndo(text: "“\(p.name)” deleted") { [weak self] in
             guard let self else { return }
             self.pendingDeletes.removeAll { $0.id == pending.id }
             if let i = self.projects.projects.firstIndex(where: { $0.slug == p.slug }) { self.projects.projects[i].archived = p.archived }
@@ -585,7 +590,8 @@ final class AppModel {
     /// Runs the deletes whose Undo window is over (all of them at launch). A failure is shown, never silent,
     /// and the delete stays on the list to try again.
     func runPendingDeletes(all: Bool = false) async {
-        let due = pendingDeletes.filter { all || $0.due <= Date() }
+        defer { Task { await clearDeletedFromComputer() } }
+        let due = pendingDeletes.filter { $0.kind != PendingDeletes.computer && (all || $0.due <= Date()) }
         guard !due.isEmpty else { return }
         if demo {
             for d in due {
@@ -604,9 +610,14 @@ final class AppModel {
         pendingDeletes.removeAll { p in due.contains { $0.id == p.id } && !result.left.contains { $0.id == p.id } }
         for d in due where !result.left.contains(where: { $0.id == d.id }) {
             if d.kind == "project" {
+                pendingDeletes.append(PendingDeletes.computerCopy(of: d))
                 projects.projects.removeAll { $0.slug == d.slug }
-                for id in d.chatIds { threads[id] = nil }
+                for id in Set(d.chatIds + [d.slug] + (chatLists[d.slug] ?? []).map(\.id)) { threads[id] = nil }
                 chatLists[d.slug] = nil
+                activeChat[d.slug] = nil
+                buildComputer.forgetRun(d.slug)
+                roadmaps[d.slug] = nil
+                canvases[d.slug] = nil
                 if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: login, name: d.repo, true) }
             } else if let c = d.chatId {
                 threads[c] = nil
@@ -622,6 +633,57 @@ final class AppModel {
             problem = FriendlyError("Rocket couldn't delete “\(d.name)” from GitHub. It stays hidden here and Rocket tries again the next time it opens.",
                                     action: "OK", detail: e.localizedDescription)
         }
+    }
+
+    /// Removes deleted projects from Rocket's computer. One it can't reach now stays on the list for the next launch.
+    private func clearDeletedFromComputer() async {
+        guard !demo, !clearingComputer else { return }
+        clearingComputer = true
+        defer { clearingComputer = false }
+        var failed: (PendingDelete, Error)?
+        var tried = Set<String>()
+        // Looks again each time round, so an app deleted meanwhile is cleared too.
+        while let d = pendingDeletes.first(where: { $0.kind == PendingDeletes.computer && !tried.contains($0.id) }) {
+            tried.insert(d.id)
+            // No computer set up (or an old throwaway one that isn't running): there's no copy to remove.
+            guard buildComputer.onSprite || buildComputer.isReady else { pendingDeletes.removeAll { $0.id == d.id }; continue }
+            do {
+                guard await buildComputer.ensureReady(self) else { throw FriendlyError("Rocket's computer isn't connected.") }
+                try await buildComputer.call("POST", "/projects/delete", ["slug": d.slug, "chatIds": d.chatIds])
+                // A build that was saving at that very moment may have put the code back on GitHub: remove it again.
+                try await dataRepo?.removeProjectBranch(d.slug)
+                openedProjects.remove(d.slug)
+                pendingDeletes.removeAll { $0.id == d.id }
+            } catch { failed = failed ?? (d, error) }
+        }
+        if let (d, e) = failed {
+            problem = FriendlyError("“\(d.name)” is deleted from GitHub, but Rocket couldn't clear its copy on Rocket's computer yet. Rocket tries again the next time it opens.",
+                                    action: "OK", detail: (e as? FriendlyError)?.message ?? e.localizedDescription)
+        }
+    }
+
+    /// Settings › Old deleted apps: what's left of apps deleted earlier.
+    func leftovers() async throws -> [Leftover] {
+        if demo { return [Leftover(slug: "old-scores")] }
+        guard let repo = dataRepo else { throw FriendlyError("Sign in to GitHub first.") }
+        return try await repo.leftovers()
+    }
+
+    /// Erases the chosen ones for good, here and on Rocket's computer. Returns those that didn't go, with why.
+    func eraseLeftovers(_ list: [Leftover], progress: (String) -> Void) async -> [(Leftover, String)] {
+        guard !demo else { return [] }
+        guard let repo = dataRepo else { return list.map { ($0, "Rocket isn't connected to GitHub.") } }
+        var failed: [(Leftover, String)] = []
+        for l in list {
+            progress("Erasing \(l.name)…")
+            do {
+                try await repo.eraseLeftover(l.slug)
+                let copy = PendingDeletes.computerCopy(of: PendingDelete(kind: "project", slug: l.slug, chatIds: [l.slug], name: l.name, due: Date()))
+                if !pendingDeletes.contains(where: { $0.id == copy.id }) { pendingDeletes.append(copy) }
+            } catch { failed.append((l, (error as? FriendlyError)?.message ?? error.localizedDescription)) }
+        }
+        Task { await clearDeletedFromComputer() }
+        return failed
     }
 
     /// Renames one chat (its title in the project's chat list).
@@ -802,6 +864,8 @@ final class AppModel {
 
     /// Called by the build computer when a change finishes or fails.
     func finishChat(slug: String, event: WorkerEvent) {
+        // A run ended by deleting its app: its chat must not come back on this phone.
+        if pendingDeletes.contains(where: { $0.slug == slug && $0.kind == PendingDeletes.computer }) { return }
         let key = event.threadId ?? jobThreads.removeValue(forKey: event.jobId) ?? chatKey(slug)
         jobThreads[event.jobId] = nil
         var list = threads[key] ?? []
@@ -947,13 +1011,35 @@ final class AppModel {
         try? ctx.save()
     }
 
+    /// Chats and running jobs leave this phone: memory first, because changing them schedules a save.
+    func forgetChats() {
+        threads = [:]; chatLists = [:]; activeChat = [:]; jobThreads = [:]
+        buildComputer.forgetRunning()
+        ChatStore.shared.clear()
+    }
+
     func clearCache() {
+        forgetChats()
+        CrashReports.shared.clear()
         guard let ctx = modelContext else { return }
         for e in (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? [] { ctx.delete(e) }
         try? ctx.save()
     }
 
     private func loadCache() {
+        // The chats and the running jobs as they were when the app last closed (a crash included).
+        if !demo, let snap = ChatStore.shared.load() {
+            threads = snap.threads
+            activeChat = snap.activeChat
+        }
+        // After the projects are read, so the Lock Screen card has the project's name.
+        defer {
+            if !demo {
+                buildComputer.restoreRunning()
+                let kept = UserDefaults.standard.dictionary(forKey: "bc.jobThreads") as? [String: String] ?? [:]
+                jobThreads = kept.filter { buildComputer.runningJob.values.contains($0.key) }
+            }
+        }
         guard let ctx = modelContext else { return }
         let all = (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? []
         for e in all {

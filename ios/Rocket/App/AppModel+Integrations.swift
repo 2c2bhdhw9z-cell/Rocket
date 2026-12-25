@@ -86,7 +86,7 @@ extension AppModel {
             try await storeKey(key, for: draft)
             item.hasKey = true
         }
-        if draft.kind == .mcp { item.pins = Dictionary(uniqueKeysWithValues: tools.map { ($0.name, $0.pin) }) }
+        if draft.kind == .mcp { item.pins = Dictionary(tools.map { ($0.name, $0.pin) }, uniquingKeysWith: { a, _ in a }) }
         if demo { integrations.items.removeAll { $0.id == item.id }; integrations.items.append(item); return }
         guard let repo = dataRepo else { throw FriendlyError("Sign in to GitHub first.") }
         let final = item

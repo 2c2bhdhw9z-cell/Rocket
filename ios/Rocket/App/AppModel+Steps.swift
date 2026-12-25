@@ -526,21 +526,42 @@ extension AppModel {
 
     // MARK: Chat history from rocket-data
 
-    func loadThread(_ slug: String) async {
-        guard !demo, let repo = dataRepo else { return }
+    /// Reads a chat (the one on screen unless `chat` names another) and adds what only this phone has.
+    /// False when it couldn't be read, so nobody takes a missing reply for a run that never answered.
+    @discardableResult
+    func loadThread(_ slug: String, chat: String? = nil) async -> Bool {
+        guard !demo, let repo = dataRepo else { return false }
         if let f = try? await repo.chats(slug) {
             // A deleted first chat stays gone on relaunch: withFirst must not re-list it.
             let gone = Set((try? await repo.deleted())?.chats ?? [])
-            chatLists[slug] = f.withFirst(slug, deleted: gone)
+            var list = f.withFirst(slug, deleted: gone)
+            // The chat on screen can be so new that rocket-data doesn't list it yet: it stays in the list.
+            if let open = activeChat[slug], !list.contains(where: { $0.id == open }), !gone.contains(open), !deletedChatIds.contains(open),
+               threads[open]?.isEmpty == false {
+                list.append(chatLists[slug]?.first { $0.id == open } ?? ChatThread(id: open, projectSlug: slug, title: "New chat"))
+            }
+            chatLists[slug] = list
             deletedChatIds.formUnion(gone)
         }
-        let key = chatKey(slug)
-        if let lines = try? await repo.thread(key), !lines.isEmpty {
+        let key = chat ?? chatKey(slug)
+        // Rocket's computer has the chat as it is right now (GitHub only gets it when a run ends); GitHub otherwise.
+        var saved = await threadFromComputer(key)
+        if saved?.isEmpty != false { saved = (try? await repo.thread(key)) ?? saved }
+        guard let lines = saved else { return false }
+        if !lines.isEmpty {
             let local = threads[key] ?? []
             let hidden = Set(chats(slug).first { $0.id == key }?.hidden ?? [])
             // Keep messages typed on this phone that haven't reached rocket-data yet (by id, so a reply is never doubled).
             threads[key] = ChatMerge.merge(saved: lines, local: local, hidden: hidden)
         }
+        return true
+    }
+
+    /// The chat as Rocket's computer has it, or nil when it can't be asked.
+    private func threadFromComputer(_ key: String) async -> [ChatMessage]? {
+        guard buildComputer.onSprite, buildComputer.isReady, let r = try? await buildComputer.call("GET", "/threads/\(key)"),
+              let rows = r["messages"] as? [Any] else { return nil }
+        return ChatLines.parse(rows: rows, threadId: key)
     }
 
     // MARK: Chats: switch, continue in a new chat, fork, go back to a message

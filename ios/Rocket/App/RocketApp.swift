@@ -17,6 +17,7 @@ struct RocketApp: App {
         container = (try? ModelContainer(for: CacheEntry.self, configurations: config))
             ?? (try! ModelContainer(for: CacheEntry.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
         BackgroundWork.register()
+        if !LaunchOptions.demo { CrashReports.shared.start() }
     }
 
     var body: some Scene {
@@ -33,6 +34,8 @@ struct RocketApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     // Leaving with a build running: ask iOS for a check-in later (it decides when).
                     if phase == .background, !model.buildComputer.runningJob.isEmpty { BackgroundWork.schedule() }
+                    // The chats are on disk before iOS may end the app.
+                    if phase == .background { ChatStore.shared.flush() }
                     // Back from approving in Safari: ask GitHub for the token right away.
                     if phase == .active { model.checkSignInNow() }
                     // Providers and connectors added or changed on Fly.io (or models added on a provider's site) show up.

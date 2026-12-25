@@ -444,11 +444,24 @@ struct MessageRow: View {
         return message.text.components(separatedBy: "\n\nSaved as a checkpoint (").first ?? message.text
     }
 
+    /// Formatted text by its source: the chat redraws several times a second while a run streams, and parsing every
+    /// message's markdown and links each time made the phone work hard on long chats.
+    private static let richCache: NSCache<NSString, RichBox> = { let c = NSCache<NSString, RichBox>(); c.countLimit = 600; return c }()
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    final class RichBox { let value: AttributedString; init(_ v: AttributedString) { value = v } }
+
     static func rich(_ s: String) -> AttributedString {
+        if let hit = richCache.object(forKey: s as NSString) { return hit.value }
+        let out = makeRich(s)
+        richCache.setObject(RichBox(out), forKey: s as NSString)
+        return out
+    }
+
+    private static func makeRich(_ s: String) -> AttributedString {
         let opts = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         if var a = try? AttributedString(markdown: s, options: opts) {
             // Plain addresses become tappable too.
-            if let det = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+            if let det = linkDetector {
                 let plain = String(a.characters)
                 for m in det.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
                     guard let url = m.url, let r = Range(m.range, in: plain),

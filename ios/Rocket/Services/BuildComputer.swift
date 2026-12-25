@@ -67,10 +67,12 @@ final class BuildComputer {
     }
     var runningJob: [String: String] = [:] {
         didSet {
+            // Kept on the phone, so a run still shows (and its end arrives) after the app was closed or crashed.
+            UserDefaults.standard.set(runningJob, forKey: "bc.runningJob")
             // The screenshot run shows a build without a Lock Screen card or a notification prompt.
             guard !LaunchOptions.demo else { return }
             for (slug, job) in runningJob where oldValue[slug] != job {
-                live.start(job: job, slug: slug, project: projectName?(slug) ?? slug)
+                live.start(job: job, slug: slug, project: projectName?(slug) ?? slug, since: jobStarted[job])
                 Notifier.shared.askOnce()
             }
         }
@@ -265,8 +267,9 @@ final class BuildComputer {
             connectSocket(app)
             status = .ready
             await catchUp(app)
-            // Connectors and the AI providers connected through Fly.io (their models join the menu).
-            Task { await loadMachine(); await app.loadFly() }
+            // Runs still going on the computer (started before the app was closed), then connectors and providers.
+            await syncRunning(app)
+            Task { await loadMachine(); await app.loadFly(); await CrashReports.shared.send(self) }
         } catch {
             let f = error as? FriendlyError
             let msg = f?.message ?? error.localizedDescription
@@ -546,6 +549,8 @@ final class BuildComputer {
         req.url = URL(string: req.url!.absoluteString.replacingOccurrences(of: "https://", with: "wss://"))
         socket?.cancel(with: .goingAway, reason: nil)
         let task = URLSession.shared.webSocketTask(with: req)
+        // A long run's end carries all its steps: more than the 1 MB a socket takes by default.
+        task.maximumMessageSize = 64 * 1024 * 1024
         socket = task
         task.resume()
         receive(task, app)
@@ -563,12 +568,11 @@ final class BuildComputer {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
                 guard let self, !Task.isCancelled, self.socket === task, self.status == .ready else { return }
-                let alive = await withTaskGroup(of: Bool.self) { g in
-                    g.addTask { await withCheckedContinuation { c in task.sendPing { c.resume(returning: $0 == nil) } } }
-                    g.addTask { try? await Task.sleep(for: .seconds(10)); return false }
-                    let first = await g.next() ?? false
-                    g.cancelAll()
-                    return first
+                // Whichever comes first, the pong or 10 seconds, answers (never both, never neither).
+                let alive = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+                    let once = Once()
+                    task.sendPing { err in if once.take() { c.resume(returning: err == nil) } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if once.take() { c.resume(returning: false) } }
                 }
                 if !alive, self.socket === task { await self.refreshLive(app); return }
             }
@@ -608,7 +612,43 @@ final class BuildComputer {
     }
 
     /// When each job started working, for "Working for 36s".
-    var jobStarted: [String: Date] = [:]
+    var jobStarted: [String: Date] = [:] {
+        didSet { UserDefaults.standard.set(jobStarted.mapValues(\.timeIntervalSince1970), forKey: "bc.jobStarted") }
+    }
+
+    /// The runs that were going when the app last closed.
+    func restoreRunning() {
+        let jobs = UserDefaults.standard.dictionary(forKey: "bc.runningJob") as? [String: String] ?? [:]
+        let started = (UserDefaults.standard.dictionary(forKey: "bc.jobStarted") as? [String: Double] ?? [:]).mapValues { Date(timeIntervalSince1970: $0) }
+        jobStarted = started.filter { jobs.values.contains($0.key) }
+        // Lock Screen cards of runs that aren't going any more would stay on "Building" for hours.
+        live.endLeftovers(except: Set(jobs.keys))
+        runningJob = jobs
+    }
+
+    /// The app was deleted: its run no longer shows, now or after a relaunch.
+    func forgetRun(_ slug: String) {
+        guard let job = runningJob[slug] else { return }
+        runningJob[slug] = nil; jobStarted[job] = nil; events[slug] = nil; jobTools[job] = nil; buildJobs.remove(job)
+        live.finish(job: job, ok: false, line: "Stopped")
+    }
+
+    /// Signed out or wiped: nothing about past runs stays on the phone.
+    func forgetRunning() {
+        runningJob = [:]; jobStarted = [:]; events = [:]; jobTools = [:]; buildJobs = []
+        live.endLeftovers(except: [])
+    }
+
+    /// What Rocket's computer is working on right now, so a run started before the app was closed shows again.
+    func syncRunning(_ app: AppModel) async {
+        guard isReady, let r = try? await call("GET", "/jobs") else { return }
+        for run in LiveRun.list(r["jobs"]) where runningJob[run.slug] == nil && !endedJobs.contains(run.id) {
+            if let at = run.startedAt { jobStarted[run.id] = at }
+            if let thread = run.threadId { app.jobThreads[run.id] = thread }
+            track(run.id, for: run.slug, building: run.building)
+        }
+        await catchUp(app)
+    }
 
     /// Marks a job as this project's running one, unless it already ended (a quick job's end can arrive before its start reply).
     func track(_ job: String, for slug: String, building: Bool = false) {
@@ -623,11 +663,42 @@ final class BuildComputer {
     func catchUp(_ app: AppModel) async {
         guard isReady else { return }
         for (slug, job) in runningJob {
-            guard let r = try? await call("GET", "/jobs/\(job)") else { continue }
+            let r: [String: Any]
+            do { r = try await call("GET", "/jobs/\(job)") }
+            catch let f as FriendlyError where f.detail.contains("HTTP 404") {
+                // The computer restarted (an update) and forgot the run: its reply, if any, is in the saved chat.
+                let chat = app.jobThreads[job] ?? app.chatKey(slug)
+                let read = await app.loadThread(slug, chat: chat)
+                guard runningJob[slug] == job else { continue }
+                if read, app.threads[chat]?.last?.role == .owner {
+                    // It never answered: say so (with Try again) instead of going quiet.
+                    let end: [String: Any] = ["slug": slug, "jobId": job, "threadId": chat, "type": "failed",
+                                              "message": "Rocket's computer restarted before this was finished. Try again to carry on."]
+                    if let d = try? JSONSerialization.data(withJSONObject: end) { handle(String(decoding: d, as: UTF8.self), app) }
+                } else {
+                    runningJob[slug] = nil
+                    jobStarted[job] = nil
+                    buildJobs.remove(job)
+                    app.jobThreads[job] = nil
+                    events[slug]?.removeAll { $0.jobId == job }
+                    live.finish(job: job, ok: true, line: "Finished")
+                }
+                continue
+            } catch { continue }
             let status = r["status"] as? String ?? ""
             // Still working: show every step it took while the phone wasn't listening.
             if !["done", "failed", "stopped"].contains(status) {
-                if let steps = ChatStep.list(r["steps"]), runningJob[slug] == job { replaceLiveSteps(slug: slug, job: job, steps: steps) }
+                guard runningJob[slug] == job else { continue }
+                if let steps = ChatStep.list(r["steps"]) { replaceLiveSteps(slug: slug, job: job, steps: steps) }
+                // A question asked while the app was closed gets its Approve card back.
+                if case .waiting(let rid, let hash, let action, _) = CheckIn.read(r),
+                   !(events[slug] ?? []).contains(where: { $0.type == "needs_answer" && $0.requestId == rid }) {
+                    var ev = WorkerEvent(type: "needs_answer", text: "Wants to \(action)", jobId: job)
+                    ev.requestId = rid
+                    ev.actionHash = hash
+                    events[slug, default: []].append(ev)
+                    live.update(job: job, line: ev.text, needsYou: true)
+                }
                 continue
             }
             guard runningJob[slug] == job else { continue }

@@ -133,6 +133,8 @@ export interface AppDeps {
   listRepos?: () => Promise<string[]>
   /** How long clone_repo waits for the phone's repository list before trying the name as given. */
   repoListWaitMs?: number
+  /** How long deleting a project waits for its running job to stop. */
+  eraseWaitMs?: number
   /** Tests: what the phone would fetch for web_search and web_open. */
   webFetch?: (url: string) => Promise<FetchedPage | string>
   makeModel?: (c: Connection, id: string, price: Price, context?: number, effort?: Effort) => ModelClient
@@ -334,6 +336,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   /** Where sent files and (on a Sprite) Canvas files live on this computer. */
   const filesDir = path.join(d.root, 'files')
   const canvasDir = (slug: string) => path.join(d.root, 'canvas-files', slug)
+  /** Which project a sent file belongs to, kept beside its folder so deleting the project takes it along. */
+  const fileOwner = (id: string) => path.join(filesDir, `${id}.project`)
 
   async function turnContext(slug: string, request: string, b: AiRequest, emit?: (e: object) => void, job?: RunningJob) {
     // The build computer can't reach the open internet (rule 2), so web pages are fetched by the iPhone.
@@ -407,6 +411,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       const name = cleanName(String(input.name || path.basename(src)))
       await fs.mkdir(path.join(filesDir, id), { recursive: true })
       await fs.copyFile(src, path.join(filesDir, id, name))
+      await fs.writeFile(fileOwner(id), slug)
       ;(job.files ??= []).push({ id, name, size: st.size })
       return `${name} (${Math.max(1, Math.round(st.size / 1024))} KB) is in the chat under your reply, with a Download button. Mention it by name in your reply.`
     })
@@ -691,6 +696,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       job.startedAt = now()
       emit({ type: 'started' })
       try {
+        if (job.stop) throw new Error('stopped by owner') // stopped while it waited in the queue
         const out = await work({ job, emit, approve, onEvent, onLedger })
         if (data) await data.save(`rocket: ${kind} ${slug}`, { force: true }).catch(() => undefined)
         // The job itself is done; how the run ended (paused at a limit, out of turns…) rides as `result`, so GET /jobs/:id reads as finished.
@@ -721,7 +727,45 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     return id
   }
 
+  /** Projects erased from this computer since it started: a job that was still finishing can't save them again. */
+  const erased = new Set<string>()
+
+  /**
+   * The owner deleted this project: stop its jobs, then remove every copy this computer has.
+   * False when a job is still winding down (nothing is removed yet; the phone asks again later).
+   */
+  async function eraseProject(slug: string, chatIds: string[]): Promise<boolean> {
+    erased.add(slug)
+    const mine = [...jobs.values()].filter((j) => j.slug === slug)
+    for (const j of mine) { j.stop = true; stoppers.get(j.id)?.abort() }
+    const active = () => mine.some((j) => j.status === 'running' || j.status === 'queued')
+    if (active()) {
+      let timer: NodeJS.Timeout | undefined
+      await Promise.race([queues.get(slug), new Promise((r) => { timer = setTimeout(r, d.eraseWaitMs ?? 20_000) })])
+      clearTimeout(timer)
+      if (active()) return false
+    }
+    // Before rocket-data is refreshed, this copy may still list chats the phone never loaded.
+    const known = [...(await chatsOf(slug)).chats.map((c) => c.id), ...(await roadmapOf(slug)).milestones.map((m) => m.thread_id)]
+    for (const id of new Set([slug, ...chatIds, ...known])) if (id) await fs.rm(workFile(id), { force: true })
+    await d.previews?.pause(slug).catch(() => undefined)
+    for (const f of await fs.readdir(filesDir).catch(() => [] as string[])) {
+      if (!f.endsWith('.project') || (await fs.readFile(path.join(filesDir, f), 'utf8').catch(() => '')) !== slug) continue
+      await fs.rm(path.join(filesDir, f.slice(0, -'.project'.length)), { recursive: true, force: true })
+      await fs.rm(path.join(filesDir, f), { force: true })
+    }
+    await fs.rm(canvasDir(slug), { recursive: true, force: true })
+    await fs.rm(projectDir(slug), { recursive: true, force: true })
+    for (const j of mine) jobs.delete(j.id)
+    owners.delete(slug)
+    await saveOwners()
+    if (data) await data.refresh()
+    return true
+  }
+
   async function pushProject(slug: string, fork?: string) {
+    // A deleted project's branch is gone from GitHub: a late push must not bring it back.
+    if (erased.has(slug) || (await data?.projectDeleted(slug))) return
     const br = fork ?? owners.get(slug)?.branch
     await git(projectDir(slug), ['push', '-q', 'origin', br ? `HEAD:refs/heads/${br}` : 'HEAD'], opt)
   }
@@ -998,7 +1042,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (b.confirm !== 'DELETE') return { status: 400, body: { error: 'bad request' } }
         if ([...jobs.values()].some((j) => j.status === 'running' || j.status === 'queued')) return { status: 409, body: { error: 'Rocket is working on something. Stop it first, then try again.' } }
         for (const slug of await fs.readdir(path.join(d.root, 'projects')).catch(() => [] as string[])) await d.previews?.pause(slug).catch(() => undefined)
-        for (const sub of ['projects', 'work', 'rocket-data', 'files', 'canvas-files']) await fs.rm(path.join(d.root, sub), { recursive: true, force: true })
+        for (const sub of ['projects', 'work', 'rocket-data', 'files', 'canvas-files', 'diagnostics']) await fs.rm(path.join(d.root, sub), { recursive: true, force: true })
         await fs.rm(ownersFile, { force: true })
         owners.clear()
         data = null
@@ -1009,9 +1053,18 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const a = projectArgs(b)
         if (!a) return { status: 400, body: { error: 'bad project' } }
         const { owner, repo, slug } = a
+        if (erased.has(slug) || (await data?.projectDeleted(slug))) return { status: 410, body: { error: 'This project was deleted.' } }
         await openProject(owner, repo, slug, a.branch)
         if (data) await data.refresh()
         return { status: 200, body: { ok: true, preview: d.previews?.url(slug) ?? null } }
+      }
+
+      // Delete project: this computer's copies of it go (its folder, its chats' work, Canvas files, files it sent).
+      if (method === 'POST' && p === '/projects/delete') {
+        const ids: unknown[] = Array.isArray(b.chatIds) ? b.chatIds : []
+        if (!SLUG.test(b.slug ?? '') || !ids.every((x): x is string => typeof x === 'string' && (ID.test(x) || SLUG.test(x)))) return { status: 400, body: { error: 'bad project' } }
+        if (!(await eraseProject(b.slug, ids as string[]))) return { status: 409, body: { error: 'Rocket is still stopping its work on this project. Try again in a moment.' } }
+        return { status: 200, body: { ok: true } }
       }
 
       let m = p.match(/^\/projects\/([a-z0-9-]+)\/history$/)
@@ -1275,6 +1328,25 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         }
       }
 
+      // The phone's way back after the app was closed mid-job: the chat as this computer has it right now (rocket-data on
+      // GitHub only gets it when the job ends), and the jobs still working.
+      m = p.match(/^\/threads\/([A-Za-z0-9-]{1,64})$/)
+      if (method === 'GET' && m) {
+        if (!data) return { status: 409, body: { error: 'Open rocket-data first.' } }
+        return { status: 200, body: { messages: await data.readLines(`threads/${m[1]}`) } }
+      }
+      if (method === 'GET' && p === '/jobs') {
+        const live = [...jobs.values()].filter((j) => j.status === 'running' || j.status === 'queued')
+        return { status: 200, body: { jobs: live.map((j) => ({ id: j.id, slug: j.slug, kind: j.kind, status: j.status, threadId: j.threadId ?? null, startedAt: j.startedAt ?? null })) } }
+      }
+      // Crash reports from the phone (MetricKit), kept here so they can be read.
+      if (method === 'POST' && p === '/diagnostics') {
+        const reports = Array.isArray(b.reports) ? b.reports.filter((r: unknown) => typeof r === 'string').slice(0, 20) : []
+        const dir = path.join(d.root, 'diagnostics')
+        await fs.mkdir(dir, { recursive: true })
+        for (const r of reports) await fs.writeFile(path.join(dir, `${isoNow(now()).replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}.json`), String(r).slice(0, 2_000_000))
+        return { status: 200, body: { saved: reports.length } }
+      }
       if (method === 'GET' && p === '/usage') return { status: 200, body: { spentUsd: await spentThisMonth(b.timeZone ?? 'America/New_York') } }
       if (method === 'GET' && p === '/models' && d.fetchModels) return { status: 200, body: await d.fetchModels() }
       // ---- Fly connectors (a Sprite): the catalog, and the models of AI providers connected there ----

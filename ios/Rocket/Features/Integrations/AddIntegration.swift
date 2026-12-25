@@ -345,8 +345,11 @@ struct AddServiceSheet: View {
     @MainActor
     private static func authSession(url: URL) async throws -> URL {
         try await withCheckedThrowingContinuation { cont in
+            // Answered exactly once, whichever of the two paths comes first (a second answer would crash the app).
+            let once = Once()
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: MCPOAuth.callbackScheme) { callback, err in
                 heldAuthSession = nil
+                guard once.take() else { return }
                 if let callback { cont.resume(returning: callback) }
                 else { cont.resume(throwing: err ?? FriendlyError("Sign-in was cancelled.")) }
             }
@@ -356,7 +359,7 @@ struct AddServiceSheet: View {
             let started = session.start()
             if !started {
                 heldAuthSession = nil
-                cont.resume(throwing: FriendlyError("Couldn't open the sign-in page."))
+                if once.take() { cont.resume(throwing: FriendlyError("Couldn't open the sign-in page.")) }
             }
         }
     }
