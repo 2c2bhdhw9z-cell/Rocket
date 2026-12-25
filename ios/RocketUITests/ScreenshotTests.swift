@@ -8,6 +8,11 @@ final class ScreenshotTests: XCTestCase {
         ("02-keys", ["-phase", "keys"]),
         ("03-signed-in-problem", ["-phase", "signedInProblem"]),
         ("04-hard-limits", ["-phase", "limits"]),
+        ("62-sign-in-again", ["-phase", "signInAgain"]),
+        ("63-storage-missing", ["-phase", "storageMissing"]),
+        ("64-storage-moved", ["-phase", "storageElsewhere"]),
+        ("65-github", ["-screen", "settings-github"]),
+        ("66-sign-in-ended", ["-screen", "settings-sign-in-ended"]),
         ("05-home", ["-screen", "home"]),
         ("06-workspace-chat", ["-screen", "workspace"]),
         ("07-milestone-chat", ["-screen", "workspace-milestone"]),
@@ -68,14 +73,26 @@ final class ScreenshotTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    /// Signed in but setup couldn't finish: the screen says so with Try again, never the Welcome screen.
+    /// Setup couldn't finish: the screen says so with Try again, never the Welcome screen.
     func testSignedInProblemIsNotWelcome() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-phase", "signedInProblem"]
         app.launch()
         XCTAssertTrue(app.buttons["tryAgain"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts["You're signed in"].exists)
+        XCTAssertTrue(app.staticTexts["problemTitle"].exists)
         XCTAssertFalse(app.buttons["Continue with GitHub"].exists)
+        app.terminate()
+    }
+
+    /// The storage isn't where it was: there's a way to find it, and an empty one is never made without asking.
+    func testMissingStorageOffersAWayBack() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-phase", "storageElsewhere"]
+        app.launch()
+        XCTAssertTrue(app.buttons["useStorage"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["tryAgain"].exists)
+        app.buttons["startEmpty"].tap()
+        XCTAssertTrue(app.buttons["Start empty"].waitForExistence(timeout: 5))
         app.terminate()
     }
 

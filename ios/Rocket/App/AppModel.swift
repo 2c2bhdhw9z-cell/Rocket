@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import SwiftData
+import UIKit
 import RocketCore
 
 /// A tiny local cache (SwiftData) so the app opens instantly and works offline for reading.
@@ -177,6 +178,10 @@ final class AppModel {
 
     /// Brett's own GitHub App (rocket-tterb). A client ID isn't a secret; built in so sign-in is one tap.
     static let builtInClientId = "Iv23liVtujUOdcurDdtw"
+    /// GitHub's page for letting Rocket's GitHub App into an account and its repositories.
+    var giveAccessURL: URL {
+        URL(string: githubClientId == Self.builtInClientId ? "https://github.com/apps/rocket-tterb/installations/new" : "https://github.com/settings/installations")!
+    }
     private var clientIdStorage: String = ""
     var githubClientId: String {
         get { clientIdStorage }
@@ -214,10 +219,24 @@ final class AppModel {
 
     // MARK: Services
 
-    var api: GitHubAPI? { token.map { GitHubAPI(token: $0.accessToken) } }
+    var api: GitHubAPI? { token.map { GitHubAPI(token: $0.accessToken, session: session) } }
     var dataRepo: RocketDataRepo? {
-        guard let api, let login = user?.login else { return nil }
-        return RocketDataRepo(api: api, owner: login)
+        guard let api, let owner = storageOwner else { return nil }
+        return RocketDataRepo(api: api, owner: owner)
+    }
+
+    /// Where the account's rocket-data is. It can be in an organization, so its owner isn't always who's signed in.
+    var storage: StoragePlace?
+    /// The account rocket-data and the projects' repositories are in. (The published site is always `user.login`'s.)
+    var storageOwner: String? { storage?.owner ?? user?.login }
+    /// rocket-data wasn't where it should be; the owner picks what to do (`useStorage`, `startWithEmptyStorage`, Try again).
+    var storageMissing: RocketDataRepo.NotFound?
+
+    /// What Rocket's computer needs to open the storage.
+    var storageForComputer: [String: Any] {
+        var b: [String: Any] = ["owner": storageOwner ?? ""]
+        if let login = user?.login { b["login"] = login }
+        return b
     }
 
     // MARK: Start-up
@@ -231,21 +250,66 @@ final class AppModel {
         }
         token = t
         correctKindFromPrefix()
-        await refreshTokenIfNeeded()
+        startSession(token ?? t)
+        await keepSignInFresh()
         await afterSignIn()
-        if weeklyBackupDue { _ = try? await makeWeeklyBackup() }
+        // Only with GitHub answering: a backup made while signed out would hold nothing and still count as this week's.
+        if weeklyBackupDue, phase == .ready, !signInEnded { _ = try? await makeWeeklyBackup() }
     }
 
-    func refreshTokenIfNeeded() async {
-        guard let t = token, t.needsRefresh(), !githubClientId.isEmpty else { return }
-        do {
-            let fresh = try await GitHubDeviceFlow(clientId: githubClientId).refresh(t)
+    // MARK: The sign-in while Rocket is open (it lasts 8 hours; GitHubSession renews it)
+
+    /// GitHub no longer accepts the sign-in and it couldn't be renewed. Screens say so and offer `signInAgain()`.
+    var signInEnded = false
+    @ObservationIgnored private var session: GitHubSession?
+    @ObservationIgnored private var sessionId = UUID()
+
+    private func startSession(_ t: GitHubToken) {
+        let clientId = githubClientId
+        let id = UUID()
+        sessionId = id
+        signInEnded = false
+        session = GitHubSession(token: t, renew: { old in
+            // Leaving the app mid-renewal could lose the answer, and the old sign-in is already used up by then.
+            let time = await BackgroundTime("Renew the GitHub sign-in")
+            defer { Task { await time.end() } }
+            return try await GitHubDeviceFlow(clientId: clientId).refresh(old)
+        }, changed: { [weak self] change in await self?.signInChanged(change, id) })
+    }
+
+    private func signInChanged(_ change: GitHubSession.Change, _ id: UUID) {
+        // A call still under way from the sign-in before this one says nothing about this one.
+        guard id == sessionId else { return }
+        switch change {
+        case .renewed(let t):
             // The old refresh token is used up now, so the new one must be kept.
-            do { try storeToken(fresh) } catch { show(error) }
-        } catch {
-            // Only GitHub refusing the renewal is worth a word here; a network blip keeps the current sign-in.
-            if SignInFinish.isSignInInvalid(error) { show(error) }
+            do { try storeToken(t) } catch { show(error) }
+        case .ended:
+            signInEnded = true
+            if phase == .ready, problem == nil { problem = .signInEnded() }
+        case .working:
+            signInEnded = false
         }
+    }
+
+    /// Renews the sign-in when it's about to run out (Rocket opened, came back to the front, or hands it to its computer).
+    func keepSignInFresh() async { _ = try? await session?.current() }
+
+    /// Sign in again without signing out: the chats, apps and keys on this iPhone stay.
+    func signInAgain() {
+        problem = nil
+        settingsOpen = false
+        connectorsOpen = false
+        signInProblem = ""
+        phase = .signIn
+    }
+
+    /// The sign-in screen was opened over an account that's still on this iPhone, so there's an app to go back to.
+    var canPutOffSignIn: Bool { (token != nil || demo) && user != nil && !finishingSignIn }
+    func putOffSignIn() {
+        cancelSignIn()
+        signInProblem = ""
+        if signedInProblem != nil { phase = .signedInProblem } else { decidePhase() }
     }
 
     /// A saved "pasted token" label can be wrong (for example when an older copy was read back).
@@ -341,7 +405,8 @@ final class AppModel {
                                 refreshToken: t.refreshToken, refreshExpiresAt: t.refreshExpiresAt, kind: t.kind)
         guard !clean.accessToken.isEmpty else { signInProblem = "Paste a GitHub token first."; return }
         // A new sign-in may be a different account: find it from this token.
-        if token?.accessToken != clean.accessToken { user = nil }
+        if token?.accessToken != clean.accessToken { accountBefore = user ?? accountBefore; user = nil }
+        startSession(clean)
         do { try storeToken(clean) } catch {
             // Still signed in for now; say plainly that it won't be remembered.
             let f = (error as? FriendlyError) ?? FriendlyError("Rocket couldn't save your sign-in on this iPhone.", detail: "\(error)")
@@ -352,18 +417,31 @@ final class AppModel {
 
     /// The last thing that stopped setup after sign-in, shown with Try again (never a silent return to Welcome).
     var signedInProblem: FriendlyError?
+    /// Whose chats and projects are on this iPhone while a new sign-in is being looked up.
+    @ObservationIgnored private var accountBefore: GitHubUser?
 
-    func afterSignIn() async {
+    /// `startOver`: the owner chose an empty storage in their own account (see `startWithEmptyStorage`).
+    func afterSignIn(startOver: Bool = false) async {
         guard let api else { phase = .signIn; return }
         busy = true
         defer { busy = false }
         signedInProblem = nil
+        storageMissing = nil
         let out = await SignInFinish.run(cachedUser: user, fetchUser: { try await api.user() }, load: { me in
+            let before = self.user ?? self.accountBefore
+            self.accountBefore = nil
+            // Signed in as someone else: nothing of the account before stays on screen.
+            if let before, before.id != me.id { self.leaveAccount(); self.pendingDeletes = [] }
+            let same = before?.id == me.id
+            let memory = RocketDataRepo.Memory(place: StoragePlace.load(me.login), projects: same ? self.projects.projects : [],
+                                               hadOne: same && self.settings.sourceLimitsConfirmed)
             self.user = me
+            self.storage = memory.place
             self.saveCache()
-            let repo = RocketDataRepo(api: api, owner: me.login)
             self.tokenPermissions = try? await api.permissions(kind: self.token?.resolvedKind ?? "app")
-            let result = try await repo.bootstrap()
+            let (repo, place, result) = try await RocketDataRepo.open(api: api, login: me.login, memory: memory, startOver: startOver)
+            place.save(me.login)
+            self.storage = place
             self.welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
             self.settings = try await repo.settings()
             self.projects = try await repo.projects()
@@ -397,11 +475,34 @@ final class AppModel {
             repoBlocked = e
             signedInProblem = FriendlyError("Rocket couldn't set up your private data repository on GitHub.", detail: e.githubMessage)
             phase = .signedInProblem
+        case .storageMissing(let n, let me):
+            user = me
+            storageMissing = n
+            signedInProblem = n.friendly
+            phase = .signedInProblem
         case .signInAgain(let f):
             signInProblem = f.message
             phase = .signIn
         }
     }
+
+    /// The storage turned up in another account and the owner said it's theirs.
+    func useStorage(in owner: String) async {
+        guard let api, let login = user?.login else { return }
+        do {
+            guard let r = try await api.repo(owner: owner, name: RocketDataRepo.name) else {
+                throw FriendlyError("Rocket can't open the storage in “\(owner)” any more.")
+            }
+            StoragePlace(id: r.id, owner: r.owner).save(login)
+        } catch {
+            signedInProblem = SignInFinish.friendly(error)
+            return
+        }
+        await afterSignIn()
+    }
+
+    /// The owner chose to go on with an empty storage in their own account. The old one, wherever it is, isn't touched.
+    func startWithEmptyStorage() async { await afterSignIn(startOver: true) }
 
     /// After the owner fixed the GitHub App or made the repo by hand.
     func retryAfterRepoHelp() async {
@@ -424,14 +525,32 @@ final class AppModel {
 
     func signOut() {
         Keychain.set(nil, for: .githubToken)
-        token = nil
-        user = nil
-        signedInProblem = nil
+        forgetSignIn()
         saveCache()
-        projects = ProjectsIndex()
-        // The chats leave this phone too (Rocket's computer and GitHub have them), so another account never sees them.
-        forgetChats()
+        leaveAccount()
         phase = .signIn
+    }
+
+    func forgetSignIn() {
+        token = nil
+        session = nil
+        sessionId = UUID()
+        signInEnded = false
+        user = nil
+        accountBefore = nil
+        storage = nil
+        signedInProblem = nil
+        storageMissing = nil
+    }
+
+    /// The chats leave this phone too (Rocket's computer and GitHub have them), so another account never sees them.
+    private func leaveAccount() {
+        projects = ProjectsIndex()
+        storage = nil
+        githubRepos = nil
+        githubReposProblem = nil
+        tokenPermissions = nil
+        forgetChats()
     }
 
     // MARK: Settings
@@ -601,7 +720,7 @@ final class AppModel {
             pendingDeletes.removeAll { p in due.contains { $0.id == p.id } }
             return
         }
-        guard let repo = dataRepo, let api, let login = user?.login else {
+        guard let repo = dataRepo, let api, let owner = storageOwner else {
             problem = FriendlyError("Rocket couldn't delete “\(due[0].name)” yet: it isn't connected to GitHub.",
                                     action: "OK")
             return
@@ -618,7 +737,7 @@ final class AppModel {
                 buildComputer.forgetRun(d.slug)
                 roadmaps[d.slug] = nil
                 canvases[d.slug] = nil
-                if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: login, name: d.repo, true) }
+                if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: owner, name: d.repo, true) }
             } else if let c = d.chatId {
                 threads[c] = nil
                 chatLists[d.slug] = chats(d.slug).filter { $0.id != c }
@@ -824,7 +943,7 @@ final class AppModel {
         }
         do {
             if !openedProjects.contains(slug) {
-                var open: [String: Any] = ["owner": user?.login ?? "", "repo": p.repo, "slug": slug]
+                var open: [String: Any] = ["owner": storageOwner ?? "", "repo": p.repo, "slug": slug]
                 if let b = p.branch { open["branch"] = b }
                 try await bc.call("POST", "/projects/open", open)
                 openedProjects.insert(slug)
@@ -1045,12 +1164,28 @@ final class AppModel {
         for e in all {
             if e.key == "settings", let s = try? JSONCoding.decoder.decode(Settings.self, from: e.data) { settings = s }
             if e.key == "projects", let p = try? JSONCoding.decoder.decode(ProjectsIndex.self, from: e.data) { projects = p }
-            if e.key == "user", let u = try? JSONCoding.decoder.decode(GitHubUser.self, from: e.data) { user = u }
+            if e.key == "user", let u = try? JSONCoding.decoder.decode(GitHubUser.self, from: e.data) { user = u; storage = StoragePlace.load(u.login) }
         }
         hidePending()
     }
 }
 
+
+/// A little more time from iOS to finish something small when the app is left halfway through it.
+@MainActor final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(_ name: String) {
+        // iOS closes an app that keeps the time past its end, so it's handed back then.
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
 
 /// A file from the share sheet. iOS copies it into Documents/Inbox; Rocket reads it and
 /// deletes that copy straight away (rule 45), so nothing piles up on the phone.

@@ -35,7 +35,8 @@ struct SignInView: View {
                                 .foregroundStyle(t.text)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityAddTraits(.isHeader)
-                            Text("Describe it in a chat. Rocket builds it and keeps it in your own GitHub.")
+                            Text(model.canPutOffSignIn ? "Sign in to GitHub again to carry on. Your apps and chats stay on this iPhone."
+                                 : "Describe it in a chat. Rocket builds it and keeps it in your own GitHub.")
                                 .tkFont(17).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
                         }
 
@@ -55,7 +56,7 @@ struct SignInView: View {
                                 HStack(spacing: 10) { ProgressView(); Text("Signed in. Finishing up…").tkFont(15) }
                             }
                             if model.busy {
-                                HStack(spacing: 10) { ProgressView(); Text("Setting up your private rocket-data…").tkFont(15) }
+                                HStack(spacing: 10) { ProgressView(); Text("Opening your private rocket-data…").tkFont(15) }
                             }
                         }
                         .padding(.top, 18)
@@ -81,6 +82,14 @@ struct SignInView: View {
                                     .frame(maxWidth: .infinity, minHeight: 46)
                             }
                             .buttonStyle(.plain)
+                            if model.canPutOffSignIn {
+                                Button { model.putOffSignIn() } label: {
+                                    Text("Not now").tkFont(15, weight: .medium).foregroundStyle(t.secondary)
+                                        .frame(maxWidth: .infinity, minHeight: 46)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("notNow")
+                            }
                         }
                         .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 4)
                     }
@@ -315,7 +324,7 @@ struct GitHubAppSetupSheet: View {
         "Open Developer settings → GitHub Apps → your Rocket app → Permissions & events.",
         "Set “Repository creation” to Read and write. Keep Administration at No access. Tap Save changes.",
         "Open Settings → Applications → Installed GitHub Apps → your Rocket app → Configure, tap “Review request” and accept the new permission.",
-        "Back in Rocket, sign out and sign in again, so the new sign-in carries the permission.",
+        "Back in Rocket, sign in again, so the new sign-in carries the permission.",
     ]
 
     var body: some View {
@@ -359,21 +368,28 @@ struct GitHubAppSetupSheet: View {
     }
 }
 
-/// Signed in to GitHub, but setting up didn't finish. Says why, with Try again; the sign-in is kept.
+/// GitHub knows who you are, but Rocket couldn't open your apps: GitHub didn't answer, or the storage isn't where it was.
+/// Says why and what you can do. Nothing on this iPhone is erased, and nothing new is made unless you ask for it.
 struct SignedInProblemView: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @Environment(\.openURL) private var openURL
+    @State private var confirmEmpty = false
 
     var body: some View {
+        let missing = model.storageMissing
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Image(systemName: "checkmark.seal.fill").font(.system(size: 30, weight: .semibold)).foregroundStyle(.green)
+                        Image(systemName: missing == nil ? "exclamationmark.triangle.fill" : "externaldrive.fill.badge.questionmark")
+                            .font(.system(size: 28, weight: .semibold)).foregroundStyle(.orange)
                             .frame(width: 64, height: 64)
-                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.green.opacity(0.14)))
-                        Text("You're signed in").tkFont(34, weight: .bold)
-                        Text("Rocket couldn't finish setting up. Your sign-in is kept, so you don't need to sign in again.")
+                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.orange.opacity(0.14)))
+                        Text(missing == nil ? "Rocket couldn't open your apps" : missing?.elsewhere == nil ? "Your storage isn't there" : "Your storage has moved")
+                            .tkFont(34, weight: .bold).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("problemTitle")
+                        Text("Nothing on this iPhone is erased.")
                             .tkFont(17).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 24)
@@ -384,6 +400,7 @@ struct SignedInProblemView: View {
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
                             if !p.detail.isEmpty, !p.message.contains(p.detail) {
                                 Text(SecretScrubber.scrub(String(p.detail.prefix(300)))).font(.footnote).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -391,26 +408,61 @@ struct SignedInProblemView: View {
                         .accessibilityIdentifier("signedInProblem")
                     }
 
-                    Button {
-                        Task { await model.afterSignIn() }
-                    } label: {
-                        if model.busy { ProgressView() } else { Label("Try again", systemImage: "arrow.clockwise") }
+                    VStack(spacing: 10) {
+                        if let owner = missing?.elsewhere {
+                            Button { Task { await model.useStorage(in: owner) } } label: { working(Text("Use the one in \(owner)")) }
+                                .buttonStyle(AccentButtonStyle(enabled: !model.busy))
+                                .accessibilityIdentifier("useStorage")
+                            Button { Task { await model.afterSignIn() } } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .accessibilityIdentifier("tryAgain")
+                        } else {
+                            Button { Task { await model.afterSignIn() } } label: { working(Label("Try again", systemImage: "arrow.clockwise")) }
+                                .buttonStyle(AccentButtonStyle(enabled: !model.busy))
+                                .accessibilityIdentifier("tryAgain")
+                        }
+                        if missing != nil {
+                            Button { openURL(model.giveAccessURL) } label: { Label("Give Rocket access on GitHub", systemImage: "arrow.up.right") }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .accessibilityIdentifier("giveAccess")
+                        }
                     }
-                    .buttonStyle(AccentButtonStyle(enabled: !model.busy))
                     .disabled(model.busy)
-                    .accessibilityIdentifier("tryAgain")
 
-                    Button { model.signOut() } label: {
-                        Text("Sign in with a different account").tkFont(15, weight: .medium).foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                    VStack(spacing: 0) {
+                        if let missing {
+                            Button { confirmEmpty = true } label: {
+                                Text(missing.hasOther ? "Use the one in \(missing.login) instead" : "Start with an empty one")
+                                    .tkFont(15, weight: .medium).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .accessibilityIdentifier("startEmpty")
+                        }
+                        Button { model.signInAgain() } label: {
+                            Text("Sign in with a different account").tkFont(15, weight: .medium).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .accessibilityIdentifier("differentAccount")
                     }
                     .buttonStyle(.plain)
+                    .disabled(model.busy)
                 }
                 .padding(20)
             }
             .scrollIndicators(.hidden)
             .tkPage()
             .toolbar(.hidden, for: .navigationBar)
+            .confirmationDialog(missing?.hasOther == true ? "Use the storage in \(missing?.login ?? "this account")?" : "Start with an empty storage?",
+                                isPresented: $confirmEmpty, titleVisibility: .visible) {
+                Button(missing?.hasOther == true ? "Use it" : "Start empty") { Task { await model.startWithEmptyStorage() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your earlier apps won't show in Rocket. They aren't deleted: they stay wherever your old storage is on GitHub.")
+            }
         }
+    }
+
+    @ViewBuilder private func working(_ label: some View) -> some View {
+        if model.busy { ProgressView() } else { label }
     }
 }

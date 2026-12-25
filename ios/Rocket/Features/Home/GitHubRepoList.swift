@@ -62,8 +62,8 @@ struct GitHubRepoPicker: View {
                 Text(problem).tkFont(15).foregroundStyle(t.secondary).multilineTextAlignment(.center)
                 HStack(spacing: 20) {
                     Button("Try again") { Task { await model.loadGitHubRepos() } }
-                    if problem.localizedCaseInsensitiveContains("sign-in") {
-                        Button("Sign in") { model.signOut() }
+                    if model.signInEnded || model.token == nil {
+                        Button("Sign in again") { model.signInAgain() }
                     }
                 }
                 .tkFont(15, weight: .semibold).foregroundStyle(appearance.accentText)

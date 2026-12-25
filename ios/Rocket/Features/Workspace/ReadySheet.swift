@@ -79,7 +79,7 @@ struct ReadySheet: View {
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(t.text.opacity(0.07), lineWidth: 0.5))
             .padding(.top, 18)
             HStack(spacing: 10) {
-                if let login = model.user?.login, let u = URL(string: "https://github.com/\(login)/\(project.repo)\(project.branch.map { "/tree/\($0)" } ?? "")") {
+                if let owner = model.storageOwner, let u = URL(string: "https://github.com/\(owner)/\(project.repo)\(project.branch.map { "/tree/\($0)" } ?? "")") {
                     Link(destination: u) {
                         Label("Code", systemImage: "chevron.left.forwardslash.chevron.right")
                             .tkFont(17, weight: .semibold).foregroundStyle(t.text)

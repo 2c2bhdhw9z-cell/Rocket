@@ -21,6 +21,7 @@ struct SettingsSheet: View {
         case "settings-allowances": return [.allowances]
         case "settings-keys": return [.aiProviders]
         case "settings-appearance": return [.appearance]
+        case "settings-github", "settings-sign-in-ended": return [.github]
         default: return []
         }
     }
@@ -103,7 +104,7 @@ struct SettingsSheet: View {
 
                 RKGroup {
                     NavigationLink(value: SettingsRoute.github) {
-                        RKRow(logo: "logo-github", title: "GitHub", value: model.user?.login)
+                        RKRow(logo: "logo-github", title: "GitHub", value: model.signInEnded ? "Sign-in ended" : model.user?.login)
                     }
                     RKDivider()
                     NavigationLink(value: SettingsRoute.buildComputer) {
@@ -213,8 +214,9 @@ struct SettingsSheet: View {
             AvatarImage(user: model.user, size: 52)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).tkFont(19, weight: .semibold).foregroundStyle(t.text).lineLimit(1)
-                Text(model.user.map { "@\($0.login) · \(model.projects.visible.count) app\(model.projects.visible.count == 1 ? "" : "s")" } ?? "Sign in to keep apps on GitHub")
-                    .tkFont(14).foregroundStyle(t.secondary).lineLimit(1)
+                Text(model.signInEnded ? "Your GitHub sign-in has ended"
+                     : model.user.map { "@\($0.login) · \(model.projects.visible.count) app\(model.projects.visible.count == 1 ? "" : "s")" } ?? "Sign in to keep apps on GitHub")
+                    .tkFont(14).foregroundStyle(model.signInEnded ? Color.orange : t.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
@@ -349,12 +351,26 @@ struct GitHubPage: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 4).padding(.bottom, 4)
+                if model.signInEnded {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Your GitHub sign-in has ended", systemImage: "exclamationmark.triangle.fill")
+                            .tkFont(16, weight: .semibold).foregroundStyle(.orange)
+                        Text("Sign in again to carry on. Your apps and chats stay on this iPhone.")
+                            .tkFont(15).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Button { model.signInAgain() } label: { Text("Sign in again") }
+                            .buttonStyle(AccentButtonStyle())
+                            .accessibilityIdentifier("signInAgain")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card()
+                }
                 RKGroup {
-                    RKRow(icon: "person.badge.key", title: "Signed in with", value: model.token?.isGitHubApp == false ? "A pasted token" : "Rocket's GitHub App", accessory: .plain)
+                    RKRow(icon: "person.badge.key", title: "Signed in with",
+                          value: model.signInEnded ? "Ended" : model.token?.isGitHubApp == false ? "A pasted token" : "Rocket's GitHub App", accessory: .plain)
                     RKDivider()
-                    RKRow(icon: "square.stack", title: "Repositories", value: model.githubRepos.map { "\($0.count)" } ?? "…", accessory: .plain)
+                    RKRow(icon: "square.stack", title: "Repositories", value: repositories, accessory: .plain)
                     RKDivider()
-                    RKRow(icon: "lock", title: "Rocket's data", value: "rocket-data (private)", accessory: .plain)
+                    RKRow(icon: "lock", title: "Rocket's data", value: storedElsewhere.map { "In \($0) (private)" } ?? "rocket-data (private)", accessory: .plain)
                 }
                 if let perms = model.tokenPermissions, !perms.summary.isEmpty {
                     TKCaps("What this sign-in can do")
@@ -377,7 +393,21 @@ struct GitHubPage: View {
         }
         .scrollIndicators(.hidden)
         .pageHeader("GitHub", leading: .back)
+        .refreshable { await model.loadGitHubRepos() }
         .task { if model.githubRepos == nil { await model.loadGitHubRepos() } }
+    }
+
+    /// The count, or that it couldn't be read; the dots are only while Rocket is asking.
+    private var repositories: String {
+        if model.signInEnded { return "Unknown" }
+        if let n = model.githubRepos?.count { return "\(n)" }
+        return model.githubReposProblem == nil || model.githubReposLoading ? "…" : "Couldn't load"
+    }
+
+    /// The account rocket-data is in, when it isn't the signed-in one.
+    private var storedElsewhere: String? {
+        guard let owner = model.storageOwner, let login = model.user?.login, owner.lowercased() != login.lowercased() else { return nil }
+        return owner
     }
 }
 

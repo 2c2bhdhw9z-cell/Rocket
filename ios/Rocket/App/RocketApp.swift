@@ -38,6 +38,8 @@ struct RocketApp: App {
                     if phase == .background { ChatStore.shared.flush() }
                     // Back from approving in Safari: ask GitHub for the token right away.
                     if phase == .active { model.checkSignInNow() }
+                    // The GitHub sign-in lasts 8 hours: renew it before anything here needs it.
+                    if phase == .active, !model.demo { Task { await model.keepSignInFresh() } }
                     // Providers and connectors added or changed on Fly.io (or models added on a provider's site) show up.
                     if phase == .active, !model.demo, model.buildComputer.isReady { Task { await model.loadFly(quietly: true) } }
                     // Back from the background: pick up any run that ended while the connection was asleep.
@@ -79,7 +81,12 @@ struct RootView: View {
             }
         }
         .alert(model.problem?.message ?? "", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
-            Button(model.problem?.action ?? "OK") { model.problem = nil }
+            if model.problem?.action == FriendlyError.signInAgainAction {
+                Button("Sign in again") { model.signInAgain() }
+                Button("Not now", role: .cancel) { model.problem = nil }
+            } else {
+                Button(model.problem?.action ?? "OK") { model.problem = nil }
+            }
         } message: {
             if let d = model.problem?.detail, !d.isEmpty, !(model.problem?.message ?? "").contains(d) {
                 Text(SecretScrubber.scrub(String(d.prefix(300))))

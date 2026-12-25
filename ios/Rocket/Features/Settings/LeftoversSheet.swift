@@ -19,7 +19,14 @@ struct LeftoversSheet: View {
         NavigationStack {
             Form {
                 if let problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                    Section {
+                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        if model.signInEnded {
+                            Button("Sign in again") { dismiss(); model.signInAgain() }
+                        } else {
+                            Button("Try again") { self.problem = nil; Task { await load() } }
+                        }
+                    }
                 } else if let list {
                     if erased > 0 { Section { Label("Erased \(erased) \(erased == 1 ? "app" : "apps").", systemImage: "checkmark.circle.fill") } }
                     if !failures.isEmpty {

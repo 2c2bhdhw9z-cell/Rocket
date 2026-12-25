@@ -92,7 +92,7 @@ extension AppModel {
     /// Opens the project on the build computer once per session.
     func ensureOpen(_ slug: String) async throws {
         guard !openedProjects.contains(slug), let p = project(slug) else { return }
-        var open: [String: Any] = ["owner": user?.login ?? "", "repo": p.repo, "slug": slug]
+        var open: [String: Any] = ["owner": storageOwner ?? "", "repo": p.repo, "slug": slug]
         if let b = p.branch { open["branch"] = b }
         try await buildComputer.call("POST", "/projects/open", open)
         openedProjects.insert(slug)
@@ -159,8 +159,8 @@ extension AppModel {
     // MARK: Publish (step 6): <login>.github.io/<slug>/
 
     func loadPublished(_ slug: String) async {
-        guard !demo, let api, let login = user?.login,
-              let f = try? await api.getFile(owner: login, repo: RocketDataRepo.name, path: "projects/\(slug)/published.json"),
+        guard !demo, let api, let owner = storageOwner,
+              let f = try? await api.getFile(owner: owner, repo: RocketDataRepo.name, path: "projects/\(slug)/published.json"),
               let o = (try? JSONSerialization.jsonObject(with: f.content)) as? [String: Any],
               let u = (o["url"] as? String).flatMap(URL.init(string:)) else { return }
         published[slug] = u
@@ -170,7 +170,8 @@ extension AppModel {
         guard !demo, let api, let login = user?.login else { return }
         let site = "\(login.lowercased()).github.io"
         do {
-            if try await api.repo(owner: login, name: site) == nil {
+            // One that moved to another account answers here too, but only the one in this account is at this address.
+            if try await api.repo(owner: login, name: site)?.owner.lowercased() != login.lowercased() {
                 let r = try await api.createPublicRepo(name: site, description: "Apps made with Rocket")
                 try? await api.addRepoToInstallations(repoId: r.id)
                 try? await api.enablePages(owner: login, repo: site)
@@ -372,9 +373,9 @@ extension AppModel {
     /// Files go to the project's "canvas" release as assets, never into the code (rule 31).
     func addFile(_ slug: String, name: String, data: Data) async {
         if demo { updateCanvas(slug, "") { _ = $0.addFile(title: name, assetRef: "demo", size: data.count) }; return }
-        guard let api, let login = user?.login, let p = project(slug) else { return }
+        guard let api, let owner = storageOwner, let p = project(slug) else { return }
         do {
-            let rel = try await api.canvasRelease(owner: login, repo: p.repo)
+            let rel = try await api.canvasRelease(owner: owner, repo: p.repo)
             let safe = name.replacingOccurrences(of: " ", with: "_")
             let asset = try await api.uploadAsset(release: rel, name: "\(UUID().uuidString.prefix(8))-\(safe)", data: data, contentType: "application/octet-stream")
             var added: CanvasItem?
@@ -417,8 +418,8 @@ extension AppModel {
             try FileManager.default.moveItem(at: got, to: url)
             return url
         }
-        guard let api, let login = user?.login, let p = project(slug) else { throw FriendlyError("Sign in to GitHub first.", action: "OK") }
-        let data = try await api.downloadAsset(owner: login, repo: p.repo, id: ref)
+        guard let api, let owner = storageOwner, let p = project(slug) else { throw FriendlyError("Sign in to GitHub first.", action: "OK") }
+        let data = try await api.downloadAsset(owner: owner, repo: p.repo, id: ref)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: url)
         return url
@@ -481,7 +482,7 @@ extension AppModel {
         if demo { return p }
         do {
             try await ensureOpen(p.slug)
-            var body: [String: Any] = ["owner": user?.login ?? "", "repo": p.repo, "slug": p.slug, "name": name]
+            var body: [String: Any] = ["owner": storageOwner ?? "", "repo": p.repo, "slug": p.slug, "name": name]
             if let b = p.branch { body["branch"] = b }
             if let zip { body["zipB64"] = zip.base64EncodedString() }
             if let githubURL { body["githubUrl"] = githubURL }
@@ -696,15 +697,15 @@ extension AppModel {
 
     /// Sets up the 6-hourly check-in in rocket-data once (or when its recipe changes). No steps for the owner.
     func ensureKeepAlive() async {
-        guard !demo, let t = Keychain.get(.supabaseToken), let ref = supabaseProject?.id, let api, let login = user?.login else { return }
+        guard !demo, let t = Keychain.get(.supabaseToken), let ref = supabaseProject?.id, let api, let owner = storageOwner else { return }
         let path = KeepAlive.workflowPath
-        let existing = try? await api.getFile(owner: login, repo: RocketDataRepo.name, path: path)
+        let existing = try? await api.getFile(owner: owner, repo: RocketDataRepo.name, path: path)
         if let e = existing, String(decoding: e.content, as: UTF8.self).contains(KeepAlive.version), String(decoding: e.content, as: UTF8.self).contains(ref) { return }
         let sb = SupabaseAPI(token: t)
         do {
             _ = try await sb.query(ref: ref, KeepAlive.functionSQL)
             guard let key = try await sb.publishableKey(ref: ref) else { throw FriendlyError("Supabase didn't give Rocket the app key it needs for the check-in.") }
-            _ = try await api.putFile(owner: login, repo: RocketDataRepo.name, path: path, content: Data(KeepAlive.workflow(ref: ref, publishableKey: key).utf8),
+            _ = try await api.putFile(owner: owner, repo: RocketDataRepo.name, path: path, content: Data(KeepAlive.workflow(ref: ref, publishableKey: key).utf8),
                                   message: "rocket: keep rocket-apps awake", sha: existing?.sha)
         } catch let f as FriendlyError {
             keepAliveProblem = f.message + ((f.detail + f.message).lowercased().contains("workflow") ? " Rocket's GitHub App needs the Workflows permission for this." : "")
@@ -720,7 +721,7 @@ extension AppModel {
         if supabaseProject?.status?.contains("PAUSED") != true, supabaseProject?.status != "INACTIVE" {
             supabaseUsage = try? await sb.usage(ref: ref)
         }
-        if let api, let login = user?.login, let f = try? await api.getFile(owner: login, repo: RocketDataRepo.name, path: KeepAlive.statusPath) {
+        if let api, let owner = storageOwner, let f = try? await api.getFile(owner: owner, repo: RocketDataRepo.name, path: KeepAlive.statusPath) {
             keepAliveStatus = try? JSONCoding.decoder.decode(KeepAlive.Status.self, from: f.content)
         }
     }
@@ -807,7 +808,7 @@ extension AppModel {
 
     /// Streams an encrypted `_live` dump to a time-limited release asset on rocket-data, then the caller applies migrations.
     func backupLiveDatabase(appId: String, ref: String, token: String) async throws {
-        guard let login = user?.login, let gh = api else { throw FriendlyError("Sign in to GitHub first.") }
+        guard let owner = storageOwner, let gh = api else { throw FriendlyError("Sign in to GitHub first.") }
         let schema = AppDataSQL.schema(appId, live: true)
         let supabase = SupabaseAPI(token: token)
         let listed = try await supabase.query(ref: ref, try LiveBackup.tablesSQL(schema: schema))
@@ -825,11 +826,11 @@ extension AppModel {
         try handle.close()
         let packed = try Data(contentsOf: tmp)
         let sealed = try encryptBackup(packed, key: backupKey(account: "backup.live"))
-        var rel = try await gh.liveBackupRelease(owner: login, repo: RocketDataRepo.name, appId: appId)
+        var rel = try await gh.liveBackupRelease(owner: owner, repo: RocketDataRepo.name, appId: appId)
         for a in rel.assets ?? [] {
-            try? await gh.deleteAsset(owner: login, repo: RocketDataRepo.name, id: a.id)
+            try? await gh.deleteAsset(owner: owner, repo: RocketDataRepo.name, id: a.id)
         }
-        rel = try await gh.liveBackupRelease(owner: login, repo: RocketDataRepo.name, appId: appId)
+        rel = try await gh.liveBackupRelease(owner: owner, repo: RocketDataRepo.name, appId: appId)
         _ = try await gh.uploadAsset(release: rel, name: LiveBackup.assetName(appId: appId, at: Date()), data: sealed, contentType: "application/octet-stream")
     }
 }

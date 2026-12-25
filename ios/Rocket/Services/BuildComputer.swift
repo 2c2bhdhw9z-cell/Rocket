@@ -88,6 +88,13 @@ final class BuildComputer {
     var flyModels: [ProviderModel] = [] { didSet { models = oneProviderModels + flyModels } }
     /// Why the model list couldn't load (shown in the model picker with Try again).
     var modelsProblem: String?
+    /// Why the computer can't save to rocket-data on GitHub, or nil when it can.
+    var storageProblem: StorageProblem?
+    struct StorageProblem: Equatable {
+        var message: String
+        /// GitHub doesn't let the computer in; false when GitHub just couldn't be reached.
+        var denied: Bool
+    }
     /// Rocket's computer on Fly.io: what it is and which version of Rocket it runs (GET /status).
     var machine: MachineInfo?
 
@@ -172,6 +179,8 @@ final class BuildComputer {
         if case .working = status { return }
         if app.demo { status = .failed("Demo mode: no build computer."); return }
         if let b = blocker(for: app) { status = .failed(b); return }
+        // The computer is handed this sign-in, so it must be one that lasts.
+        await app.keepSignInFresh()
         if let url = Self.machineURL { await setUpSprite(app, url: url); return }
         guard let e2bKey = Keychain.get(.e2bKeysProjectKey), let ai = Keychain.get(.oneproviderKey), let gh = app.token?.accessToken else { return }
         let e2b = E2BAPI(apiKey: e2bKey)
@@ -217,7 +226,7 @@ final class BuildComputer {
                 try await waitForHealth()
                 guard try await claim(secret) else { throw FriendlyError("Your build computer is locked to another phone.") }
             }
-            _ = try await call("POST", "/data/open", ["owner": app.user?.login ?? ""])
+            try await openStorage(app)
             connectSocket(app)
             startHeartbeat(e2b)
             status = .ready
@@ -230,6 +239,16 @@ final class BuildComputer {
             failureDetail = [msg, f?.detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
             status = .failed(msg)
         }
+    }
+
+    /// Opens rocket-data on the computer, wherever it is. The computer can still work from its own copy when GitHub
+    /// won't let it in, but nothing it makes is saved there, so that's said once each time it starts.
+    func openStorage(_ app: AppModel) async throws {
+        let r = try await call("POST", "/data/open", app.storageForComputer)
+        let before = storageProblem
+        storageProblem = (r["problem"] as? String).map { StorageProblem(message: $0, denied: r["denied"] as? Bool == true) }
+        guard let p = storageProblem, p != before, app.problem == nil else { return }
+        app.problem = FriendlyError("Rocket's computer can't save to GitHub right now. It carries on with its own copy.", action: "OK", detail: p.message)
     }
 
     /// Connects to the Fly.io computer: wakes it, pairs (the computer checks the phone's GitHub sign-in with GitHub),
@@ -263,7 +282,7 @@ final class BuildComputer {
             }
             // A restart forgets nothing on the computer, but open each project again so it's surely current.
             app.openedProjects.removeAll()
-            _ = try await call("POST", "/data/open", ["owner": app.user?.login ?? ""])
+            try await openStorage(app)
             connectSocket(app)
             status = .ready
             await catchUp(app)

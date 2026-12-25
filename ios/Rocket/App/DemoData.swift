@@ -198,10 +198,20 @@ extension AppModel {
         ])
         supabaseUsage = SupabaseUsage(databaseBytes: 38_400_000, fileBytes: 12_100_000)
         keepAliveStatus = KeepAlive.Status(at: Date().addingTimeInterval(-2 * 3600), ok: true, failuresInARow: 0)
+        if LaunchOptions.screen == "settings-sign-in-ended" { signInEnded = true }
         switch LaunchOptions.phase {
-        case "signIn": phase = .signIn
+        case "signIn": user = nil; phase = .signIn
         case "signedInProblem":
             signedInProblem = FriendlyError("Signed in, but Rocket can't reach GitHub right now.", detail: "The Internet connection appears to be offline.")
+            phase = .signedInProblem
+        case "signInAgain":
+            signInEnded = true
+            signInProblem = FriendlyError.signInEnded().message
+            phase = .signIn
+        case "storageMissing", "storageElsewhere":
+            let missing = RocketDataRepo.NotFound(login: user?.login ?? "you", elsewhere: LaunchOptions.phase == "storageElsewhere" ? "my-studio" : nil)
+            storageMissing = missing
+            signedInProblem = missing.friendly
             phase = .signedInProblem
         case "keys": phase = .keys
         case "limits": phase = .limits

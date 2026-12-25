@@ -11,21 +11,21 @@ extension AppModel {
 
     /// Weekly encrypted export of rocket-data, projects and the Canvas list, to Files or iCloud Drive (Part 5B).
     func makeWeeklyBackup() async throws -> URL {
-        guard let login = user?.login, let api else { throw FriendlyError("Sign in to GitHub first.") }
+        guard let owner = storageOwner, let api else { throw FriendlyError("Sign in to GitHub first.") }
         var files: [(name: String, data: Data)] = []
         if let s = try? JSONCoding.encoder.encode(settings) { files.append(("settings.json", s)) }
         let slugs = projects.projects.map(\.slug)
         var canvasCount = 0
         for slug in slugs {
-            if let f = try? await api.getFile(owner: login, repo: RocketDataRepo.name, path: "projects/\(slug)/canvas.json"),
+            if let f = try? await api.getFile(owner: owner, repo: RocketDataRepo.name, path: "projects/\(slug)/canvas.json"),
                !f.content.isEmpty {
                 files.append(("projects/\(slug)/canvas.json", f.content))
                 if let c = try? JSONCoding.decoder.decode(Canvas.self, from: f.content) { canvasCount += c.items.count }
             }
-            if let f = try? await api.getFile(owner: login, repo: RocketDataRepo.name, path: "projects/\(slug)/chats.json") {
+            if let f = try? await api.getFile(owner: owner, repo: RocketDataRepo.name, path: "projects/\(slug)/chats.json") {
                 files.append(("projects/\(slug)/chats.json", f.content))
             }
-            if let f = try? await api.getFile(owner: login, repo: RocketDataRepo.name, path: "projects/\(slug)/roadmap.json") {
+            if let f = try? await api.getFile(owner: owner, repo: RocketDataRepo.name, path: "projects/\(slug)/roadmap.json") {
                 files.append(("projects/\(slug)/roadmap.json", f.content))
             }
         }

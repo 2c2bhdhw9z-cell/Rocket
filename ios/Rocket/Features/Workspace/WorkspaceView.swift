@@ -226,7 +226,7 @@ struct WorkspaceView: View {
                 exporting = false
             }
         } label: { Label("Download as ZIP", systemImage: "arrow.down.doc") }
-        if let login = model.user?.login, let u = URL(string: "https://github.com/\(login)/\(currentProject.repo)\(currentProject.branch.map { "/tree/\($0)" } ?? "")") {
+        if let owner = model.storageOwner, let u = URL(string: "https://github.com/\(owner)/\(currentProject.repo)\(currentProject.branch.map { "/tree/\($0)" } ?? "")") {
             Link(destination: u) { Label("Open on GitHub", systemImage: "arrow.up.right.square") }
         }
     }
