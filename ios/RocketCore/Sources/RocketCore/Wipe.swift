@@ -23,6 +23,9 @@ public struct WipePlan: Equatable, Sendable {
         return WipePlan(repos: repos, siteRepo: site, secrets: secretNames.filter { $0.hasPrefix("rocket_") }.sorted(), supabaseRef: supabaseRef, flyComputer: flyComputer)
     }
 
+    /// The account a repository is in: the published site is always the signed-in one's, the rest is where the storage is.
+    public func owner(of repo: String, login: String, storage: String) -> String { repo == siteRepo ? login : storage }
+
     public var allRepos: [String] { repos + (siteRepo.map { [$0] } ?? []) }
 
     /// What the confirmation lists, in plain words.
