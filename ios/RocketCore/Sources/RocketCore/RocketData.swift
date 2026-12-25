@@ -14,13 +14,34 @@ public struct RocketDataRepo: Sendable {
         case welcomeBack
     }
 
-    /// Never re-creates rocket-data or resets the cap.
-    public func bootstrap() async throws -> Bootstrap {
+    /// rocket-data isn't where it belongs, though this account had one. Never answered with a new, empty one: that
+    /// would look like every app is gone, and would hide the real one if it was only moved.
+    public struct NotFound: Error, Equatable, Sendable {
+        public var owner: String
+        /// The account that has a rocket-data now, when this sign-in can see it.
+        public var movedTo: String?
+
+        public var friendly: FriendlyError {
+            FriendlyError(movedTo.map { "Rocket's storage is now in “\($0)” on GitHub, and Rocket only looks for it in your own account, “\(owner)”." }
+                            ?? "Rocket can't find its storage in your GitHub account, “\(owner)”. It may have been moved, renamed or deleted.",
+                          detail: "Rocket didn't change anything, and didn't make a new empty one.")
+        }
+    }
+
+    /// Never re-creates rocket-data or resets the cap. `hadOne`: this phone has used this account's rocket-data before,
+    /// so not finding it is a problem to say, not a first sign-in. `startOver`: the owner chose a new, empty one.
+    public func bootstrap(hadOne: Bool = false, startOver: Bool = false) async throws -> Bootstrap {
         if try await api.repo(owner: owner, name: Self.name) != nil {
             // Made by hand (the fallback when GitHub won't let Rocket create it): fill it in, no Welcome back.
             if try await api.getFile(owner: owner, repo: Self.name, path: "settings.json") != nil { return .welcomeBack }
             try await fillNewRepo()
             return .created
+        }
+        if !startOver {
+            // A new phone doesn't know there was one: a rocket-data this sign-in reaches in another account says so.
+            let movedTo = try await api.reachableRepos().map { $0.split(separator: "/") }
+                .first { $0.count == 2 && $0[1] == Self.name && $0[0].lowercased() != owner.lowercased() }.map { String($0[0]) }
+            if hadOne || movedTo != nil { throw NotFound(owner: owner, movedTo: movedTo) }
         }
         let repo = try await api.createPrivateRepo(name: Self.name, description: "Rocket's private data: settings, projects, chats, roadmaps, usage.")
         try? await api.addRepoToInstallations(repoId: repo.id)

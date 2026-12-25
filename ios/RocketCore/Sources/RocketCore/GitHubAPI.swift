@@ -66,9 +66,30 @@ public struct GitHubAPI: Sendable {
     public var token: String
     public var transport: HTTPTransport
     public var base = URL(string: "https://api.github.com")!
+    /// The sign-in that renews itself (the app's); without it `token` is sent as it is.
+    public var session: GitHubSession?
 
-    public init(token: String, transport: HTTPTransport = URLSessionTransport()) {
-        self.token = token; self.transport = transport
+    public init(token: String, transport: HTTPTransport = URLSessionTransport(), session: GitHubSession? = nil) {
+        self.token = token; self.transport = transport; self.session = session
+    }
+
+    /// Sends a request with the sign-in on it. When GitHub refuses the sign-in, it's renewed and the request goes
+    /// once more; only when that can't help is it over.
+    func signed(_ request: URLRequest) async throws -> HTTPResponse {
+        var req = request
+        let sent = try await session?.current() ?? token
+        req.setValue("Bearer \(sent)", forHTTPHeaderField: "Authorization")
+        var r = try await transport.send(req)
+        if r.status == 401, let fresh = try await session?.replacement(for: sent) {
+            req.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
+            r = try await transport.send(req)
+        }
+        if r.status == 401 {
+            await session?.markEnded()
+            throw FriendlyError.signInEnded(detail: r.text)
+        }
+        await session?.markWorking()
+        return r
     }
 
     /// A file's raw bytes (works past the 1 MB limit of the JSON contents API), nil when it isn't there.
@@ -85,7 +106,6 @@ public struct GitHubAPI: Sendable {
         req.httpMethod = method
         req.setValue(accept, forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("rocket-ios", forHTTPHeaderField: "User-Agent")
         // After writes, skip GitHub's 60 s cache (rule 41).
         req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -93,10 +113,7 @@ public struct GitHubAPI: Sendable {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let r = try await transport.send(req)
-        if r.status == 401 {
-            throw FriendlyError("GitHub says your sign-in is no longer valid.", action: FriendlyError.signInAgainAction, detail: r.text)
-        }
+        let r = try await signed(req)
         if r.status == 403 || r.status == 429, r.header("retry-after") != nil || r.header("x-ratelimit-remaining") == "0" {
             throw FriendlyError("GitHub asked Rocket to slow down for a moment.", action: "Try again in a minute", detail: r.text)
         }

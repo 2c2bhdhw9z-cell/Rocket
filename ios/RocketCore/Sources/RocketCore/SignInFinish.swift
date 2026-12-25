@@ -13,6 +13,8 @@ public enum SignInFinish {
         case problem(FriendlyError)
         /// The data repository couldn't be created; show the repo help.
         case repoBlocked(GitHubAPI.RepoCreationError, GitHubUser?)
+        /// Signed in, but the storage this account had isn't there. Say so; never carry on with an empty one.
+        case storageMissing(RocketDataRepo.NotFound, GitHubUser)
         /// GitHub said this token isn't valid. Show why on the sign-in screen.
         case signInAgain(FriendlyError)
     }
@@ -48,6 +50,8 @@ public enum SignInFinish {
             return .ready(user)
         } catch let r as GitHubAPI.RepoCreationError {
             return .repoBlocked(r, user)
+        } catch let n as RocketDataRepo.NotFound {
+            return .storageMissing(n, user)
         } catch {
             if isSignInInvalid(error) { return .signInAgain(error as! FriendlyError) }
             return .inWithProblem(user, friendly(error))

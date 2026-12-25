@@ -124,6 +124,8 @@ final class FakeGitHub: HTTPTransport, @unchecked Sendable {
     var branches: [String: String] = [:]   // "repo:branch" -> commit sha
     var commitParents: [String: [String]] = [:]
     var repos: Set<String> = []
+    /// Repositories in other accounts that this sign-in reaches ("owner/name").
+    var elsewhere: [String] = []
     let lock = NSLock()
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
@@ -183,7 +185,7 @@ final class FakeGitHub: HTTPTransport, @unchecked Sendable {
             return json(["id": 2, "name": name, "full_name": "me/\(name)", "private": true, "html_url": "x"], 201)
         }
         if method == "GET", path == "/user/repos" {
-            return json(repos.map { ["id": 3, "name": $0, "full_name": "me/\($0)", "private": true, "html_url": "x"] })
+            return json((repos.map { "me/\($0)" } + elsewhere).map { ["id": 3, "name": String($0.split(separator: "/")[1]), "full_name": $0, "private": true, "html_url": "x"] })
         }
         if path == "/user/installations" { return json(["installations": []]) }
         return json([:], 404)

@@ -63,9 +63,8 @@ extension GitHubAPI {
         req.httpBody = data
         req.setValue(contentType, forHTTPHeaderField: "Content-Type")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.timeoutInterval = 600
-        let r = try await transport.send(req)
+        let r = try await signed(req)
         return try Self.decode(GitHubAsset.self, r, "upload \(name)")
     }
 
@@ -91,8 +90,7 @@ extension GitHubAPI {
     public func downloadAsset(owner: String, repo: String, id: String) async throws -> Data {
         var req = URLRequest(url: URL(string: base.absoluteString + "/repos/\(owner)/\(repo)/releases/assets/\(id)")!)
         req.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let r = try await transport.send(req)
+        let r = try await signed(req)
         guard r.ok else { throw FriendlyError("GitHub couldn't send that file.", detail: "HTTP \(r.status)") }
         return r.body
     }

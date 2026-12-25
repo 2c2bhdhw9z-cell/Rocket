@@ -14,6 +14,10 @@ public struct FriendlyError: Error, Equatable, Sendable, LocalizedError {
     public var errorDescription: String? { message }
     /// The action on errors that mean GitHub no longer accepts this sign-in.
     public static let signInAgainAction = "Sign in to GitHub again"
+    /// GitHub won't accept this sign-in any more, and it couldn't be renewed.
+    public static func signInEnded(detail: String = "") -> FriendlyError {
+        FriendlyError("Your GitHub sign-in has ended. Sign in again to carry on.", action: signInAgainAction, detail: detail)
+    }
 }
 
 public struct HTTPResponse: Sendable {
