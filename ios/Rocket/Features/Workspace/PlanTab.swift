@@ -130,7 +130,7 @@ struct PlanTab: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                 } else {
-                    Label("Every step passed its check.", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                    finishedLabel(spec.tasks, "Every step passed its check.")
                 }
             } header: {
                 Label("Build Checklist · \(spec.tasks.count - spec.remaining) of \(spec.tasks.count) done", systemImage: "list.bullet.clipboard").textCase(nil)
@@ -161,7 +161,7 @@ struct PlanTab: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
             } else {
-                Label("Every item passed its check.", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                finishedLabel(list, "Every item passed its check.")
             }
         } header: {
             Label("Quick Build checklist · \(list.filter(\.done).count) of \(list.count)", systemImage: "list.bullet.clipboard").textCase(nil)
@@ -170,16 +170,27 @@ struct PlanTab: View {
         }
     }
 
+    /// All built: green only when every check really ran (an iPhone app can't be built on Rocket's Linux computer).
+    @ViewBuilder
+    private func finishedLabel(_ list: [SpecInfo.Step], _ passed: String) -> some View {
+        if list.contains(where: { $0.notChecked != nil }) {
+            Label("Everything is built, but some checks couldn't run here. Try it yourself, then mark the card done.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+        } else {
+            Label(passed, systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+        }
+    }
+
     @ViewBuilder
     private func taskRow(_ t: SpecInfo.Step) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: t.done ? "checkmark.circle.fill" : "circle")
-                .font(.title3).foregroundStyle(t.done ? Color.green : Color.secondary)
+                .font(.title3).foregroundStyle(t.done ? (t.notChecked == nil ? Color.green : Color.orange) : Color.secondary)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(t.n). \(t.title)").font(.subheadline).strikethrough(t.done, color: .secondary)
                     .foregroundStyle(t.done ? .secondary : .primary)
                 if !t.changes.isEmpty { Text(t.changes).font(.caption).foregroundStyle(.secondary) }
                 if !t.check.isEmpty { Text("Test: \(t.check)").font(.caption.monospaced()).foregroundStyle(.secondary) }
+                if let why = t.notChecked { Text("Not checked: \(why)").font(.caption).foregroundStyle(.orange) }
             }
         }
         .frame(minHeight: 36)
