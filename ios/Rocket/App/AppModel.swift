@@ -253,7 +253,7 @@ final class AppModel {
         startSession(token ?? t)
         await keepSignInFresh()
         await afterSignIn()
-        // Only with GitHub answering: a backup made while signed out would hold nothing and still count as this week's.
+        // Not while signed out: that backup would hold nothing and still count as this week's.
         if weeklyBackupDue, phase == .ready, !signInEnded { _ = try? await makeWeeklyBackup() }
     }
 
@@ -431,7 +431,7 @@ final class AppModel {
             let before = self.user ?? self.accountBefore
             self.accountBefore = nil
             // Signed in as someone else: nothing of the account before stays on screen.
-            if let before, before.id != me.id { self.leaveAccount(); self.pendingDeletes = [] }
+            if let before, before.id != me.id { self.leaveAccount(); self.pendingDeletes = []; self.settings = Settings() }
             let same = before?.id == me.id
             let memory = RocketDataRepo.Memory(place: StoragePlace.load(me.login), projects: same ? self.projects.projects : [],
                                                hadOne: same && self.settings.sourceLimitsConfirmed)

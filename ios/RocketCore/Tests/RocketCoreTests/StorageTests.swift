@@ -67,6 +67,21 @@ final class AccountsGitHub: HTTPTransport, @unchecked Sendable {
 
 /// Finding rocket-data after it moved, and never putting an empty one in its place.
 final class StorageTests: XCTestCase {
+    /// A moved repository answers at its old address with a redirect: the sign-in goes along on GitHub, never to another host.
+    func testRedirectKeepsTheSignInOnTheSameSiteOnly() {
+        var asked = URLRequest(url: URL(string: "https://api.github.com/repos/me/rocket-data")!)
+        asked.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+        func sent(_ to: String, already: String? = nil) -> String? {
+            var r = URLRequest(url: URL(string: to)!)
+            r.setValue(already, forHTTPHeaderField: "Authorization")
+            return Redirects.next(r, after: asked).value(forHTTPHeaderField: "Authorization")
+        }
+        XCTAssertEqual(sent("https://api.github.com/repositories/7"), "Bearer secret")
+        XCTAssertNil(sent("https://objects.githubusercontent.com/file", already: "Bearer secret"))
+        XCTAssertNil(sent("http://api.github.com/repositories/7", already: "Bearer secret"))
+        XCTAssertNil(sent("https://api.github.com:8443/repositories/7"))
+    }
+
     let mine = Project(slug: "scores", name: "Scores", repo: "rocket-data", createdAt: Date(timeIntervalSince1970: 1_800_000_000), branch: "project/scores")
 
     private func open(_ gh: AccountsGitHub, _ m: RocketDataRepo.Memory, startOver: Bool = false) async throws -> (repo: RocketDataRepo, place: StoragePlace, result: RocketDataRepo.Bootstrap) {
