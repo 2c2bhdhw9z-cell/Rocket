@@ -1,5 +1,5 @@
 import { ALLOWED_COMMANDS } from '../ai/tools.js'
-import { checkPassed } from './guided.js'
+import { checkPassed } from './checks.js'
 import { scrub } from '../security/scrub.js'
 
 /**
