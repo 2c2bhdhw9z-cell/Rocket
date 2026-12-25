@@ -7,41 +7,30 @@ import RocketCore
 struct FileCard: View {
     let file: ChatFile
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
     @State private var loading = false
     @State private var problem: String?
     @State private var shared: SharedFile?
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
         VStack(alignment: .leading, spacing: 6) {
             Button { Task { await open() } } label: {
                 HStack(spacing: 12) {
-                    Image(ic: icon).font(.system(size: 20, weight: .regular)).foregroundStyle(t.text)
-                        .frame(width: 44, height: 44)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(t.text.opacity(t.dark ? 0.1 : 0.06)))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(file.name).tkFont(15, weight: .semibold).foregroundStyle(t.text).lineLimit(1).truncationMode(.middle)
-                        Text(file.sizeText).tkFont(13).foregroundStyle(t.secondary)
+                    Image(ic: icon).icon(24).foregroundStyle(Color.ink)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(file.name).tkFont(16, weight: .semibold).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
+                        Text(file.sizeText).tkFont(14).foregroundStyle(Color.soft)
                     }
                     Spacer(minLength: 8)
-                    if loading {
-                        ProgressView()
-                    } else {
-                        Label("Download", ic: "save").labelStyle(.iconOnly)
-                            .font(.system(size: 26)).foregroundStyle(t.text)
-                    }
+                    if loading { ProgressView() } else { Image(ic: "save").icon(24).foregroundStyle(Color.soft) }
                 }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(t.raised))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
-                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.horizontal, 14).padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.raised))
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(.plain)
             .disabled(loading)
             .accessibilityLabel("Download \(file.name), \(file.sizeText)")
-            if let problem { Text(problem).tkFont(12).foregroundStyle(Color.need) }
+            if let problem { QuietNote(text: problem) }
         }
         .sheet(item: $shared) { s in ActivitySheet(items: [s.url]).ignoresSafeArea() }
     }
@@ -51,9 +40,9 @@ struct FileCard: View {
         case "ipa", "apk": return "phone"
         case "zip", "tar", "gz", "tgz": return "zip"
         case "png", "jpg", "jpeg", "gif", "webp", "heic": return "photo"
-        case "mp4", "mov": return "film"
+        case "mp4", "mov": return "play"
         case "pdf": return "page"
-        default: return "doc"
+        default: return "page"
         }
     }
 

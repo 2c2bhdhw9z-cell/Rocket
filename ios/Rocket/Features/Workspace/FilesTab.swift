@@ -1,12 +1,13 @@
 import SwiftUI
 import RocketCore
 
-/// The project's files, read straight from GitHub (folders first). Tap a file to read it.
+/// Files: the code, read straight from GitHub (folders first), and the things pinned for this app.
 struct FilesTab: View {
     let project: Project
+    @Binding var tab: WorkspaceTab
+    /// Something was sent to the chat (Ask about this, Tidy up).
+    var asked: () -> Void
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
     @State private var path: [String] = []
     @State private var entries: [RepoEntry] = []
     @State private var loading = false
@@ -16,47 +17,17 @@ struct FilesTab: View {
     struct OpenFile: Identifiable { var id: String { path }; var path: String; var text: String; var sha: String? = nil; var editable: Bool = true }
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(ic: "branch").foregroundStyle(appearance.accentColor)
-                    Text(project.branch ?? "main").tkFont(14, weight: .semibold).lineLimit(1)
-                }
-                .padding(.horizontal, 14).frame(minHeight: 36)
-                .glassEffect(.regular, in: Capsule())
-                ScrollView(.horizontal) {
-                    HStack(spacing: 4) {
-                        crumb(project.name, depth: 0)
-                        ForEach(Array(path.enumerated()), id: \.offset) { i, p in
-                            Image(ic: "go").tkFont(10, weight: .bold).foregroundStyle(t.tertiary)
-                            crumb(p, depth: i + 1)
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-                VStack(spacing: 0) {
-                    if loading && entries.isEmpty {
-                        ProgressView().frame(maxWidth: .infinity, minHeight: 120)
-                    } else if let problem {
-                        Text(problem).tkFont(14).foregroundStyle(t.secondary).padding(18)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else if entries.isEmpty {
-                        Text("No files yet. Ask for a change in Chat and Rocket writes them here.")
-                            .tkFont(14).foregroundStyle(t.secondary).padding(18)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
-                        if i > 0 { Rectangle().fill(t.hairline).frame(height: 1).padding(.leading, 54) }
-                        Button { tap(e) } label: { row(e, t) }.buttonStyle(.plain)
-                    }
-                }
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(t.surface))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
+            VStack(alignment: .leading, spacing: 16) {
+                BigTitle("Files")
+                RKSegments(options: [(WorkspaceTab.files, "Code"), (.canvas, "Pinned")], selection: $tab)
+                if tab == .canvas { PinnedBoard(project: project, asked: asked) } else { code }
             }
-            .padding(16)
+            .frame(maxWidth: 700).frame(maxWidth: .infinity)
+            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 24)
         }
-        .refreshable { await load() }
+        .scrollIndicators(.hidden)
+        .refreshable { if tab == .canvas { await model.loadCanvas(project.slug) } else { await load() } }
         .task(id: path) { await load() }
         .task {
             if model.demo, LaunchOptions.screen == "workspace-file-edit" {
@@ -66,37 +37,39 @@ struct FilesTab: View {
         .sheet(item: $open) { f in FileViewer(file: f, project: project) }
     }
 
-    private func crumb(_ title: String, depth: Int) -> some View {
-        Button { path = Array(path.prefix(depth)) } label: {
-            Text(title).tkFont(13, weight: depth == path.count ? .semibold : .regular)
-                .foregroundStyle(depth == path.count ? Color.ink : Color.soft)
-                .frame(minHeight: 32)
+    @ViewBuilder private var code: some View {
+        if let folder = path.last {
+            Button { withAnimation(.smooth(duration: 0.25)) { _ = path.removeLast() } } label: {
+                HStack(spacing: 6) { Image(ic: "back").icon(20); Text(folder).tkFont(17, weight: .semibold) }
+                    .foregroundStyle(Color.ink).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back from \(folder)")
         }
-        .buttonStyle(.plain)
-    }
-
-    private func row(_ e: RepoEntry, _ t: TK) -> some View {
-        HStack(spacing: 14) {
-            Image(ic: e.isFolder ? "folder" : icon(e.name))
-                .tkFont(17)
-                .foregroundStyle(e.isFolder ? appearance.accentColor : t.secondary)
-                .frame(width: 24)
-            Text(e.name).tkFont(16).foregroundStyle(t.text).lineLimit(1)
-            Spacer()
-            if let s = e.size, !e.isFolder { Text(size(s)).tkFont(12).foregroundStyle(t.tertiary) }
-            if e.isFolder { Image(ic: "go").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary) }
+        if let problem { QuietNote(text: problem).padding(.horizontal, 8) }
+        if entries.isEmpty {
+            if loading { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
+            else if problem == nil { RKFootnote("No files yet. Ask for something in the chat and Rocket writes them here.") }
+        } else {
+            RKGroup {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
+                    if i > 0 { RKDivider() }
+                    Button { tap(e) } label: {
+                        RKRow(icon: e.isFolder ? "folder" : icon(e.name), title: e.name, value: e.isFolder ? nil : e.size.map(size), accessory: e.isFolder ? .chevron : .plain)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
-        .padding(.horizontal, 16).frame(minHeight: 52)
-        .contentShape(Rectangle())
+        if let b = project.branch, b != "main" { RKFootnote("These are on the branch \(b).") }
     }
 
     private func icon(_ name: String) -> String {
-        let ext = (name as NSString).pathExtension.lowercased()
-        switch ext {
+        switch (name as NSString).pathExtension.lowercased() {
         case "png", "jpg", "jpeg", "gif", "webp", "svg": return "photo"
-        case "md", "txt": return "page"
-        case "json", "yml", "yaml", "toml": return "curlybraces"
-        default: return "code"
+        case "md", "txt": return "note"
+        case "ts", "tsx", "js", "jsx", "css", "html", "swift", "py", "kt", "rs", "go": return "code"
+        default: return "page"
         }
     }
 
@@ -134,9 +107,6 @@ struct FileViewer: View {
     let file: FilesTab.OpenFile
     let project: Project
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
     @State private var text: String
     @State private var saving = false
     @State private var problem: String?
@@ -152,46 +122,29 @@ struct FileViewer: View {
     private var dirty: Bool { text != file.text }
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
         VStack(spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text((file.path as NSString).lastPathComponent).tkFont(17, weight: .semibold).lineLimit(1)
-                    if dirty { Text("Unsaved").tkFont(12).foregroundStyle(Color.need) }
-                    else if saved { Text("Saved as a checkpoint").tkFont(12).foregroundStyle(Color.soft) }
-                }
-                Spacer()
-                if file.editable {
-                    if saving { ProgressView().controlSize(.small) }
-                    else {
-                        Button("Save") { Task { await save() } }
-                            .tkFont(15, weight: .semibold)
-                            .foregroundStyle(appearance.accentText)
-                            .disabled(!dirty)
-                    }
-                }
-                GlassCircle(ic: "close", label: "Close") { dismiss() }
-            }
-            .padding(16)
-            if let problem { Text(problem).tkFont(13).foregroundStyle(Color.need).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let problem { QuietNote(text: problem).padding(.horizontal, 20).padding(.bottom, 8) }
+            else if saved, !dirty { QuietNote(text: "Saved. You can go back to how it was in History.", ic: "check", color: .good).padding(.horizontal, 20).padding(.bottom, 8) }
             if file.editable {
                 TextEditor(text: $text)
-                    .font(.system(size: 13, design: .monospaced))
-                    .foregroundStyle(t.text)
+                    .font(.system(size: 14, design: .monospaced)).foregroundStyle(Color.ink)
                     .scrollContentBackground(.hidden)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .focused($focused)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 12)
             } else {
                 ScrollView([.vertical, .horizontal]) {
-                    Text(file.text).tkFont(13, design: .monospaced).foregroundStyle(t.text)
-                        .textSelection(.enabled).padding(16)
+                    Text(file.text).font(.system(size: 14, design: .monospaced)).foregroundStyle(Color.ink)
+                        .textSelection(.enabled).padding(18)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
-        .presentationCornerRadius(40)
-        .presentationBackground(t.sheet)
-        .onAppear { if file.editable { focused = true } }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            PageHeader(title: (file.path as NSString).lastPathComponent,
+                       action: file.editable ? .init(title: "Save", enabled: dirty, busy: saving) { Task { await save() } } : nil)
+        }
+        .tkSheet()
     }
 
     private func save() async {
