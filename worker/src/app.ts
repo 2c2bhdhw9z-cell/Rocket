@@ -3,7 +3,7 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { git, githubRemote, cloneWithRetry } from './git.js'
+import { git, githubRemote, cloneWithRetry, explainGitFailure } from './git.js'
 import { DataRepo } from './store/dataRepo.js'
 import { quickBuild, history, restoreTo, QUICK_SYSTEM, type QuickBuildInput } from './runner.js'
 import { writeQuickChecklist, runQuickChecklist, readQuickChecklist } from './features/quickChecklist.js'
@@ -250,10 +250,17 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     (() => { try { return Object.entries(JSON.parse(fsSync.readFileSync(ownersFile, 'utf8'))) as [string, { owner: string; repo: string; branch?: string }][] } catch { return [] } })())
   const saveOwners = () => fs.mkdir(d.root, { recursive: true }).then(() => fs.writeFile(ownersFile, JSON.stringify(Object.fromEntries(owners)))).catch(() => undefined)
   let data: DataRepo | null = null
+  /** The account rocket-data is in (it can be an organization), and the signed-in one, whose github.io address apps go to. */
   let ownerLogin = ''
+  let siteLogin = ''
   const opt = { allowFileProtocol: d.allowFileProtocol }
   const projectDir = (slug: string) => path.join(d.root, 'projects', slug)
   const builtinDir = d.builtinSkillsDir ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../skills')
+
+  /** A copy already here follows its repository to the account it's in now (through Fly's gateway, GitHub's redirect from the old address can't be counted on). */
+  async function pointAt(dir: string, url: string) {
+    if (await git(dir, ['remote', 'get-url', 'origin'], opt).catch(() => '') !== url) await git(dir, ['remote', 'set-url', 'origin', url], opt)
+  }
 
   async function openProject(owner: string, repo: string, slug: string, branch?: string) {
     const dir = projectDir(slug)
@@ -261,6 +268,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     void saveOwners()
     try {
       await fs.access(path.join(dir, '.git'))
+      await pointAt(dir, remote(owner, repo))
       await git(dir, ['pull', '-q', '--ff-only'], opt).catch(() => undefined)
     } catch {
       await fs.mkdir(path.dirname(dir), { recursive: true })
@@ -1030,11 +1038,18 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       const b = body ?? {}
       if (method === 'POST' && p === '/data/open') {
         if (!OWNER.test(b.owner ?? '')) return { status: 400, body: { error: 'bad owner' } }
+        if (b.login !== undefined && !OWNER.test(b.login ?? '')) return { status: 400, body: { error: 'bad login' } }
         ownerLogin = b.owner
+        siteLogin = b.login ?? b.owner
         const dir = path.join(d.root, 'rocket-data')
-        try { await fs.access(path.join(dir, '.git')); data = new DataRepo(dir, undefined, opt); await data.refresh() }
-        catch { data = await DataRepo.clone(remote(b.owner, 'rocket-data'), dir, opt) }
-        return { status: 200, body: { ok: true } }
+        // The copy here still works when GitHub can't be reached, but the phone says so: nothing new is being saved there.
+        let problem: { problem: string; denied: boolean } | undefined
+        try {
+          await fs.access(path.join(dir, '.git')); await pointAt(dir, remote(b.owner, 'rocket-data')); data = new DataRepo(dir, undefined, opt)
+          const e = await data.refresh()
+          if (e) { const g = explainGitFailure(String((e as any).stderr ?? e.message), 'your rocket-data repository'); problem = { problem: g.friendly, denied: g.httpStatus === 404 } }
+        } catch { data = await DataRepo.clone(remote(b.owner, 'rocket-data'), dir, opt) }
+        return { status: 200, body: { ok: true, ...problem } }
       }
 
       // Settings › Delete all my data: this computer's copies go too (projects, chats' work, rocket-data, previews).
@@ -1224,14 +1239,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       if (method === 'POST' && m) {
         const slug = m[1]
         if (!d.previews?.exportSite) return { status: 503, body: { error: "Publishing needs the app's preview computer, which isn't available here." } }
-        if (!OWNER.test(ownerLogin)) return { status: 409, body: { error: 'Open rocket-data first.' } }
+        if (!OWNER.test(siteLogin)) return { status: 409, body: { error: 'Open rocket-data first.' } }
         if (!owners.get(slug)) return { status: 409, body: { error: 'Open the project first.' } }
-        const site = `${ownerLogin.toLowerCase()}.github.io`
+        const site = `${siteLogin.toLowerCase()}.github.io`
         const id = startJob(slug, 'publish', undefined, async (c) => {
           const say = (text: string) => c.emit({ type: 'progress', event: { type: 'text', text } })
           const dir = path.join(d.root, 'pages')
           try { await fs.access(path.join(dir, '.git')); await git(dir, ['pull', '-q', '--ff-only'], opt) }
-          catch { await fs.rm(dir, { recursive: true, force: true }); await cloneWithRetry(d.root, ['-q', remote(ownerLogin, site), dir], site, opt) }
+          catch { await fs.rm(dir, { recursive: true, force: true }); await cloneWithRetry(d.root, ['-q', remote(siteLogin, site), dir], site, opt) }
           // Rule 48: each deploy replaces the whole site, so every published app is rebuilt with base './' and hash routing.
           const known = [...owners.keys()]
           const slugs = new Set(await listedPublished(data ?? undefined, known))
@@ -1294,12 +1309,12 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       m = p.match(/^\/projects\/([a-z0-9-]+)\/unpublish$/)
       if (method === 'POST' && m) {
         const slug = m[1]
-        if (!OWNER.test(ownerLogin)) return { status: 409, body: { error: 'Open rocket-data first.' } }
-        const site = `${ownerLogin.toLowerCase()}.github.io`
+        if (!OWNER.test(siteLogin)) return { status: 409, body: { error: 'Open rocket-data first.' } }
+        const site = `${siteLogin.toLowerCase()}.github.io`
         const id = startJob(slug, 'unpublish', undefined, async () => {
           const dir = path.join(d.root, 'pages')
           try { await fs.access(path.join(dir, '.git')); await git(dir, ['pull', '-q', '--ff-only'], opt) }
-          catch { await fs.rm(dir, { recursive: true, force: true }); await cloneWithRetry(d.root, ['-q', remote(ownerLogin, site), dir], site, opt) }
+          catch { await fs.rm(dir, { recursive: true, force: true }); await cloneWithRetry(d.root, ['-q', remote(siteLogin, site), dir], site, opt) }
           await fs.rm(path.join(dir, slug), { recursive: true, force: true })
           await git(dir, ['add', '-A'], opt)
           if (await git(dir, ['status', '--porcelain'], opt)) {

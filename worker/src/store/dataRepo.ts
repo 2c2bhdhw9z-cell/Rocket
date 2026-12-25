@@ -172,15 +172,16 @@ export class DataRepo {
     await fs.writeFile(full, JSON.stringify(value, null, 2) + '\n')
   }
 
-  /** Take the latest copy from GitHub (the phone also writes here). Re-applies anything not yet saved. */
-  async refresh() {
-    await this.queue.run(async () => {
+  /** Take the latest copy from GitHub (the phone also writes here). Re-applies anything not yet saved. Returns why it couldn't. */
+  async refresh(): Promise<Error | undefined> {
+    return this.queue.run(async () => {
       try {
         await this.g(['fetch', '-q', '--depth=1', 'origin'])
         const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
         await this.g(['reset', '-q', '--hard', `origin/${branch}`])
         for (const op of this.pending) await this.applyToDisk(op)
-      } catch { /* offline: keep the local copy */ }
+        return undefined
+      } catch (e) { return e as Error /* offline: keep the local copy */ }
     })
   }
 
