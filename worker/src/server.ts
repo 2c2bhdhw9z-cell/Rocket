@@ -1,6 +1,7 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
+import { pipeline } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { secretMatches } from './auth.js'
 import { scrub } from './security/scrub.js'
@@ -46,9 +47,10 @@ export interface ServerOptions {
 export function createServer(secrets: string | SecretStore, handlers: Handlers, opts: ServerOptions = {}) {
   const store = typeof secrets === 'string' ? fixedSecret(secrets) : secrets
   const sockets = new Set<WebSocket>()
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost')
+  const handle = async (req: http.IncomingMessage, res: http.ServerResponse) => {
     const send = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)) }
+    const url = URL.parse(req.url ?? '/', 'http://localhost')
+    if (!url) return send(400, { error: 'bad address' })
     if (opts.preview?.handles(req)) return opts.preview.serve(req, res)
     if (url.pathname === '/health') return send(200, { ok: true, version: VERSION, claimed: store.get() !== null })
     if (url.pathname === '/claim' && req.method === 'POST') {
@@ -79,7 +81,7 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers, 
           const st = await fsp.stat(f.path)
           res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(st.size),
             'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` })
-          fs.createReadStream(f.path).pipe(res)
+          pipeline(fs.createReadStream(f.path), res, () => { /* a failed read or a phone that left: the answer just ends */ })
         } catch { send(404, { error: 'That file is gone.' }) }
         return
       }
@@ -103,16 +105,32 @@ export function createServer(secrets: string | SecretStore, handlers: Handlers, 
       res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: (e as any)?.friendly ?? 'Something went wrong. Try again.', detail }))
     }
+  }
+  // One bad request only ever fails itself: an error nobody catches would stop this computer and every running job.
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((e) => {
+      console.error(`${req.method} request failed: ${scrub(String((e as Error)?.message ?? e)).slice(0, 300)}`)
+      if (res.headersSent || res.destroyed) { res.destroy(); return }
+      res.writeHead(500, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Something went wrong. Try again.' }))
+    })
   })
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (req, socket, head) => {
-    if (opts.preview?.upgrade(req, socket, head)) return
-    const secret = store.get()
-    if (secret === null || !secretMatches(req.headers['x-rocket-secret'], secret)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      sockets.add(ws)
-      ws.on('close', () => sockets.delete(ws))
-    })
+    socket.on('error', () => socket.destroy())
+    try {
+      if (opts.preview?.upgrade(req, socket, head)) return
+      const secret = store.get()
+      if (secret === null || !secretMatches(req.headers['x-rocket-secret'], secret)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        sockets.add(ws)
+        ws.on('error', () => ws.terminate())
+        ws.on('close', () => sockets.delete(ws))
+      })
+    } catch (e) {
+      console.error(`connection failed: ${scrub(String((e as Error)?.message ?? e)).slice(0, 300)}`)
+      socket.destroy()
+    }
   })
   return {
     server,
