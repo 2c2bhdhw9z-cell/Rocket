@@ -626,6 +626,13 @@ final class BuildComputer {
         runningJob = jobs
     }
 
+    /// The app was deleted: its run no longer shows, now or after a relaunch.
+    func forgetRun(_ slug: String) {
+        guard let job = runningJob[slug] else { return }
+        runningJob[slug] = nil; jobStarted[job] = nil; events[slug] = nil; jobTools[job] = nil; buildJobs.remove(job)
+        live.finish(job: job, ok: false, line: "Stopped")
+    }
+
     /// Signed out or wiped: nothing about past runs stays on the phone.
     func forgetRunning() {
         runningJob = [:]; jobStarted = [:]; events = [:]; jobTools = [:]; buildJobs = []

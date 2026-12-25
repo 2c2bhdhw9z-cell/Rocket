@@ -612,8 +612,10 @@ final class AppModel {
             if d.kind == "project" {
                 pendingDeletes.append(PendingDeletes.computerCopy(of: d))
                 projects.projects.removeAll { $0.slug == d.slug }
-                for id in d.chatIds { threads[id] = nil }
+                for id in Set(d.chatIds + [d.slug] + (chatLists[d.slug] ?? []).map(\.id)) { threads[id] = nil }
                 chatLists[d.slug] = nil
+                activeChat[d.slug] = nil
+                buildComputer.forgetRun(d.slug)
                 roadmaps[d.slug] = nil
                 canvases[d.slug] = nil
                 if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: login, name: d.repo, true) }
@@ -838,6 +840,8 @@ final class AppModel {
 
     /// Called by the build computer when a change finishes or fails.
     func finishChat(slug: String, event: WorkerEvent) {
+        // A run ended by deleting its app: its chat must not come back on this phone.
+        if pendingDeletes.contains(where: { $0.slug == slug && $0.kind == PendingDeletes.computer }) { return }
         let key = event.threadId ?? jobThreads.removeValue(forKey: event.jobId) ?? chatKey(slug)
         jobThreads[event.jobId] = nil
         var list = threads[key] ?? []
