@@ -44,6 +44,9 @@ describe('the phone comes back after the app was closed mid-run (19 Dec: the cha
     expect((await t.call('GET', '/jobs')).body.jobs).toEqual([])
     expect((await t.call('POST', '/diagnostics', { reports: ['{"crashDiagnostics":[]}'] })).body.saved).toBe(1)
     expect(fs.readdirSync(path.join(t.root, 'bc', 'diagnostics')).length).toBe(1)
+    // Delete all my data takes the crash reports too.
+    expect((await t.call('POST', '/data/wipe', { confirm: 'DELETE' })).status).toBe(200)
+    expect(fs.existsSync(path.join(t.root, 'bc', 'diagnostics'))).toBe(false)
     t.close()
   })
 })

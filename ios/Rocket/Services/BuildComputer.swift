@@ -72,7 +72,7 @@ final class BuildComputer {
             // The screenshot run shows a build without a Lock Screen card or a notification prompt.
             guard !LaunchOptions.demo else { return }
             for (slug, job) in runningJob where oldValue[slug] != job {
-                live.start(job: job, slug: slug, project: projectName?(slug) ?? slug)
+                live.start(job: job, slug: slug, project: projectName?(slug) ?? slug, since: jobStarted[job])
                 Notifier.shared.askOnce()
             }
         }
@@ -621,17 +621,24 @@ final class BuildComputer {
         let jobs = UserDefaults.standard.dictionary(forKey: "bc.runningJob") as? [String: String] ?? [:]
         let started = (UserDefaults.standard.dictionary(forKey: "bc.jobStarted") as? [String: Double] ?? [:]).mapValues { Date(timeIntervalSince1970: $0) }
         jobStarted = started.filter { jobs.values.contains($0.key) }
+        // Lock Screen cards of runs that aren't going any more would stay on "Building" for hours.
+        live.endLeftovers(except: Set(jobs.keys))
         runningJob = jobs
+    }
+
+    /// Signed out or wiped: nothing about past runs stays on the phone.
+    func forgetRunning() {
+        runningJob = [:]; jobStarted = [:]; events = [:]; jobTools = [:]; buildJobs = []
+        live.endLeftovers(except: [])
     }
 
     /// What Rocket's computer is working on right now, so a run started before the app was closed shows again.
     func syncRunning(_ app: AppModel) async {
-        guard isReady, let r = try? await call("GET", "/jobs"), let list = r["jobs"] as? [[String: Any]] else { return }
-        for j in list {
-            guard let id = j["id"] as? String, let slug = j["slug"] as? String, runningJob[slug] == nil else { continue }
-            if let at = j["startedAt"] as? Double { jobStarted[id] = Date(timeIntervalSince1970: at / 1000) }
-            if let thread = j["threadId"] as? String { app.jobThreads[id] = thread }
-            track(id, for: slug)
+        guard isReady, let r = try? await call("GET", "/jobs") else { return }
+        for run in LiveRun.list(r["jobs"]) where runningJob[run.slug] == nil && !endedJobs.contains(run.id) {
+            if let at = run.startedAt { jobStarted[run.id] = at }
+            if let thread = run.threadId { app.jobThreads[run.id] = thread }
+            track(run.id, for: run.slug, building: run.building)
         }
         await catchUp(app)
     }
@@ -653,14 +660,38 @@ final class BuildComputer {
             do { r = try await call("GET", "/jobs/\(job)") }
             catch let f as FriendlyError where f.detail.contains("HTTP 404") {
                 // The computer restarted (an update) and forgot the run: its reply, if any, is in the saved chat.
-                if runningJob[slug] == job { runningJob[slug] = nil; events[slug]?.removeAll { $0.jobId == job }; live.finish(job: job, ok: true, line: "Finished") }
-                await app.loadThread(slug)
+                let chat = app.jobThreads[job] ?? app.chatKey(slug)
+                let read = await app.loadThread(slug, chat: chat)
+                guard runningJob[slug] == job else { continue }
+                if read, app.threads[chat]?.last?.role == .owner {
+                    // It never answered: say so (with Try again) instead of going quiet.
+                    let end: [String: Any] = ["slug": slug, "jobId": job, "threadId": chat, "type": "failed",
+                                              "message": "Rocket's computer restarted before this was finished. Try again to carry on."]
+                    if let d = try? JSONSerialization.data(withJSONObject: end) { handle(String(decoding: d, as: UTF8.self), app) }
+                } else {
+                    runningJob[slug] = nil
+                    jobStarted[job] = nil
+                    buildJobs.remove(job)
+                    app.jobThreads[job] = nil
+                    events[slug]?.removeAll { $0.jobId == job }
+                    live.finish(job: job, ok: true, line: "Finished")
+                }
                 continue
             } catch { continue }
             let status = r["status"] as? String ?? ""
             // Still working: show every step it took while the phone wasn't listening.
             if !["done", "failed", "stopped"].contains(status) {
-                if let steps = ChatStep.list(r["steps"]), runningJob[slug] == job { replaceLiveSteps(slug: slug, job: job, steps: steps) }
+                guard runningJob[slug] == job else { continue }
+                if let steps = ChatStep.list(r["steps"]) { replaceLiveSteps(slug: slug, job: job, steps: steps) }
+                // A question asked while the app was closed gets its Approve card back.
+                if case .waiting(let rid, let hash, let action, _) = CheckIn.read(r),
+                   !(events[slug] ?? []).contains(where: { $0.type == "needs_answer" && $0.requestId == rid }) {
+                    var ev = WorkerEvent(type: "needs_answer", text: "Wants to \(action)", jobId: job)
+                    ev.requestId = rid
+                    ev.actionHash = hash
+                    events[slug, default: []].append(ev)
+                    live.update(job: job, line: ev.text, needsYou: true)
+                }
                 continue
             }
             guard runningJob[slug] == job else { continue }

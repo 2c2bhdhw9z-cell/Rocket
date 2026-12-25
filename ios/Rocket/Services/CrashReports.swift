@@ -39,9 +39,17 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendab
     /// Sends what's waiting to Rocket's computer; kept for next time if that fails.
     @MainActor
     func send(_ bc: BuildComputer) async {
-        lock.lock(); let all = waitingUnlocked(); lock.unlock()
+        let all = lock.withLock { waitingUnlocked() }
         guard !all.isEmpty, bc.isReady else { return }
         guard (try? await bc.call("POST", "/diagnostics", ["reports": all])) != nil else { return }
-        lock.lock(); try? FileManager.default.removeItem(at: url); lock.unlock()
+        // Only what was sent goes: a report that arrived meanwhile waits for next time.
+        lock.withLock {
+            let left = waitingUnlocked().filter { !all.contains($0) }
+            if left.isEmpty { try? FileManager.default.removeItem(at: url) }
+            else { try? JSONEncoder().encode(left).write(to: url, options: .atomic) }
+        }
     }
+
+    /// Delete all my data.
+    func clear() { lock.withLock { try? FileManager.default.removeItem(at: url) } }
 }

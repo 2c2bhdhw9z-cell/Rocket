@@ -42,7 +42,8 @@ final class AppModel {
     var deletedChatIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "deletedChatIds") ?? []) {
         didSet { UserDefaults.standard.set(Array(deletedChatIds), forKey: "deletedChatIds") }
     }
-    var jobThreads: [String: String] = [:]        // job id -> the chat it answers in
+    /// job id -> the chat it answers in (kept on the phone with the running jobs)
+    var jobThreads: [String: String] = [:] { didSet { if !demo { UserDefaults.standard.set(jobThreads, forKey: "bc.jobThreads") } } }
     var published: [String: URL] = [:]            // slug -> its web address on GitHub Pages
     /// What Rocket recorded spending this month, kept across launches. It used to start at zero on every launch (every
     /// new install), so the daily balance check blamed "something else" for Rocket's own spending.
@@ -427,6 +428,8 @@ final class AppModel {
         signedInProblem = nil
         saveCache()
         projects = ProjectsIndex()
+        // The chats leave this phone too (Rocket's computer and GitHub have them), so another account never sees them.
+        forgetChats()
         phase = .signIn
     }
 
@@ -947,8 +950,16 @@ final class AppModel {
         try? ctx.save()
     }
 
-    func clearCache() {
+    /// Chats and running jobs leave this phone: memory first, because changing them schedules a save.
+    func forgetChats() {
+        threads = [:]; chatLists = [:]; activeChat = [:]; jobThreads = [:]
+        buildComputer.forgetRunning()
         ChatStore.shared.clear()
+    }
+
+    func clearCache() {
+        forgetChats()
+        CrashReports.shared.clear()
         guard let ctx = modelContext else { return }
         for e in (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? [] { ctx.delete(e) }
         try? ctx.save()
@@ -960,7 +971,14 @@ final class AppModel {
             threads = snap.threads
             activeChat = snap.activeChat
         }
-        if !demo { buildComputer.restoreRunning() }
+        // After the projects are read, so the Lock Screen card has the project's name.
+        defer {
+            if !demo {
+                buildComputer.restoreRunning()
+                let kept = UserDefaults.standard.dictionary(forKey: "bc.jobThreads") as? [String: String] ?? [:]
+                jobThreads = kept.filter { buildComputer.runningJob.values.contains($0.key) }
+            }
+        }
         guard let ctx = modelContext else { return }
         let all = (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? []
         for e in all {

@@ -260,7 +260,8 @@ public enum ChatMerge {
         let ids = Set(saved.map(\.id))
         let texts = Set(saved.filter { !hidden.contains($0.id) }.map(\.text))
         let after = saved.last?.createdAt ?? .distantPast
-        return saved + local.filter { !ids.contains($0.id) && !texts.contains($0.text) && $0.createdAt > after }
+        // Same second counts as after: times are kept in whole seconds once a chat has been saved on the phone.
+        return saved + local.filter { !ids.contains($0.id) && !texts.contains($0.text) && $0.createdAt >= after }
     }
 }
 

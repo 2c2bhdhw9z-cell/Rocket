@@ -986,7 +986,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (b.confirm !== 'DELETE') return { status: 400, body: { error: 'bad request' } }
         if ([...jobs.values()].some((j) => j.status === 'running' || j.status === 'queued')) return { status: 409, body: { error: 'Rocket is working on something. Stop it first, then try again.' } }
         for (const slug of await fs.readdir(path.join(d.root, 'projects')).catch(() => [] as string[])) await d.previews?.pause(slug).catch(() => undefined)
-        for (const sub of ['projects', 'work', 'rocket-data', 'files', 'canvas-files']) await fs.rm(path.join(d.root, sub), { recursive: true, force: true })
+        for (const sub of ['projects', 'work', 'rocket-data', 'files', 'canvas-files', 'diagnostics']) await fs.rm(path.join(d.root, sub), { recursive: true, force: true })
         await fs.rm(ownersFile, { force: true })
         owners.clear()
         data = null

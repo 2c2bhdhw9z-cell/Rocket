@@ -66,6 +66,37 @@ final class FlyConnectorsTests: XCTestCase {
         XCTAssertEqual(lines.first?.files?.first?.name, "Orbitra.ipa")
     }
 
+    func testAMessageFromTheSameSecondAsTheLastReplyIsKept() {
+        // Restored from the phone's file, times are whole seconds: a message sent right after a reply has the same one.
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let saved = [ChatMessage(id: "r1", threadId: "x", parentId: nil, role: .assistant, provenance: .agent, text: "Done", createdAt: t0)]
+        let local = saved + [ChatMessage(id: "o2", threadId: "x", parentId: "r1", role: .owner, provenance: .owner, text: "next", createdAt: t0)]
+        XCTAssertEqual(ChatMerge.merge(saved: saved, local: local).map(\.id), ["r1", "o2"])
+    }
+
+    func testChatFromRocketsComputerIsReadOnceEach() throws {
+        let row = #"{"id":"m1","thread_id":"x","parent_id":null,"role":"owner","provenance":"owner","text":"build it","commit_sha":null,"created_at":"2026-12-19T21:00:00Z"}"#
+        let body = try JSONSerialization.jsonObject(with: Data("[\(row),\(row),{\"odd\":1},7]".utf8)) as? [Any]
+        let lines = ChatLines.parse(rows: body ?? [], threadId: "x")
+        XCTAssertEqual(lines.map(\.id), ["m1"])
+        XCTAssertEqual(lines.first?.text, "build it")
+    }
+
+    func testChatsKeptOnThePhoneComeBackTheSame() throws {
+        // Project slugs and chat ids are dictionary keys: they must survive the file unchanged.
+        let m = ChatMessage(id: "a", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent, text: "hi", commitSha: "abc",
+                            createdAt: Date(timeIntervalSince1970: 1000), steps: [ChatStep(kind: "tool", name: "bash", ok: true)], workedMs: 5)
+        let kept = ["club-scores": [m], "3F2A-chatId": [m]]
+        XCTAssertEqual(try JSONCoding.decoder.decode([String: [ChatMessage]].self, from: JSONCoding.encoder.encode(kept)), kept)
+    }
+
+    func testRunsPickedUpAfterTheAppWasClosed() throws {
+        let json = #"[{"id":"j1","slug":"demo","kind":"quick","threadId":"c1","startedAt":1766181600000},{"id":"j2","slug":"_intelligence","kind":"intelligence"},{"id":"j3","slug":"demo","kind":"skill_draft"},{"id":"j4","slug":"shop","kind":"build_all","threadId":null,"startedAt":null}]"#
+        let runs = LiveRun.list(try JSONSerialization.jsonObject(with: Data(json.utf8)))
+        XCTAssertEqual(runs, [LiveRun(id: "j1", slug: "demo", threadId: "c1", startedAt: Date(timeIntervalSince1970: 1_766_181_600), building: false),
+                              LiveRun(id: "j4", slug: "shop", threadId: nil, startedAt: nil, building: true)])
+    }
+
     func testPricesThatArentNumbersAreDropped() {
         let m = ModelCatalog.parse(Data(#"{"data":[{"id":"x","pricing":{"prompt":"nan","completion":"inf"}},{"id":"y","pricing":{"prompt":"0.000001","completion":"0.000002"}}]}"#.utf8))
         XCTAssertNil(m.first { $0.id == "x" }?.price.flatMap { $0.input.isFinite ? nil : $0 })

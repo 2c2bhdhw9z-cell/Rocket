@@ -69,11 +69,11 @@ extension AppModel {
     func wipePhone() {
         for c in settings.connections { Keychain.set(nil, account: "ai.\(c.id)") }
         Keychain.wipeAll()
-        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         clearCache()
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         token = nil; user = nil
         projects = ProjectsIndex(); settings = Settings()
-        roadmaps = [:]; threads = [:]; chatLists = [:]
+        roadmaps = [:]
         phase = .signIn
     }
 }

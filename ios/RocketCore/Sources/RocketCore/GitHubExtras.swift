@@ -179,4 +179,13 @@ public enum ChatLines {
             return m
         }
     }
+
+    /// The same lines as Rocket's computer sends them (GET /threads/:id, already read as JSON), each message once.
+    public static func parse(rows: [Any], threadId: String) -> [ChatMessage] {
+        let lines = rows.compactMap { row in
+            JSONSerialization.isValidJSONObject(row) ? (try? JSONSerialization.data(withJSONObject: row)).map { String(decoding: $0, as: UTF8.self) } : nil
+        }
+        var seen = Set<String>()
+        return parse(Data(lines.joined(separator: "\n").utf8), threadId: threadId).filter { seen.insert($0.id).inserted }
+    }
 }

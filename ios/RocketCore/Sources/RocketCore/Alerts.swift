@@ -71,6 +71,29 @@ public enum CheckIn: Equatable, Sendable {
     }
 }
 
+/// A run still going on Rocket's computer (GET /jobs), picked up again after the app was closed.
+public struct LiveRun: Equatable, Sendable {
+    public var id: String
+    public var slug: String
+    public var threadId: String?
+    public var startedAt: Date?
+    /// It builds by its nature (a milestone, publishing), so it shows "Building" from the start.
+    public var building: Bool
+
+    /// Only runs that show in a project's chat: not page watching ("_…"), a skill draft (its own screen waits for it)
+    /// or the daily helpers (quiet by design).
+    public static func list(_ any: Any?) -> [LiveRun] {
+        ((any as? [[String: Any]]) ?? []).compactMap { j in
+            guard let id = j["id"] as? String, let slug = j["slug"] as? String, !slug.hasPrefix("_") else { return nil }
+            let kind = j["kind"] as? String ?? ""
+            guard kind != "skill_draft", kind != "helpers" else { return nil }
+            return LiveRun(id: id, slug: slug, threadId: j["threadId"] as? String,
+                           startedAt: (j["startedAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) },
+                           building: ["publish", "retest", "next_step", "build_all"].contains(kind))
+        }
+    }
+}
+
 /// "Paused: this run's spending limit reached" → Carry on. What to resume.
 public enum CapPause {
     /// A guided run (next step / Build All) resumes from its saved step; a chat carries on with a short note.

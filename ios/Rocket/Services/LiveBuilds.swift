@@ -16,12 +16,29 @@ final class LiveBuilds {
     /// iOS ended or the owner swiped away the card while the build still runs (job, slug).
     var onEndedEarly: ((String, String) -> Void)?
 
-    func start(job: String, slug: String, project: String) {
+    /// Cards still showing "Building" that this launch of the app hasn't taken over (iOS keeps them when the app dies).
+    private var leftovers: [Activity<BuildActivityAttributes>] {
+        let mine = Set(activities.values.map(\.id))
+        return Activity<BuildActivityAttributes>.activities.filter {
+            !mine.contains($0.id) && !$0.content.state.finished && $0.activityState != .ended && $0.activityState != .dismissed
+        }
+    }
+
+    /// Ends the cards of runs that are over (all but these projects').
+    func endLeftovers(except slugs: Set<String>) {
+        for a in leftovers where !slugs.contains(a.attributes.slug) {
+            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+
+    func start(job: String, slug: String, project: String, since: Date? = nil) {
         guard allowed, activities[job] == nil else { return }
-        let state = BuildActivityAttributes.ContentState(phase: "Building", line: "Starting…", startedAt: Date(), finished: false)
+        let state = BuildActivityAttributes.ContentState(phase: "Building", line: "Starting…", startedAt: since ?? Date(), finished: false)
         do {
-            let a = try Activity.request(attributes: BuildActivityAttributes(projectName: project, slug: slug),
-                                         content: .init(state: state, staleDate: Date().addingTimeInterval(30 * 60)))
+            // The card from before the app was closed carries on, instead of a second one beside it.
+            let a = try leftovers.first { $0.attributes.slug == slug }
+                ?? Activity.request(attributes: BuildActivityAttributes(projectName: project, slug: slug),
+                                    content: .init(state: state, staleDate: Date().addingTimeInterval(30 * 60)))
             activities[job] = a
             // The build never stops because the banner did: Rocket only says so, with Stop build / Keep going.
             Task { [weak self] in
