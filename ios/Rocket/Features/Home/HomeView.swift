@@ -133,22 +133,13 @@ struct HomeView: View {
         let photos = attachments.photos, files = attachments.files
         // Plan Mode switched on here (the meter beside Send) carries over to the new app's chat.
         let plan = model.planMode[AppModel.newAppKey] == true
-        if let p = await model.createProject(name: HomeView.name(from: text), mode: .quick, firstMessage: model.demo ? text : nil) {
+        if let p = await model.startApp(from: text, files: files.map(\.name)) {
             prompt = ""
             attachments = []
             if plan { model.setPlanMode(true, for: p.slug); model.setPlanMode(false, for: AppModel.newAppKey) }
             path.append(p)
             if !model.demo { Task { await model.sendChat(text, slug: p.slug, milestoneId: nil, images: photos, files: files, planOnly: plan) } }
         }
-    }
-
-    /// A short project name from the first words of the request; rename any time.
-    static func name(from text: String) -> String {
-        let stop: Set<String> = ["a", "an", "the", "make", "build", "create", "me", "app", "for", "my", "to", "that", "i", "want", "please"]
-        let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
-        let keep = words.filter { !stop.contains($0.lowercased()) }.prefix(3)
-        let name = (keep.isEmpty ? words.prefix(3) : keep).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
-        return name.isEmpty ? "New app" : name
     }
 
     private func openDemoScreen() {
@@ -384,7 +375,7 @@ struct ImportSheet: View {
             }
             if f.data.count > 100 * 1024 * 1024 { model.problem = FriendlyError("That ZIP is over 100 MB.", action: "OK"); return }
             zip = (f.name, f.data)
-            if name.isEmpty { name = ((f.name as NSString).deletingPathExtension).replacingOccurrences(of: "-", with: " ").capitalized }
+            if name.isEmpty { name = Naming.fromFile((f.name as NSString).deletingPathExtension) }
         }
     }
 
@@ -399,7 +390,7 @@ struct ImportSheet: View {
     private var finalName: String {
         let n = name.trimmingCharacters(in: .whitespaces)
         if !n.isEmpty { return n }
-        return url.split(separator: "/").last.map { String($0).replacingOccurrences(of: ".git", with: "") } ?? "Imported app"
+        return Naming.fromFile(url.split(separator: "/").last.map(String.init) ?? "")
     }
 
     private var ready: Bool {

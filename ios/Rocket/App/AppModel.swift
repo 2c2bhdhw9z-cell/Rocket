@@ -45,6 +45,15 @@ final class AppModel {
     }
     /// job id -> the chat it answers in (kept on the phone with the running jobs)
     var jobThreads: [String: String] = [:] { didSet { if !demo { UserDefaults.standard.set(jobThreads, forKey: "bc.jobThreads") } } }
+    /// Chats being named right now, and how many of the owner's messages each had when the AI last named it.
+    @ObservationIgnored var namingNow: Set<String> = []
+    @ObservationIgnored var namesAsked: [String: Int] = UserDefaults.standard.dictionary(forKey: "namesAsked") as? [String: Int] ?? [:] {
+        didSet { if !demo { UserDefaults.standard.set(namesAsked, forKey: "namesAsked") } }
+    }
+    /// Apps from before build 209 whose name isn't the first words of their request (looked at once).
+    @ObservationIgnored var namesChecked: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "namesChecked") ?? []) {
+        didSet { if !demo { UserDefaults.standard.set(Array(namesChecked), forKey: "namesChecked") } }
+    }
     var published: [String: URL] = [:]            // slug -> its web address on GitHub Pages
     /// What Rocket recorded spending this month, kept across launches. It used to start at zero on every launch (every
     /// new install), so the daily balance check blamed "something else" for Rocket's own spending.
@@ -603,13 +612,14 @@ final class AppModel {
 
     // MARK: Projects
 
-    func createProject(name: String, mode: BuildMode, firstMessage: String?) async -> Project? {
+    /// `nameSource`: the owner typed or chose it, unless it's one Rocket made up.
+    func createProject(name: String, mode: BuildMode, nameSource: NameSource = .owner, firstMessage: String?) async -> Project? {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
         busy = true
         defer { busy = false }
         if demo {
-            var p = Project(slug: Slug.make(clean), name: clean, repo: Slug.repoName(for: Slug.make(clean)))
+            var p = Project(slug: Slug.make(clean), name: clean, repo: Slug.repoName(for: Slug.make(clean)), nameSource: nameSource)
             p.mode = mode
             projects.projects.append(p)
             if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
@@ -617,16 +627,8 @@ final class AppModel {
         }
         guard let repo = dataRepo else { return nil }
         do {
-            var p = try await repo.createProject(name: clean)
-            if mode != p.mode {
-                p.mode = mode
-                let slug = p.slug
-                projects = try await repo.updateProjects("rocket: mode for \(slug)") { idx in
-                    if let i = idx.projects.firstIndex(where: { $0.slug == slug }) { idx.projects[i].mode = mode }
-                }
-            } else {
-                projects = try await repo.projects()
-            }
+            let p = try await repo.createProject(name: clean, mode: mode, nameSource: nameSource)
+            projects = try await repo.projects()
             hidePending()
             if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
             saveCache()
@@ -666,7 +668,8 @@ final class AppModel {
     func rename(_ p: Project, to name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { return }
-        mutateProject(p.slug, "rocket: rename \(p.slug)") { $0.name = n }
+        mutateProject(p.slug, "rocket: rename \(p.slug)") { $0.name = n; $0.nameSource = NameSource.owner.rawValue }
+        buildComputer.live.rename(p.slug, to: n)
     }
 
     func setMode(_ p: Project, _ m: BuildMode) { mutateProject(p.slug, "rocket: mode \(p.slug)") { $0.mode = m } }
@@ -812,13 +815,14 @@ final class AppModel {
         var list = chats(slug)
         guard let i = list.firstIndex(where: { $0.id == id }) else { return }
         list[i].title = n
+        list[i].titleSource = NameSource.owner.rawValue
         chatLists[slug] = list
         guard !demo, let repo = dataRepo else { return }
         let all = list
         Task {
             do {
                 try await repo.updateChats(slug, "rocket: rename chat \(id)") { f in
-                    if let j = f.chats.firstIndex(where: { $0.id == id }) { f.chats[j].title = n } else if let c = all.first(where: { $0.id == id }) { f.chats.append(c) }
+                    if let j = f.chats.firstIndex(where: { $0.id == id }) { f.chats[j].title = n; f.chats[j].titleSource = NameSource.owner.rawValue } else if let c = all.first(where: { $0.id == id }) { f.chats.append(c) }
                 }
             } catch { show(error) }
         }
@@ -856,7 +860,7 @@ final class AppModel {
         let id = UUID().uuidString.lowercased()
         activeChat[slug] = id
         var list = chats(slug)
-        list.append(ChatThread(id: id, projectSlug: slug, title: "New chat"))
+        list.append(ChatThread(id: id, projectSlug: slug, title: Naming.newChat, titleSource: .draft))
         chatLists[slug] = list
         threads[id] = []
         return id
@@ -870,7 +874,7 @@ final class AppModel {
         let gone = PendingDeletes.hiddenChats(pendingDeletes).union(deletedChatIds)
         if let list = chatLists[slug] { return list.filter { !gone.contains($0.id) } }
         if deletedChatIds.contains(slug) { return [] }
-        return [ChatThread(id: slug, projectSlug: slug, title: "First chat")]
+        return [ChatThread(id: slug, projectSlug: slug, title: Naming.firstChat)]
     }
     func currentChat(_ slug: String) -> ChatThread? { chats(slug).first { $0.id == chatKey(slug) } }
 
@@ -962,6 +966,7 @@ final class AppModel {
             if !send.images.isEmpty { body["images"] = send.images.map { ["mime": "image/jpeg", "b64": $0.base64EncodedString()] } }
             if !send.files.isEmpty { body["files"] = send.files.map { ["name": $0.name, "b64": $0.data.base64EncodedString()] } }
             addBuilder(slug, to: &body)
+            Task { await self.nameThings(slug, chat: key) }
             let r = try await bc.call("POST", "/quick-build", body)
             if let job = r["jobId"] as? String { jobThreads[job] = key; bc.track(job, for: slug) }
         } catch {
@@ -1068,6 +1073,7 @@ final class AppModel {
         let use = choice?.modelId ?? id
         guard var m = modelPayload(use) else { return }
         if let e = choice?.effort { m["effort"] = e }
+        if let e = Thinking.lightest(for: use, catalog: buildComputer.models.map(\.id), listed: buildComputer.models.effortTable) { m["lightEffort"] = e }
         // A model from a provider connected through Fly.io goes by that provider's own id. With no price listed, it
         // counts as free here rather than at a made-up price (its own site shows what it cost).
         if let f = FlyModels.split(use) {

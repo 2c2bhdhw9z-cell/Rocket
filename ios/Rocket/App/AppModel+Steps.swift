@@ -125,6 +125,7 @@ extension AppModel {
                 buildComputer.track(job, for: slug, building: builds)
             }
             lastJobs[slug] = PausedRun(path: path, extra: extra)
+            if path == "/plan", say != nil { Task { await self.nameThings(slug, chat: self.chatKey(slug)) } }
             return true
         } catch { show(error); return false }
     }
@@ -342,19 +343,27 @@ extension AppModel {
 
     /// The chosen model writes a one-or-two-sentence summary of what was just added (skipped when the
     /// build computer isn't up: summaries are a nicety, never a reason to start it).
-    func summarizeCanvas(_ slug: String, id: String, text: String? = nil, data: Data? = nil) async {
+    /// `instead`: the stand-in title of a note nobody named, so the AI names it too (unless it was renamed meanwhile).
+    func summarizeCanvas(_ slug: String, id: String, text: String? = nil, data: Data? = nil, instead: String? = nil) async {
         guard !demo, bcReady else { return }
         var body: [String: Any] = ["slug": slug, "id": id, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
         addBuilder(slug, to: &body)
         if let text { body["text"] = String(text.prefix(30_000)) }
         if let data, data.count < 3_000_000 { body["b64"] = data.base64EncodedString() }
-        if (try? await buildComputer.call("POST", "/canvas/summarize", body))?["summary"] is String { await loadCanvas(slug) }
+        if instead != nil { body["name"] = true }
+        let r = try? await buildComputer.call("POST", "/canvas/summarize", body)
+        if r?["summary"] is String { await loadCanvas(slug) }
+        if let instead, let name = r?["name"] as? String {
+            updateCanvas(slug, "rocket: name canvas note") { c in
+                if let i = c.items.firstIndex(where: { $0.id == id && $0.title == instead }) { c.items[i].title = name }
+            }
+        }
     }
 
     func addNote(_ slug: String, title: String, text: String) {
         let (x, y) = (canvases[slug] ?? RocketCore.Canvas()).nextSpot()
-        let item = CanvasItem(kind: .note, title: title.isEmpty ? "Note" : title, x: x, y: y, addedBy: .owner, text: text)
-        updateCanvas(slug, "rocket: canvas note", after: { [weak self] in await self?.summarizeCanvas(slug, id: item.id, text: text) }) { c in
+        let item = CanvasItem(kind: .note, title: title.isEmpty ? Naming.note : title, x: x, y: y, addedBy: .owner, text: text)
+        updateCanvas(slug, "rocket: canvas note", after: { [weak self] in await self?.summarizeCanvas(slug, id: item.id, text: text, instead: title.isEmpty ? Naming.note : nil) }) { c in
             if !c.items.contains(where: { $0.id == item.id }) { c.items.append(item) }
         }
     }
@@ -464,7 +473,7 @@ extension AppModel {
             try await ensureOpen(slug)
             let r = try await buildComputer.call("POST", "/projects/\(slug)/export")
             guard let b64 = r["b64"] as? String, let data = Data(base64Encoded: b64) else { throw FriendlyError("The ZIP didn't arrive.") }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(r["name"] as? String ?? "\(slug).zip")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent((project(slug)?.name ?? slug).replacingOccurrences(of: "/", with: "-") + ".zip")
             try data.write(to: url)
             return url
         } catch { show(error); return nil }
@@ -539,9 +548,9 @@ extension AppModel {
             // The chat on screen can be so new that rocket-data doesn't list it yet: it stays in the list.
             if let open = activeChat[slug], !list.contains(where: { $0.id == open }), !gone.contains(open), !deletedChatIds.contains(open),
                threads[open]?.isEmpty == false {
-                list.append(chatLists[slug]?.first { $0.id == open } ?? ChatThread(id: open, projectSlug: slug, title: "New chat"))
+                list.append(chatLists[slug]?.first { $0.id == open } ?? ChatThread(id: open, projectSlug: slug, title: Naming.newChat))
             }
-            chatLists[slug] = list
+            chatLists[slug] = list.keepingNames(of: chatLists[slug] ?? [])
             deletedChatIds.formUnion(gone)
         }
         let key = chat ?? chatKey(slug)

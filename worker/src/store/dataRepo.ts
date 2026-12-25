@@ -5,6 +5,7 @@ import { scrub } from '../security/scrub.js'
 import { WriteQueue } from './writeQueue.js'
 import { applyRoadmapOps, type RoadmapOp } from '../features/roadmap.js'
 import { applyCanvasOps, type CanvasOp } from '../features/canvas.js'
+import { applyChatOps, type ChatOp, type ChatsFile } from '../features/chats.js'
 
 /**
  * rocket-data on the build computer (rule 43): append-only files saved with the git CLI.
@@ -20,6 +21,8 @@ export type Op =
   | { kind: 'roadmap'; slug: string; ops: RoadmapOp[] }
   /** Canvas changes re-applied to the newest canvas.json (never a whole stale copy). */
   | { kind: 'canvas'; slug: string; ops: CanvasOp[] }
+  /** Chat list changes re-applied to the newest chats.json, so a name the owner typed on the phone is never put back. */
+  | { kind: 'chats'; slug: string; ops: ChatOp[] }
   | { kind: 'json_patch'; file: string; merge: Record<string, unknown> }
 
 export const ROLL_BYTES = 512 * 1024
@@ -72,7 +75,7 @@ export class DataRepo {
     const gone = await this.deletedIds()
     if (!gone.projects.size && !gone.chats.size) return false
     if (op.kind === 'add_message') return gone.chats.has(op.threadId)
-    if (op.kind === 'roadmap' || op.kind === 'canvas') return gone.projects.has(op.slug)
+    if (op.kind === 'roadmap' || op.kind === 'canvas' || op.kind === 'chats') return gone.projects.has(op.slug)
     if (op.kind === 'write_json' || op.kind === 'json_patch' || op.kind === 'write_bytes') {
       const m = /^projects\/([^/]+)\//.exec(op.file) ?? /^threads\/([^/]+)\//.exec(op.file)
       if (!m) return false
@@ -113,6 +116,12 @@ export class DataRepo {
       case 'canvas': {
         const file = `projects/${op.slug}/canvas.json`
         await this.writeFile(file, applyCanvasOps(await this.readJson(file, { items: [] }), op.ops))
+        break
+      }
+      case 'chats': {
+        const file = `projects/${op.slug}/chats.json`
+        const gone = (await this.deletedIds()).chats
+        await this.writeFile(file, applyChatOps(await this.readJson<ChatsFile>(file, { chats: [] }), op.slug, op.ops.filter((o) => !gone.has(o.id))))
         break
       }
       case 'json_patch': {

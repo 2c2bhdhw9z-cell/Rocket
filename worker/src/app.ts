@@ -35,7 +35,8 @@ import { matchRepos, parseRepoList } from './features/repos.js'
 import { exportZip, unpackZip, cloneForImport, commitImport, neutralise, type Unpacked } from './features/zip.js'
 import { scrub, isSecretFile } from './security/scrub.js'
 import { safeProjectPath } from './security/paths.js'
-import { withMain, titleFor, cleanHistory, forkBranch, FORK_BRANCH, type ChatsFile, type ChatEntry } from './features/chats.js'
+import { withMain, titleFor, cleanHistory, forkBranch, FORK_BRANCH, type ChatsFile, type ChatEntry, type ChatOp } from './features/chats.js'
+import { ask, cleanName as nameFrom, namingText, parseNames, splitNote, versionText, NAME_SYSTEM, NOTE_NAME_LINE, VERSION_SYSTEM, type NameMessage } from './features/naming.js'
 import { compact } from './ai/harness.js'
 import { estimateTokens } from './ai/compaction.js'
 import { setLinks, pending, writeNotes, WATCH_DIR, type WatchLink, type PageChange, type Notes } from './features/intelligence.js'
@@ -135,6 +136,8 @@ export interface AppDeps {
   repoListWaitMs?: number
   /** How long deleting a project waits for its running job to stop. */
   eraseWaitMs?: number
+  /** How long a saved change waits for its name. */
+  nameWaitMs?: number
   /** Tests: what the phone would fetch for web_search and web_open. */
   webFetch?: (url: string) => Promise<FetchedPage | string>
   makeModel?: (c: Connection, id: string, price: Price, context?: number, effort?: Effort) => ModelClient
@@ -208,7 +211,8 @@ interface AiRequest {
   /** Plan Mode: a plan only, no changes (the owner taps Implement next). */
   planOnly?: boolean
   /** effort: OpenAI `reasoning_effort` or Claude `output_config.effort`; the phone only sends a level the model takes. */
-  model?: { id: string; name?: string; price?: Price; context?: number; effort?: string }; cheap?: { id: string; name?: string; price?: Price; context?: number }
+  /** lightEffort: the model's lowest level, for small jobs like naming. */
+  model?: { id: string; name?: string; price?: Price; context?: number; effort?: string; lightEffort?: string }; cheap?: { id: string; name?: string; price?: Price; context?: number }
   /** The planning model (plans, roadmaps, Guided documents); the builder when not set. */
   planner?: { id: string; name?: string; price?: Price; context?: number; connection?: Connection }
   /** The backup AI connection and its model, used when the main one has a service problem. */
@@ -641,6 +645,22 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     return { model, cheap }
   }
 
+  /** The owner's model for a small job like naming: its lightest thinking, and none of the chat's identity lines (they'd end up in the name). */
+  function lightModel(b: AiRequest): ModelClient {
+    const conn: Connection = b.connection ?? ONEPROVIDER_ANTHROPIC
+    const main = makeModel(conn, b.model?.id ?? 'claude-sonnet-5', b.model?.price ?? UNKNOWN_PRICE, b.model?.context, effortFor(conn, b.model?.lightEffort))
+    const backup = b.backup ? makeModel(b.backup.connection, b.backup.model.id, b.backup.model.price ?? UNKNOWN_PRICE, b.backup.model.context) : undefined
+    return withBackup(main, backup)
+  }
+
+  /** One naming question, with its cost in the ledger. A name is a nicety: undefined when it can't be had, never an error. */
+  async function askForName(b: AiRequest, budget: Budget, system: string, text: string, signal: AbortSignal) {
+    const model = lightModel(b)
+    const r = await ask(model, budget, system, text, signal)
+    if (r && data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'names', model: model.id, usd: r.usd, usage: r.usage } }).catch(() => undefined)
+    return r
+  }
+
   async function budgetFor(b: AiRequest, jobLimit = Infinity) {
     const tz = b.timeZone ?? 'America/New_York'
     const spent = Math.max(Number(b.spentUsd) || 0, await spentThisMonth(tz))
@@ -781,9 +801,11 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   // ---- Chats: continue in a new chat, forks (rule 5, 43) ----
   const chatsOf = async (slug: string): Promise<ChatsFile> =>
     withMain(data ? await data.readJson<ChatsFile>(`projects/${slug}/chats.json`, { chats: [] }) : { chats: [] }, slug, isoNow(now()))
-  async function saveChats(slug: string, f: ChatsFile) {
+  /** The same, from GitHub's newest copy: the phone may have just named or renamed a chat. */
+  const freshChatsOf = async (slug: string): Promise<ChatsFile> => { await data?.refresh(); return chatsOf(slug) }
+  async function saveChats(slug: string, ops: ChatOp[]) {
     if (!data) return
-    await data.apply({ kind: 'write_json', file: `projects/${slug}/chats.json`, value: f })
+    await data.apply({ kind: 'chats', slug, ops })
     await data.save(`rocket: chats ${slug}`, { force: true }).catch(() => undefined)
   }
   /** The git branch a chat builds on: a fork's own branch, or undefined for the app itself. */
@@ -998,15 +1020,24 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
     // The Roadmap from the chat: "make a roadmap", "save the plan" work here too, not only in Roadmap planning.
     const box = data ? new MilestoneToolbox(await roadmapOf(b.slug), now) : undefined
+    const budget = await budgetFor(b)
+    let namingUsd = 0
     const r = await quickBuild({
       projectDir: dir, message: b.message, history, images: (b as any).images, rules, projectNotes: b.projectNotes ?? '',
-      milestoneId: b.milestoneId, model, cheap, budget: await budgetFor(b), askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
+      // The saved change waits at most 12 seconds for its name.
+      nameVersion: async (asked, did) => {
+        const n = await askForName(b, budget, VERSION_SYSTEM, versionText(b.ownerMessage ?? asked, did), AbortSignal.timeout(d.nameWaitMs ?? 12_000))
+        namingUsd += n?.usd ?? 0
+        return nameFrom(n?.text.trim(), 72) ?? undefined
+      },
+      milestoneId: b.milestoneId, model, cheap, budget, askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
       approve: c.approve, runCommand: runCommandFor(b.slug, c.emit, dir), bashTools: !!d.localCommands, onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected],
       extraTools: [...ctx.extraTools, ...(box ? MILESTONE_TOOLS : [])],
       extraExecute: async (name, input) => (box && name.startsWith("milestone_") ? box.run(name, input) : ctx.extraExecute(name, input)),
       mustAsk: ctx.mustAsk,
     })
+    r.costUsd += namingUsd
     await ctx.afterTurn()
     if (box?.ops.length) await saveRoadmap(b.slug, box.ops, `rocket: roadmap from chat ${b.slug}`)
     if (r.status !== 'paused_cap') await saveWork(workKey, [...ownerTexts(phoneHistory), b.ownerMessage ?? b.message], r.history).catch(() => undefined)
@@ -1414,6 +1445,18 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         return { status: 202, body: { jobId: id } }
       }
 
+      // ---- Names: what to call an app and its chat, from what the owner asked (the phone saves them) ----
+      if (method === 'POST' && p === '/names') {
+        const said: NameMessage[] = cleanHistory(b.messages, 12).flatMap((x) => (x.role === 'tool' ? [] : [{ role: x.role, text: x.text }]))
+        if (!said.some((x) => x.role === 'user')) return { status: 400, body: { error: 'Nothing to name yet.' } }
+        const taken = Array.isArray(b.taken) ? b.taken.filter((x: unknown): x is string => typeof x === 'string') : []
+        const r = await askForName(b, await budgetFor(b), NAME_SYSTEM, namingText(said, taken), AbortSignal.timeout(30_000))
+        if (!r) return { status: 502, body: { error: "The AI couldn't name this just now." } }
+        const n = parseNames(r.text)
+        if (!n.app && !n.chat) return { status: 502, body: { error: "The AI couldn't name this just now." } }
+        return { status: 200, body: { ...n, costUsd: r.usd } }
+      }
+
       // ---- Chats ----
       m = p.match(/^\/projects\/([a-z0-9-]+)\/chats$/)
       if (method === 'GET' && m) return { status: 200, body: await chatsOf(m[1]) }
@@ -1422,7 +1465,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (!SLUG.test(b.slug ?? '')) return { status: 400, body: { error: 'bad request' } }
         const slug = b.slug
         const from = ID.test(b.fromThread ?? '') ? b.fromThread : slug
-        const f = await chatsOf(slug)
+        const f = await freshChatsOf(slug)
         const old: ChatEntry = f.chats.find((x) => x.id === from) ?? { id: from, project_slug: slug, title: 'Chat', branch: 'main', created_at: isoNow(now()) }
         const hist = cleanHistory(b.history)
         let summary = ''
@@ -1438,8 +1481,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const id = randomUUID()
         const title = titleFor(f, old.title.replace(/ \(part \d+\)$/, ''), 'continued')
         const entry: ChatEntry = { id, project_slug: slug, title, milestone_id: old.milestone_id ?? (ID.test(b.milestoneId ?? '') ? b.milestoneId : null), continued_from: from, branch: old.branch, summary, created_at: isoNow(now()) }
-        const chats = f.chats.some((x) => x.id === from) ? f.chats : [...f.chats, old]
-        await saveChats(slug, { chats: [...chats.map((x) => x.id === from ? { ...x, continued_in: id } : x), entry] })
+        await saveChats(slug, [{ id: from, base: old, set: { continued_in: id } }, { id, base: entry }])
         await recordMessage(id, { role: 'summary', provenance: 'agent', text: `Continued from “${old.title}”.${summary ? `\n\n${summary}` : ''}` })
         await recordMessage(from, { role: 'system', provenance: 'agent', text: `Continued in “${title}”.` })
         if (entry.milestone_id) await saveRoadmap(slug, [{ op: 'thread', id: entry.milestone_id, thread_id: id }], `rocket: milestone chat ${slug}`)
@@ -1459,11 +1501,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const c = await compact([...hist, { role: 'user', provenance: 'owner', text: '(the chat goes on from here)' }], cheap ?? model, model, budget, 1)
         if (!c.summary) return { status: 502, body: { error: "Rocket couldn't sum up this chat. Try again.", detail: budget.cap !== null && budget.spent >= budget.cap ? 'The spending limit is reached.' : 'The summing-up model gave no answer.' } }
         if (data) await data.apply({ kind: 'usage', month: monthKey(new Date(now()), b.timeZone ?? 'America/New_York'), entry: { at: isoNow(now()), job: 'compact-chat', model: (cheap ?? model).id, usd: c.usd, approximate: false } })
-        const f = await chatsOf(slug)
-        const has = f.chats.some((x) => x.id === thread)
-        const base: ChatEntry = { id: thread, project_slug: slug, title: thread === slug ? 'First chat' : 'Chat', branch: 'main', created_at: isoNow(now()) }
-        const chats = (has ? f.chats : [...f.chats, base]).map((x) => x.id === thread ? { ...x, compact_summary: c.summary, compacted_through: b.throughId } : x)
-        await saveChats(slug, { chats })
+        const f = await freshChatsOf(slug)
+        const base: ChatEntry = f.chats.find((x) => x.id === thread) ?? { id: thread, project_slug: slug, title: 'Chat', branch: 'main', created_at: isoNow(now()) }
+        await saveChats(slug, [{ id: thread, base, set: { compact_summary: c.summary, compacted_through: b.throughId } }])
         return { status: 200, body: { summary: c.summary, throughId: b.throughId, costUsd: c.usd } }
       }
 
@@ -1473,12 +1513,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (!SLUG.test(b.slug ?? '') || !ids.length || ids.length > 500) return { status: 400, body: { error: 'bad request' } }
         const slug = b.slug
         const thread = ID.test(b.threadId ?? '') ? b.threadId : slug
-        const f = await chatsOf(slug)
-        const has = f.chats.some((x) => x.id === thread)
-        const base: ChatEntry = { id: thread, project_slug: slug, title: thread === slug ? 'First chat' : 'Chat', branch: 'main', created_at: isoNow(now()) }
-        const chats = (has ? f.chats : [...f.chats, base]).map((x) => x.id === thread ? { ...x, hidden: [...new Set([...(x.hidden ?? []), ...ids])] } : x)
-        await saveChats(slug, { chats })
-        return { status: 200, body: { hidden: chats.find((x) => x.id === thread)?.hidden ?? [] } }
+        const f = await freshChatsOf(slug)
+        const base: ChatEntry = f.chats.find((x) => x.id === thread) ?? { id: thread, project_slug: slug, title: 'Chat', branch: 'main', created_at: isoNow(now()) }
+        await saveChats(slug, [{ id: thread, base, set: { hidden: ids } }])
+        return { status: 200, body: { hidden: [...new Set([...(base.hidden ?? []), ...ids])] } }
       }
 
       if (method === 'POST' && p === '/chats/fork') {
@@ -1487,7 +1525,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const o = owners.get(slug)
         if (!o) return { status: 409, body: { error: 'Open the project first.' } }
         const from = ID.test(b.fromThread ?? '') ? b.fromThread : slug
-        const f = await chatsOf(slug)
+        const f = await freshChatsOf(slug)
         const old: ChatEntry = f.chats.find((x) => x.id === from) ?? { id: from, project_slug: slug, title: 'Chat', branch: 'main', created_at: isoNow(now()) }
         const id = randomUUID()
         const dir = projectDir(slug)
@@ -1516,8 +1554,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const title = titleFor(f, old.title, 'fork')
         await recordMessage(id, { parentId: parent ?? null, role: 'system', provenance: 'agent', text: `Forked from “${old.title}”.${branch !== 'main' ? ' Changes made here stay in this fork.' : ` ${note}`}` })
         const entry: ChatEntry = { id, project_slug: slug, title, forked_from: from, branch, created_at: isoNow(now()) }
-        const chats = f.chats.some((x) => x.id === from) ? f.chats : [...f.chats, old]
-        await saveChats(slug, { chats: [...chats, entry] })
+        await saveChats(slug, [{ id: from, base: old }, { id, base: entry }])
         return { status: 200, body: { threadId: id, title, branch, note, chat: entry } }
       }
 
@@ -1886,15 +1923,16 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (!text.trim()) return { status: 200, body: { summary: null } }
         const { model, cheap } = models(b)
         const tz = b.timeZone ?? 'America/New_York'
-        const r = await runTurn({ system: CANVAS_SUMMARY_SYSTEM, protectedParts: [], tools: [], model: cheap ?? model, budget: await budgetFor(b), execute: async () => '',
+        const r = await runTurn({ system: CANVAS_SUMMARY_SYSTEM + (b.name === true ? NOTE_NAME_LINE : ''), protectedParts: [], tools: [], model: cheap ?? model, budget: await budgetFor(b), execute: async () => '',
           history: [{ role: 'user', provenance: 'owner', text: asData(`canvas-${item.kind}:${title}`, text.slice(0, 30_000)) }],
           onEvent: () => {}, onLedger: async (e) => { await data!.apply({ kind: 'usage', month: monthKey(new Date(now()), tz), entry: { at: isoNow(now()), job: 'canvas_summary', ...e } }) } })
-        const summary = r.text.trim().slice(0, 400) || null
+        const note = b.name === true ? splitNote(r.text) : { name: null, summary: r.text }
+        const summary = note.summary.trim().slice(0, 400) || null
         if (summary) {
           await data.apply({ kind: 'canvas', slug: b.slug, ops: [{ op: 'update', id: item.id, fields: { summary } }] })
           await data.save(`rocket: canvas summary ${b.slug}`, { force: true }).catch(() => undefined)
         }
-        return { status: 200, body: { summary, costUsd: r.costUsd } }
+        return { status: 200, body: { summary, name: note.name, costUsd: r.costUsd } }
       }
 
       // ---- Integrations (step 9) ----

@@ -64,6 +64,15 @@ final class LiveBuilds {
         Task { await a.update(.init(state: s, staleDate: Date().addingTimeInterval(30 * 60))) }
     }
 
+    /// The app got a new name while its card is up.
+    func rename(_ slug: String, to name: String) {
+        for a in activities.values where a.attributes.slug == slug {
+            var s = a.content.state
+            s.name = name
+            Task { await a.update(.init(state: s, staleDate: Date().addingTimeInterval(30 * 60))) }
+        }
+    }
+
     func finish(job: String, ok: Bool, line: String) {
         guard let a = activities.removeValue(forKey: job) else { return }
         lastUpdate[job] = nil

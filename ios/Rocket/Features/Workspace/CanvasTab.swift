@@ -164,7 +164,7 @@ struct CanvasTab: View {
             model.addLink(project.slug, url: u.absoluteString)
         } else if let t = pb.string?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
             if let u = URL(string: t), u.scheme == "https", !t.contains(" ") { model.addLink(project.slug, url: t) }
-            else { model.addNote(project.slug, title: String(t.split(separator: "\n").first ?? "Pasted").prefix(60).description, text: t) }
+            else { model.addNote(project.slug, title: "", text: t) }
         } else {
             model.problem = FriendlyError("There's nothing on the clipboard to paste.", action: "OK")
         }

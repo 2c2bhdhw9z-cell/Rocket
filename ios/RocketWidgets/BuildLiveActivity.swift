@@ -29,7 +29,7 @@ struct BuildLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.attributes.projectName).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text(context.state.name ?? context.attributes.projectName).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -72,7 +72,7 @@ private struct LockScreenBuild: View {
             PhaseIcon(state: context.state).font(.system(size: 26))
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text(context.attributes.projectName).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Text(context.state.name ?? context.attributes.projectName).font(.system(size: 16, weight: .semibold)).lineLimit(1)
                     Spacer()
                     if !context.state.finished {
                         Text(timerInterval: context.state.startedAt...Date.distantFuture, countsDown: false)

@@ -231,6 +231,7 @@ final class BuildComputer {
             startHeartbeat(e2b)
             status = .ready
             await catchUp(app)
+            Task { await app.nameOldApps() }
             buildHelpersInBackground()
             removeOldNameLeftoversOnce()
         } catch {
@@ -288,7 +289,7 @@ final class BuildComputer {
             await catchUp(app)
             // Runs still going on the computer (started before the app was closed), then connectors and providers.
             await syncRunning(app)
-            Task { await loadMachine(); await app.loadFly(); await CrashReports.shared.send(self) }
+            Task { await loadMachine(); await app.loadFly(); await CrashReports.shared.send(self); await app.nameOldApps() }
         } catch {
             let f = error as? FriendlyError
             let msg = f?.message ?? error.localizedDescription

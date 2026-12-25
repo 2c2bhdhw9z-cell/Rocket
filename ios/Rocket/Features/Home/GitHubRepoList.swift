@@ -78,7 +78,7 @@ struct GitHubRepoPicker: View {
                     let picked = url == r.htmlUrl
                     Button {
                         url = r.htmlUrl
-                        name = r.name.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ").capitalized
+                        name = Naming.fromFile(r.name)
                     } label: {
                         HStack(alignment: .top, spacing: 12) {
                             VStack(alignment: .leading, spacing: 4) {

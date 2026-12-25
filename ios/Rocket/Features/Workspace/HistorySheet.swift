@@ -119,7 +119,7 @@ struct ProblemsSheet: View {
                                 Text(p.message).tkFont(15).foregroundStyle(t.text)
                                 HStack(spacing: 8) {
                                     if let k = p.kind, !k.isEmpty { Text(k).tkFont(12).foregroundStyle(t.secondary) }
-                                    if let s = p.slug, !s.isEmpty { Text(s).tkFont(12).foregroundStyle(t.secondary) }
+                                    if let s = p.slug, !s.isEmpty { Text(model.project(s)?.name ?? s).tkFont(12).foregroundStyle(t.secondary) }
                                     Text(HistorySheet.when(p.at)).tkFont(12).foregroundStyle(t.tertiary)
                                 }
                             }
