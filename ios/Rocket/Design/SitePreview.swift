@@ -2,18 +2,6 @@ import SwiftUI
 import WebKit
 import RocketCore
 
-extension View {
-    /// Liquid Glass on iOS 26 (developer.apple.com/documentation/swiftui/view/glasseffect(_:in:)),
-    /// a thin material before it.
-    @ViewBuilder func rocketGlass<S: Shape>(_ shape: S, interactive: Bool = true) -> some View {
-        if #available(iOS 26.0, *) {
-            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-        } else {
-            background(.ultraThinMaterial, in: shape)
-        }
-    }
-}
-
 /// How far the app's roadmap is (done counts 1, in progress a half), or nil without a roadmap.
 @MainActor func buildPercent(_ slug: String, _ model: AppModel) -> Int? {
     let ms = model.roadmap(for: slug).milestones

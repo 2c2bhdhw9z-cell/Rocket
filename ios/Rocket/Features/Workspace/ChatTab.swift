@@ -34,7 +34,7 @@ struct ChatTab: View {
                     Text("ROADMAP MILESTONE").font(.caption2.weight(.bold)).kerning(0.8).foregroundStyle(appearance.accentText)
                     Text(milestone.title).font(.caption.weight(.semibold)).lineLimit(1)
                     Spacer()
-                    Button { openMilestoneId = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    Button { openMilestoneId = nil } label: { Image(ic: "stopped").foregroundStyle(Color.soft) }
                         .frame(minWidth: 44, minHeight: 32)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
@@ -52,7 +52,7 @@ struct ChatTab: View {
                         VStack(spacing: 12) {
                             RocketMark(size: 52)
                             Text("Describe what you want, and Rocket plans and builds it here.")
-                                .tkFont(16).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                                .tkFont(16).foregroundStyle(Color.soft).multilineTextAlignment(.center)
                         }
                         .padding(.horizontal, 30).padding(.top, 60)
                         .frame(maxWidth: .infinity)
@@ -108,10 +108,10 @@ struct ChatTab: View {
                 // whenever the Building card came or went (it moves "near the bottom" on and off), leaving empty gaps.
                 Group { if showScrollDown {
                     Button { withAnimation(.snappy) { proxy.scrollTo("chatBottom", anchor: .bottom) } } label: {
-                        Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).foregroundStyle(.primary)
+                        Image(ic: "arrowdown").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.ink)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(.regularMaterial))
-                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.08)))
+                            .overlay(Circle().strokeBorder(Color.ink.opacity(0.08)))
                     }
                     .buttonStyle(.plain)
                     .padding(.bottom, 8)
@@ -140,9 +140,9 @@ struct ChatTab: View {
             }
             if let skill {
                 HStack(spacing: 6) {
-                    Image(systemName: "wand.and.stars").font(.caption.weight(.bold))
+                    Image(ic: "skill").font(.caption.weight(.bold))
                     Text("Using the skill “\(skill)”").font(.caption.weight(.semibold))
-                    Button { self.skill = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    Button { self.skill = nil } label: { Image(ic: "stopped") }
                         .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Stop using \(skill)")
                 }
                 .foregroundStyle(appearance.accentText)
@@ -153,17 +153,17 @@ struct ChatTab: View {
             if fraction >= ChatContext.warnAt, !warnDismissed.contains(model.chatKey(project.slug)) {
                 HStack(spacing: 8) {
                     ContextRing(fraction: fraction, size: 16)
-                    Text("This chat is \(Int((fraction * 100).rounded()))% full. Compact it to keep going.").font(.caption).foregroundStyle(.secondary)
+                    Text("This chat is \(Int((fraction * 100).rounded()))% full. Compact it to keep going.").font(.caption).foregroundStyle(Color.soft)
                     Spacer(minLength: 4)
                     if model.canCompact(project.slug) {
                         Button("Compact") { Task { await model.compactChat(project.slug) } }
                             .font(.caption.weight(.semibold)).foregroundStyle(appearance.accentText).frame(minHeight: 32)
                     }
-                    Button { warnDismissed.insert(model.chatKey(project.slug)) } label: { Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary) }
+                    Button { warnDismissed.insert(model.chatKey(project.slug)) } label: { Image(ic: "close").font(.caption2.weight(.bold)).foregroundStyle(Color.soft) }
                         .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Hide")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 2)
-                .background(Color.primary.opacity(0.05), in: Capsule())
+                .background(Color.ink.opacity(0.05), in: Capsule())
                 .padding(.horizontal, 12).padding(.bottom, 6)
                 .accessibilityIdentifier("contextWarning")
             }
@@ -173,7 +173,7 @@ struct ChatTab: View {
             }
             if model.limitPaused[project.slug] != nil {
                 HStack(spacing: 8) {
-                    Image(systemName: "fuelpump.fill").foregroundStyle(.orange)
+                    Image(ic: "fuel").foregroundStyle(Color.need)
                     Text("Paused: this run's spending limit reached").font(.caption.weight(.semibold))
                     Spacer(minLength: 4)
                     Button("Carry on") { Task { await model.carryOnAfterLimit(project.slug) } }
@@ -181,31 +181,31 @@ struct ChatTab: View {
                         .accessibilityIdentifier("carryOn")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 2)
-                .background(Color.primary.opacity(0.05), in: Capsule())
+                .background(Color.ink.opacity(0.05), in: Capsule())
                 .padding(.horizontal, 12).padding(.bottom, 6)
             }
             ForEach(model.queuedChats[project.slug] ?? []) { q in
                 HStack(spacing: 6) {
-                    Image(systemName: "clock").font(.caption.weight(.bold))
+                    Image(ic: "clock").font(.caption.weight(.bold))
                     Text("Queued: \(q.text.isEmpty ? "files" : q.text)").font(.caption.weight(.semibold)).lineLimit(1)
-                    Button { model.unqueue(project.slug, q.id) } label: { Image(systemName: "xmark.circle.fill") }
+                    Button { model.unqueue(project.slug, q.id) } label: { Image(ic: "stopped") }
                         .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Don't send this")
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.soft)
                 .padding(.horizontal, 12).padding(.vertical, 2)
-                .background(Color.primary.opacity(0.06), in: Capsule())
+                .background(Color.ink.opacity(0.06), in: Capsule())
                 .padding(.bottom, 4)
             }
             if let editing {
                 HStack(spacing: 6) {
-                    Image(systemName: "pencil").font(.caption.weight(.bold))
+                    Image(ic: "pencil").font(.caption.weight(.bold))
                     Text("Editing your message").font(.caption.weight(.semibold))
-                    Button { self.editing = nil; draft = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    Button { self.editing = nil; draft = "" } label: { Image(ic: "stopped") }
                         .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Stop editing")
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.soft)
                 .padding(.horizontal, 12).padding(.vertical, 4)
-                .background(Color.primary.opacity(0.06), in: Capsule())
+                .background(Color.ink.opacity(0.06), in: Capsule())
                 .padding(.bottom, 4)
                 .id(editing.id)
             }
@@ -316,16 +316,16 @@ struct CodeBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(language.isEmpty ? "Code" : language).tkFont(12, weight: .medium).foregroundStyle(.secondary)
+                Text(language.isEmpty ? "Code" : language).tkFont(12, weight: .medium).foregroundStyle(Color.soft)
                 Spacer()
                 Button {
                     UIPasteboard.general.string = code
                     copied = true
                     Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                 } label: {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").tkFont(12, weight: .semibold)
+                    Label(copied ? "Copied" : "Copy", ic: copied ? "check" : "copy").tkFont(12, weight: .semibold)
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .buttonStyle(.plain).foregroundStyle(Color.soft)
                 .frame(minHeight: 32)
                 .accessibilityLabel(copied ? "Copied" : "Copy code")
             }
@@ -337,7 +337,7 @@ struct CodeBlock: View {
             .scrollIndicators(.hidden)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.ink.opacity(0.06)))
     }
 }
 
@@ -369,7 +369,7 @@ struct MessageRow: View {
                     let steering = message.text.hasPrefix("Steering: ")
                     VStack(alignment: .trailing, spacing: 3) {
                         if steering {
-                            Label("Steering", systemImage: "arrow.turn.down.right").tkFont(11, weight: .semibold).foregroundStyle(t.secondary)
+                            Label("Steering", ic: "steer").tkFont(11, weight: .semibold).foregroundStyle(t.secondary)
                         }
                         Text(steering ? String(message.text.dropFirst("Steering: ".count)) : message.text)
                             .tkFont(16)
@@ -401,12 +401,12 @@ struct MessageRow: View {
                         if let sha = message.commitSha, !model.notVersions.contains(message.id) { VersionCard(slug: slug, sha: sha, at: message.createdAt) }
                         if let implement {
                             Button(action: implement) { Text("Implement").padding(.horizontal, 18) }
-                                .buttonStyle(AccentPillStyle(height: 38))
+                                .buttonStyle(CompactCapsuleStyle(height: 38))
                                 .fixedSize()
                                 .accessibilityIdentifier("implementPlan")
                         }
                         if model.failedReplies.contains(message.id), let regenerate {
-                            Button(action: regenerate) { Label("Try again", systemImage: "arrow.clockwise") }
+                            Button(action: regenerate) { Label("Try again", ic: "reload") }
                                 .tkFont(14, weight: .semibold).foregroundStyle(appearance.accentText)
                                 .frame(minHeight: 36)
                                 .accessibilityIdentifier("retryReply")
@@ -414,16 +414,16 @@ struct MessageRow: View {
                         if model.failedReplies.contains(message.id),
                            (model.threads[model.chatKey(slug)] ?? []).contains(where: { $0.commitSha != nil }) {
                             Button { Task { await model.goBackToLastWorking(slug) } } label: {
-                                Label("Go back to last working", systemImage: "clock.arrow.circlepath")
+                                Label("Go back to last working", ic: "history")
                             }
                             .tkFont(14, weight: .semibold).foregroundStyle(appearance.accentText)
                             .frame(minHeight: 36)
                         }
                         if model.finishedReplies.contains(message.id) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Label("Roadmap finished", systemImage: "flag.checkered").tkFont(15, weight: .semibold).foregroundStyle(t.text)
+                                Label("Roadmap finished", ic: "flag").tkFont(15, weight: .semibold).foregroundStyle(t.text)
                                 Button { Task { await model.moreIdeas(slug) } } label: { Text("More Ideas").padding(.horizontal, 18) }
-                                    .buttonStyle(AccentPillStyle(height: 38))
+                                    .buttonStyle(CompactCapsuleStyle(height: 38))
                                     .fixedSize()
                                     .accessibilityIdentifier("moreIdeas")
                             }
@@ -475,13 +475,13 @@ struct MessageRow: View {
     }
 
     @ViewBuilder private var menu: some View {
-        Button { UIPasteboard.general.string = message.text } label: { Label("Copy", systemImage: "doc.on.doc") }
-        ShareLink(item: message.text) { Label("Share", systemImage: "square.and.arrow.up") }
-        if message.role == .owner, let edit { Button(action: edit) { Label("Edit", systemImage: "pencil") } }
-        if message.role == .assistant, let regenerate { Button(action: regenerate) { Label("Regenerate", systemImage: "arrow.clockwise") } }
-        if let fork, !model.demo { Button(action: fork) { Label("Fork from here", systemImage: "arrow.triangle.branch") } }
+        Button { UIPasteboard.general.string = message.text } label: { Label("Copy", ic: "copy") }
+        ShareLink(item: message.text) { Label("Share", ic: "share") }
+        if message.role == .owner, let edit { Button(action: edit) { Label("Edit", ic: "pencil") } }
+        if message.role == .assistant, let regenerate { Button(action: regenerate) { Label("Regenerate", ic: "reload") } }
+        if let fork, !model.demo { Button(action: fork) { Label("Fork from here", ic: "branch") } }
         if message.commitSha != nil, canGoBack, let goBack, !model.demo {
-            Button(action: goBack) { Label("Go back to this point", systemImage: "clock.arrow.circlepath") }
+            Button(action: goBack) { Label("Go back to this point", ic: "history") }
         }
     }
 
@@ -491,9 +491,9 @@ struct MessageRow: View {
         let target = message.text.hasPrefix("Continued in") ? chat?.continuedIn : message.text.hasPrefix("Forked from") ? chat?.forkedFrom : nil
         return Button { if let target { Task { await model.openChat(slug, target) } } } label: {
             HStack(spacing: 6) {
-                Image(systemName: message.text.hasPrefix("Forked") ? "arrow.triangle.branch" : message.text.hasPrefix("Went back") ? "clock.arrow.circlepath" : "arrow.right.circle")
+                Image(ic: message.text.hasPrefix("Forked") ? "branch" : message.text.hasPrefix("Went back") ? "history" : "next")
                 Text(message.text).multilineTextAlignment(.center)
-                if target != nil { Image(systemName: "chevron.right").tkFont(10, weight: .semibold) }
+                if target != nil { Image(ic: "go").tkFont(10, weight: .semibold) }
             }
             .tkFont(13).foregroundStyle(t.secondary)
             .frame(maxWidth: .infinity)
@@ -510,7 +510,7 @@ struct MessageRow: View {
         return VStack(alignment: .leading, spacing: 8) {
             Button { if let from { Task { await model.openChat(slug, from) } } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: message.id.hasPrefix("compact-") ? "rectangle.compress.vertical" : "arrow.left.circle")
+                    Image(ic: message.id.hasPrefix("compact-") ? "compact" : "back")
                     Text(head)
                     Spacer(minLength: 0)
                 }
@@ -541,20 +541,20 @@ struct ChatSwitcher: View {
         Menu {
             ForEach(model.chats(slug)) { c in
                 Button { Task { await model.openChat(slug, c.id) } } label: {
-                    if c.id == model.chatKey(slug) { Label(c.title, systemImage: "checkmark") }
-                    else { Label(c.title, systemImage: c.isFork ? "arrow.triangle.branch" : "bubble.left") }
+                    if c.id == model.chatKey(slug) { Label(c.title, ic: "check") }
+                    else { Label(c.title, ic: c.isFork ? "branch" : "chat") }
                 }
             }
             Divider()
-            Button { name = current?.title ?? ""; renaming = true } label: { Label("Rename this chat", systemImage: "pencil") }
-            Button(role: .destructive) { model.deleteChat(slug, model.chatKey(slug)) } label: { Label("Delete this chat", systemImage: "trash") }
+            Button { name = current?.title ?? ""; renaming = true } label: { Label("Rename this chat", ic: "pencil") }
+            Button(role: .destructive) { model.deleteChat(slug, model.chatKey(slug)) } label: { Label("Delete this chat", ic: "trash") }
         } label: {
             HStack(spacing: 6) {
-                if current?.isFork == true { Image(systemName: "arrow.triangle.branch").tkFont(12, weight: .semibold) }
+                if current?.isFork == true { Image(ic: "branch").tkFont(12, weight: .semibold) }
                 Text(current?.title ?? "New chat").tkFont(13, weight: .semibold).lineLimit(1)
-                Image(systemName: "chevron.down").tkFont(10, weight: .bold)
+                Image(ic: "down").tkFont(10, weight: .bold)
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(Color.ink)
             .padding(.horizontal, 14).frame(height: 32)
             .glassEffect(.regular.interactive(), in: Capsule())
         }
@@ -577,10 +577,10 @@ struct RoadmapEventRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 8) {
-                Image(systemName: "map.fill").foregroundStyle(appearance.accentColor)
-                Text(text).foregroundStyle(.secondary)
-                Text(link).fontWeight(.semibold).foregroundStyle(.primary)
-                Image(systemName: "chevron.right").tkFont(11, weight: .semibold).foregroundStyle(.tertiary)
+                Image(ic: "plan").foregroundStyle(appearance.accentColor)
+                Text(text).foregroundStyle(Color.soft)
+                Text(link).fontWeight(.semibold).foregroundStyle(Color.ink)
+                Image(ic: "go").tkFont(11, weight: .semibold).foregroundStyle(Color.faint)
             }
             .tkFont(14)
             .padding(.horizontal, 16).frame(minHeight: 44)
@@ -621,7 +621,7 @@ struct WorkingCard: View {
                         Text("Working")
                     }
                     if !items.isEmpty {
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
+                        Image(ic: "go").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
                             .rotationEffect(.degrees(folded ? 0 : 90))
                     }
                     Spacer(minLength: 0)
@@ -704,7 +704,7 @@ struct VersionCard: View {
                 Text("\(sha.prefix(7)) · \(shortAgo(at))").tkFont(13).foregroundStyle(t.secondary).monospacedDigit()
             }
             Spacer(minLength: 0)
-            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(TK.done)
+            Image(ic: "check").font(.system(size: 13, weight: .bold)).foregroundStyle(TK.done)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: 300, alignment: .leading)
@@ -728,7 +728,7 @@ struct BuildComputerCard: View {
                 ProgressView()
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Getting ready to build").tkFont(15, weight: .semibold)
-                    Text(step.components(separatedBy: "\n").first ?? step).tkFont(13).foregroundStyle(.secondary)
+                    Text(step.components(separatedBy: "\n").first ?? step).tkFont(13).foregroundStyle(Color.soft)
                 }
                 Spacer(minLength: 0)
             }
@@ -736,11 +736,11 @@ struct BuildComputerCard: View {
         case .failed(let why):
             VStack(alignment: .leading, spacing: 12) {
                 Text("Couldn't get ready to build").tkFont(15, weight: .semibold)
-                Text(plain(why)).tkFont(14).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(plain(why)).tkFont(14).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
                 Button { Task { await model.retryBuildComputer() } } label: { Text("Try again").frame(maxWidth: .infinity) }
-                    .buttonStyle(AccentPillStyle(height: 44))
+                    .buttonStyle(CompactCapsuleStyle(height: 44))
                 DisclosureGroup("Details", isExpanded: $showDetails) {
-                    Text(bc.failureDetail ?? why).tkFont(12, design: .monospaced).foregroundStyle(.secondary)
+                    Text(bc.failureDetail ?? why).tkFont(12, design: .monospaced).foregroundStyle(Color.soft)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
                 }
                 .tkFont(13, weight: .medium).tint(.secondary)
@@ -749,7 +749,7 @@ struct BuildComputerCard: View {
         case .ready:
             if alwaysShow {
                 HStack {
-                    Label("Ready to build", systemImage: "checkmark.circle.fill").foregroundStyle(TK.done).tkFont(15, weight: .medium)
+                    Label("Ready to build", ic: "done").foregroundStyle(TK.done).tkFont(15, weight: .medium)
                     Spacer()
                 }
                 .modifier(CardChrome())
@@ -758,9 +758,9 @@ struct BuildComputerCard: View {
             if alwaysShow {
                 VStack(alignment: .leading, spacing: 10) {
                     if let b = bc.blocker(for: model) {
-                        Text(b).tkFont(14).foregroundStyle(.secondary)
+                        Text(b).tkFont(14).foregroundStyle(Color.soft)
                     } else {
-                        Text("Gets ready by itself when you send a message.").tkFont(14).foregroundStyle(.secondary)
+                        Text("Gets ready by itself when you send a message.").tkFont(14).foregroundStyle(Color.soft)
                         Button("Get ready now") { Task { await model.retryBuildComputer() } }
                             .tkFont(15, weight: .semibold).foregroundStyle(appearance.accentText)
                     }
@@ -783,8 +783,8 @@ private struct CardChrome: ViewModifier {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.primary.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.ink.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.ink.opacity(0.08)))
     }
 }
 
@@ -799,23 +799,23 @@ struct SkillPicker: View {
         let q = query.lowercased()
         let list = model.skills.filter { !$0.off && (q.isEmpty || $0.name.contains(q) || $0.description.lowercased().contains(q)) }
         VStack(alignment: .leading, spacing: 0) {
-            Label("Skills", systemImage: "wand.and.stars").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            Label("Skills", ic: "skill").font(.caption.weight(.bold)).foregroundStyle(Color.soft)
                 .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
             if list.isEmpty {
                 Text(model.skills.isEmpty ? "Skills show up after your first message." : "No skill matches “\(query)”.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(14)
+                    .font(.footnote).foregroundStyle(Color.soft).padding(14)
             }
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(list) { s in
                         Button { pick(s.name) } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: s.scope == "builtin" ? "sparkles" : "person.crop.square")
-                                    .font(.system(size: 16, weight: .regular)).foregroundStyle(.secondary)
+                                Image(ic: s.scope == "builtin" ? "model" : "person")
+                                    .font(.system(size: 16, weight: .regular)).foregroundStyle(Color.soft)
                                     .frame(width: 32, height: 32)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("/\(s.name)").font(.subheadline.weight(.semibold).monospaced()).foregroundStyle(.primary)
-                                    Text(s.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                    Text("/\(s.name)").font(.subheadline.weight(.semibold).monospaced()).foregroundStyle(Color.ink)
+                                    Text(s.description).font(.caption).foregroundStyle(Color.soft).lineLimit(2)
                                 }
                                 Spacer(minLength: 0)
                             }
@@ -830,6 +830,6 @@ struct SkillPicker: View {
             .frame(maxHeight: 260)
         }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.ink.opacity(0.06)))
     }
 }

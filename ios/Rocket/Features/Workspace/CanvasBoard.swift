@@ -42,7 +42,7 @@ struct CanvasBoard<ItemMenu: View>: View {
             .simultaneousGesture(zoom(center: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)))
             .overlay(alignment: .bottomLeading) {
                 Button { fit(geo.size, animated: true) } label: {
-                    Label("Fit", systemImage: "arrow.down.right.and.arrow.up.left")
+                    Label("Fit", ic: "crop")
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .background(.regularMaterial, in: Capsule())

@@ -20,7 +20,7 @@ struct ConnectionsView: View {
                 ForEach(model.settings.connections) { c in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(c.name).font(.body)
-                        Text(c.baseURL).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(c.baseURL).font(.footnote).foregroundStyle(Color.soft).lineLimit(1)
                     }
                     .swipeActions {
                         Button("Remove", role: .destructive) { Task { await model.removeConnection(c) } }
@@ -30,7 +30,7 @@ struct ConnectionsView: View {
                     ForEach(AIConnection.Preset.allCases, id: \.self) { p in
                         Button(AIConnection.make(p).name) { adding = p }
                     }
-                } label: { Label("Add a connection", systemImage: "plus") }
+                } label: { Label("Add a connection", ic: "plus") }
                 .foregroundStyle(appearance.accentText)
                 .accessibilityIdentifier("addConnection")
             } header: { Text("Connections") } footer: {
@@ -98,7 +98,7 @@ struct AddConnectionSheet: View {
                 Section {
                     SecureField("Key", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                 } footer: {
-                    if let problem { Text(problem).foregroundStyle(.red) }
+                    if let problem { Text(problem).foregroundStyle(Color.bad) }
                 }
             }
             .navigationTitle(draft.name)
@@ -138,10 +138,10 @@ struct E2BCreditCard: View {
             HStack {
                 SettingsRow("E2B credit left", "cpu", .blue)
                 Spacer()
-                Text(String(format: "about $%.2f", l.leftUsd)).foregroundStyle(l.warning == nil ? t.secondary : .orange).monospacedDigit()
+                Text(String(format: "about $%.2f", l.leftUsd)).foregroundStyle(l.warning == nil ? t.secondary : Color.need).monospacedDigit()
             }
             ProgressView(value: min(l.usedUsd, l.startingCredit), total: max(l.startingCredit, 0.01))
-                .tint(l.warning == nil ? appearance.accentColor : .orange)
+                .tint(l.warning == nil ? appearance.accentColor : Color.need)
             HStack {
                 Text("Started with").tkFont(15)
                 Spacer()
@@ -156,6 +156,6 @@ struct E2BCreditCard: View {
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(t.hairline))
         .onAppear { startText = String(format: "%.0f", l.startingCredit) }
         Text("An estimate: Rocket adds up the time your build computers run at E2B's prices. Setting a new starting amount starts the count again. It warns below $20.")
-            .tkFont(12).foregroundStyle(.secondary).padding(.horizontal, 6).fixedSize(horizontal: false, vertical: true)
+            .tkFont(12).foregroundStyle(Color.soft).padding(.horizontal, 6).fixedSize(horizontal: false, vertical: true)
     }
 }

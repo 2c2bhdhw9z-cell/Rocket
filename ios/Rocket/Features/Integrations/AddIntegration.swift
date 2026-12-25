@@ -55,7 +55,7 @@ struct AddServiceSheet: View {
                 if browsing { directory(t) } else { form }
             }
             .navigationTitle(browsing ? "Connectors" : (kind == .mcp ? (custom && chosen == nil ? "Custom connector" : (chosen?.name ?? "Connect a tool")) : "Add a web service"))
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(browsing ? .large : .inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -63,7 +63,7 @@ struct AddServiceSheet: View {
                         Button {
                             chosen = nil; custom = false; tools = nil; problem = nil; key = ""
                             draft.name = ""; draft.url = nil
-                        } label: { Label("Back", systemImage: "chevron.left") }
+                        } label: { Label("Back", ic: "back") }
                     } else {
                         Button("Cancel") { dismiss() }
                     }
@@ -116,21 +116,21 @@ struct AddServiceSheet: View {
                         ForEach(tools) { t in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(t.label).tkFont(15, weight: .medium)
-                                if !t.description.isEmpty { Text(t.description).tkFont(12).foregroundStyle(.secondary).lineLimit(2) }
+                                if !t.description.isEmpty { Text(t.description).tkFont(12).foregroundStyle(Color.soft).lineLimit(2) }
                             }
                         }
                     }
                 }
                 if checked {
                     Section("Use it in") {
-                        if model.projects.visible.isEmpty { Text("No projects yet. You can turn it on for a project later.").foregroundStyle(.secondary) }
+                        if model.projects.visible.isEmpty { Text("No projects yet. You can turn it on for a project later.").foregroundStyle(Color.soft) }
                         ForEach(model.projects.visible) { p in
                             Toggle(p.name, isOn: Binding(get: { useIn.contains(p.slug) }, set: { if $0 { useIn.insert(p.slug) } else { useIn.remove(p.slug) } }))
                         }
                     }
                 }
                 if let problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) }
+                    Section { Label(problem, ic: "warn").foregroundStyle(Color.need).tkFont(14) }
                 }
             }
     }
@@ -153,11 +153,11 @@ struct AddServiceSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(t.secondary)
+                    Image(ic: "search").font(.system(size: 15, weight: .medium)).foregroundStyle(t.secondary)
                     TextField("Search connectors", text: $query)
                         .tkFont(16).foregroundStyle(t.text).autocorrectionDisabled().textInputAutocapitalization(.never)
                     if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(t.tertiary) }
+                        Button { query = "" } label: { Image(ic: "stopped").foregroundStyle(t.tertiary) }
                             .buttonStyle(.plain).accessibilityLabel("Clear search")
                     }
                 }
@@ -208,7 +208,7 @@ struct AddServiceSheet: View {
                             Text("Use any tool server by its address.").tkFont(12).foregroundStyle(t.secondary)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
+                        Image(ic: "go").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
                     }
                     .padding(.horizontal, 16).frame(minHeight: 64).contentShape(Rectangle())
                 }
@@ -227,7 +227,7 @@ struct AddServiceSheet: View {
     }
 
     private func badge(_ t: TK, _ symbol: String) -> some View {
-        Image(systemName: symbol)
+        Image(ic: symbol)
             .font(.system(size: 18, weight: .medium))
             .foregroundStyle(t.text)
             .frame(width: 40, height: 40)
@@ -254,7 +254,7 @@ struct AddServiceSheet: View {
                 Spacer(minLength: 8)
                 if connected {
                     HStack(spacing: 4) {
-                        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+                        Image(ic: "check").font(.system(size: 11, weight: .bold))
                         Text("Connected").tkFont(13, weight: .medium)
                     }
                     .foregroundStyle(t.secondary)
@@ -453,7 +453,7 @@ struct AddSkillSheet: View {
             Form {
                 if draftFrom != nil {
                     Section {
-                        if drafting { HStack(spacing: 10) { ProgressView(); Text("Drafting a skill from this chat…").tkFont(14).foregroundStyle(.secondary) } }
+                        if drafting { HStack(spacing: 10) { ProgressView(); Text("Drafting a skill from this chat…").tkFont(14).foregroundStyle(Color.soft) } }
                         else if case .files(let f) = source, let md = f["SKILL.md"].flatMap({ String(data: $0, encoding: .utf8) }) {
                             Text(md).font(.footnote.monospaced()).lineLimit(14)
                         }
@@ -463,7 +463,7 @@ struct AddSkillSheet: View {
                 } else {
                 Section {
                     NavigationLink { SkillSearchView { h in await pick(h) } } label: {
-                        Label("Search skills.sh", systemImage: "magnifyingglass")
+                        Label("Search skills.sh", ic: "search")
                     }
                     .disabled(busy)
                 } footer: {
@@ -473,9 +473,9 @@ struct AddSkillSheet: View {
                     TextField("github.com link to a skill folder", text: $link)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onSubmit { Task { await read(.github(link)) } }
-                    Button { Task { await read(.github(link)) } } label: { Label("Read it", systemImage: "text.magnifyingglass") }
+                    Button { Task { await read(.github(link)) } } label: { Label("Read it", ic: "search") }
                         .disabled(!link.hasPrefix("https://github.com/") || busy)
-                    Button { picking = true } label: { Label("Pick from Files", systemImage: "folder") }.disabled(busy)
+                    Button { picking = true } label: { Label("Pick from Files", ic: "folder") }.disabled(busy)
                 } footer: {
                     Text("A skill is a folder with a SKILL.md that teaches Rocket how to do something. Pick a .zip of the folder, or just the SKILL.md.")
                 }
@@ -484,15 +484,15 @@ struct AddSkillSheet: View {
                     Section("What's in it") {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(r.name).tkFont(16, weight: .semibold)
-                            Text(r.description).tkFont(13).foregroundStyle(.secondary)
+                            Text(r.description).tkFont(13).foregroundStyle(Color.soft)
                         }
-                        if r.hasScripts { Label("It includes scripts. They only run on your build computer.", systemImage: "terminal").tkFont(13) }
+                        if r.hasScripts { Label("It includes scripts. They only run on your build computer.", ic: "terminal").tkFont(13) }
                         if r.verdict == "cannot" {
-                            Label(r.reasons.first ?? "Rocket can't use this skill.", systemImage: "xmark.octagon.fill").foregroundStyle(.red).tkFont(13)
+                            Label(r.reasons.first ?? "Rocket can't use this skill.", ic: "stopped").foregroundStyle(Color.bad).tkFont(13)
                         } else if r.verdict == "partly" {
-                            ForEach(r.reasons, id: \.self) { Label($0, systemImage: "exclamationmark.circle").foregroundStyle(.orange).tkFont(13) }
+                            ForEach(r.reasons, id: \.self) { Label($0, ic: "alert").foregroundStyle(Color.need).tkFont(13) }
                         }
-                        ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(13) }
+                        ForEach(r.warnings, id: \.self) { Label($0, ic: "warn").foregroundStyle(Color.need).tkFont(13) }
                     }
                     Section("Add it to") {
                         Picker("Add it to", selection: $scope) {
@@ -503,17 +503,17 @@ struct AddSkillSheet: View {
                     }
                 }
                 if let problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) }
+                    Section { Label(problem, ic: "warn").foregroundStyle(Color.need).tkFont(14) }
                 }
                 if review == nil, !busy, draftFrom == nil {
-                    Section { Text("Add turns on once Rocket has read a skill. Search skills.sh, paste a GitHub link, or pick one from Files.").tkFont(13).foregroundStyle(.secondary) }
+                    Section { Text("Add turns on once Rocket has read a skill. Search skills.sh, paste a GitHub link, or pick one from Files.").tkFont(13).foregroundStyle(Color.soft) }
                 } else if busy, review == nil {
-                    Section { HStack(spacing: 10) { ProgressView(); Text("Reading the skill…").tkFont(14).foregroundStyle(.secondary) } }
+                    Section { HStack(spacing: 10) { ProgressView(); Text("Reading the skill…").tkFont(14).foregroundStyle(Color.soft) } }
                 }
             }
             .navigationTitle(draftFrom == nil ? "Add a skill" : "Skill from this chat")
             .task { await draft() }
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationDestination(isPresented: $showSearch) { SkillSearchView(demo: true) { _ in } }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

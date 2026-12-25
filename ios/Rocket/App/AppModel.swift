@@ -69,8 +69,10 @@ final class AppModel {
         return d["usd"] as? Double ?? 0
     }
     var problem: FriendlyError?
-    /// Settings is open (your picture or the fuel pill on any main tab opens it).
+    /// Settings is open (your picture, top right).
     var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true
+    /// Fuel, opened from the gauge at the top.
+    var fuelOpen = LaunchOptions.screen == "home-fuel"
     /// Connectors, opened from the message box's + menu (Settings has them as a page too).
     var connectorsOpen = LaunchOptions.screen?.hasPrefix("integrations") == true
     /// Fly.io's connectors as Rocket's computer sees them (what can be connected, and what is).
@@ -204,9 +206,8 @@ final class AppModel {
         self.appearance = appearance
         let saved = UserDefaults.standard.string(forKey: "github.clientId") ?? ""
         self.clientIdStorage = saved.isEmpty ? Self.builtInClientId : saved
-        // No custom accent colour. Saved themes are only kept for the System/Dark/Light switch; older Soft Matcha
-        // or Warm Paper picks fall back to Automatic.
-        if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = Self.switchTheme(t) }
+        // Older themes (Soft Matcha, Warm Paper) fall back to System.
+        if UserDefaults.standard.bool(forKey: "darkFirst"), let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = Self.switchTheme(t) }
         buildComputer.projectName = { [weak self] slug in self?.projects.projects.first { $0.slug == slug }?.name }
         buildComputer.live.onEndedEarly = { [weak self] job, slug in
             guard let self, self.buildComputer.runningJob[slug] == job else { return }
@@ -590,9 +591,13 @@ final class AppModel {
     }
 
     private func applySettingsAppearance() {
+        // Rocket is dark first: phones that followed the system get the dark look once, and can switch back.
+        if !demo, !UserDefaults.standard.bool(forKey: "darkFirst") {
+            UserDefaults.standard.set(true, forKey: "darkFirst")
+            if Self.switchTheme(settings.theme) == .system { settings.theme = .dark; setTheme(.dark) }
+        }
         appearance.theme = Self.switchTheme(settings.theme)
         UserDefaults.standard.set(appearance.theme.rawValue, forKey: "theme")
-        UserDefaults.standard.removeObject(forKey: "accent")
         Self.applyWindowStyle(appearance.theme)
     }
 

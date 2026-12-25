@@ -6,10 +6,10 @@ enum WorkspaceTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var icon: String {
         switch self {
-        case .chat: return "bubble.left.and.text.bubble.right"
+        case .chat: return "chat"
         case .files: return "folder"
         case .plan: return "checklist"
-        case .canvas: return "square.grid.2x2"
+        case .canvas: return "grid"
         case .preview: return "globe"
         }
     }
@@ -129,12 +129,12 @@ struct WorkspaceView: View {
     private var header: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                GlassCircle(systemName: "chevron.left", size: 46, label: "Back") { dismiss() }
+                GlassCircle(ic: "back", size: 46, label: "Back") { dismiss() }
                 HStack(spacing: 10) {
                     AppThumb(project: currentProject, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(currentProject.name).tkFont(15, weight: .semibold).foregroundStyle(Color.primary).lineLimit(1)
-                        Text(statusLine).tkFont(12).foregroundStyle(Color.secondary).lineLimit(1)
+                        Text(currentProject.name).tkFont(15, weight: .semibold).foregroundStyle(Color.ink).lineLimit(1)
+                        Text(statusLine).tkFont(12).foregroundStyle(Color.soft).lineLimit(1)
                     }
                 }
                 .padding(.leading, 6).padding(.trailing, 18)
@@ -142,9 +142,9 @@ struct WorkspaceView: View {
                 .rocketGlass(Capsule(), interactive: false)
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
-                GlassCircle(systemName: "map", size: 46, label: "Roadmap") { showRoadmap = true }
+                GlassCircle(ic: "plan", size: 46, label: "Roadmap") { showRoadmap = true }
                 Menu { menuItems } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.primary)
+                    Image(ic: "more").font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.ink)
                         .frame(width: 46, height: 46).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -164,13 +164,13 @@ struct WorkspaceView: View {
                 let on = tab == w
                 Button { withAnimation(.snappy) { tab = w } } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: w.icon).font(.system(size: 14, weight: .semibold))
+                        Image(ic: w.icon).font(.system(size: 14, weight: .semibold))
                         if on { Text(w.rawValue).tkFont(14, weight: .semibold).lineLimit(1).fixedSize() }
                     }
-                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                    .foregroundStyle(on ? Color.ink : Color.soft)
                     .padding(.horizontal, on ? 14 : 0)
                     .frame(maxWidth: on ? nil : CGFloat.infinity, minHeight: 38)
-                    .background { if on { Capsule().fill(Color.primary.opacity(0.12)) } }
+                    .background { if on { Capsule().fill(Color.ink.opacity(0.12)) } }
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -194,40 +194,40 @@ struct WorkspaceView: View {
 
     @ViewBuilder private var menuItems: some View {
         Text(currentProject.name)
-        Button { showRoadmap = true } label: { Label("Roadmap", systemImage: "map") }
+        Button { showRoadmap = true } label: { Label("Roadmap", ic: "plan") }
         if !model.demo {
             Button { tab = .chat; Task { await model.continueInNewChat(project.slug) } } label: {
-                Label("Continue in a new chat", systemImage: "arrow.right.circle")
+                Label("Continue in a new chat", ic: "next")
             }
         }
         Picker("How Rocket works", selection: Binding(get: { currentProject.mode }, set: { model.setMode(currentProject, $0) })) {
             ForEach(BuildMode.allCases, id: \.self) { Text($0 == .quick ? "Just build it" : "Plan each step first").tag($0) }
         }
         Button { model.togglePin(currentProject) } label: {
-            Label(currentProject.pinned ? "Unpin" : "Pin", systemImage: "pin")
+            Label(currentProject.pinned ? "Unpin" : "Pin", ic: "pin")
         }
         Divider()
-        Button { confirmPublish = true } label: { Label(model.published[project.slug] == nil ? "Publish to the web" : "Publish again", systemImage: "paperplane") }
+        Button { confirmPublish = true } label: { Label(model.published[project.slug] == nil ? "Publish to the web" : "Publish again", ic: "publish") }
         if let u = model.published[project.slug] {
-            Link(destination: u) { Label("Open the published app", systemImage: "safari") }
-            Button(role: .destructive) { confirmUnpublish = true } label: { Label("Unpublish", systemImage: "eye.slash") }
+            Link(destination: u) { Label("Open the published app", ic: "globe") }
+            Button(role: .destructive) { confirmUnpublish = true } label: { Label("Unpublish", ic: "eyeoff") }
         }
-        Button { showHistory = true } label: { Label("History", systemImage: "clock.arrow.circlepath") }
-        Button { showProblems = true } label: { Label("Problems", systemImage: "exclamationmark.triangle") }
-        Button { showRules = true } label: { Label("Rules", systemImage: "list.bullet.rectangle") }
-        Button { showSkills = true } label: { Label("Skills", systemImage: "wand.and.stars") }
-        Button { tab = .chat; skillFromChat = true } label: { Label("Make a skill from this chat", systemImage: "wand.and.rays") }
-        Button { showHelpers = true } label: { Label("Helpers", systemImage: "checkmark.shield") }
-        Button { showWatch = true } label: { Label("Watch sites", systemImage: "binoculars") }
+        Button { showHistory = true } label: { Label("History", ic: "history") }
+        Button { showProblems = true } label: { Label("Problems", ic: "warn") }
+        Button { showRules = true } label: { Label("Rules", ic: "plan") }
+        Button { showSkills = true } label: { Label("Skills", ic: "skill") }
+        Button { tab = .chat; skillFromChat = true } label: { Label("Make a skill from this chat", ic: "skill") }
+        Button { showHelpers = true } label: { Label("Helpers", ic: "shield") }
+        Button { showWatch = true } label: { Label("Watch sites", ic: "eye") }
         Button {
             exporting = true
             Task {
                 if let u = await model.exportZip(project.slug) { exported = ExportedZip(url: u) }
                 exporting = false
             }
-        } label: { Label("Download as ZIP", systemImage: "arrow.down.doc") }
+        } label: { Label("Download as ZIP", ic: "save") }
         if let owner = model.storageOwner, let u = URL(string: "https://github.com/\(owner)/\(currentProject.repo)\(currentProject.branch.map { "/tree/\($0)" } ?? "")") {
-            Link(destination: u) { Label("Open on GitHub", systemImage: "arrow.up.right.square") }
+            Link(destination: u) { Label("Open on GitHub", ic: "out") }
         }
     }
 }
@@ -248,24 +248,24 @@ struct RulesSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 Text("What Rocket should always do in this project, one per line. They go with every request, word for word.")
-                    .tkFont(13).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .tkFont(13).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: $text).focused($focused).scrollContentBackground(.hidden)
                         .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.ink.opacity(0.06)))
                     if text.isEmpty && !loading {
-                        Text("For example: Big readable buttons.").foregroundStyle(.tertiary).padding(.horizontal, 13).padding(.vertical, 16).allowsHitTesting(false)
+                        Text("For example: Big readable buttons.").foregroundStyle(Color.faint).padding(.horizontal, 13).padding(.vertical, 16).allowsHitTesting(false)
                     }
                     if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
                 }
                 if text.count > 4000 {
-                    Text("Long Rules make every request slower and cost more (\(text.count) characters).").tkFont(12).foregroundStyle(.orange)
+                    Text("Long Rules make every request slower and cost more (\(text.count) characters).").tkFont(12).foregroundStyle(Color.need)
                 }
-                if let problem { Text(problem).tkFont(13).foregroundStyle(.orange) }
+                if let problem { Text(problem).tkFont(13).foregroundStyle(Color.need) }
             }
             .padding(16)
             .navigationTitle("Rules")
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -351,7 +351,7 @@ struct EmptyStateCard: View {
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
             .overlay {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 28, weight: .regular)).foregroundStyle(t.text)
+                    Image(ic: symbol).font(.system(size: 28, weight: .regular)).foregroundStyle(t.text)
                 }
             }
             .frame(width: 76, height: 76)
@@ -368,11 +368,11 @@ struct ExportSheet: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            IconTile(systemName: "doc.zipper", size: 64)
-            Text("Your ZIP is ready").font(.system(.title2, design: .rounded, weight: .bold))
+            IconTile(ic: "zip", size: 64)
+            Text("Your ZIP is ready").font(.system(.title2, weight: .bold))
             Text("It holds all the code plus the roadmap and Canvas list, so you can open it anywhere or bring it back into Rocket later.")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            ShareLink(item: zip.url) { Label("Save or share \(zip.url.lastPathComponent)", systemImage: "square.and.arrow.up") }
+                .font(.subheadline).foregroundStyle(Color.soft).multilineTextAlignment(.center)
+            ShareLink(item: zip.url) { Label("Save or share \(zip.url.lastPathComponent)", ic: "share") }
                 .buttonStyle(AccentButtonStyle())
             Button("Done") { dismiss() }.frame(minHeight: 44)
         }
@@ -393,7 +393,7 @@ struct ProjectSkillsSheet: View {
                 if model.skills.isEmpty {
                     Section {
                         Text(model.buildComputer.isReady ? "Loading skills…" : "Skills show up after your first message.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(Color.soft)
                     }
                 }
                 ForEach(["builtin", "global", "project"], id: \.self) { scope in
@@ -406,7 +406,7 @@ struct ProjectSkillsSheet: View {
                                                      set: { model.setSkill(slug, s.name, on: $0) })) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("/\(s.name)").font(.subheadline.weight(.semibold).monospaced())
-                                        Text(s.description).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                                        Text(s.description).font(.caption).foregroundStyle(Color.soft).lineLimit(3)
                                     }
                                 }
                                 .frame(minHeight: 44)
@@ -416,11 +416,11 @@ struct ProjectSkillsSheet: View {
                 }
                 Section {
                     Text("Type / in the chat bar to use one for a single message. Switched-off skills are never offered to the AI in this project.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Color.soft)
                 }
             }
             .navigationTitle("Skills")
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await model.loadSkills(slug) }

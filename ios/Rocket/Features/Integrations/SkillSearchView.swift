@@ -28,7 +28,7 @@ struct SkillSearchView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if let problem {
-                        Label(problem, systemImage: "exclamationmark.triangle.fill").tkFont(14).foregroundStyle(.orange)
+                        Label(problem, ic: "warn").tkFont(14).foregroundStyle(Color.need)
                             .frame(maxWidth: .infinity, alignment: .leading).card(padding: 14, radius: 18)
                     } else if searching && hits.isEmpty {
                         ProgressView().padding(.top, 40)
@@ -72,7 +72,7 @@ struct SkillSearchView: View {
                 }
                 Spacer(minLength: 8)
                 Text(SkillsDirectory.installsLabel(h.installs)).tkFont(13).foregroundStyle(t.secondary).lineLimit(1).fixedSize()
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
+                Image(ic: "go").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
             }
             .contentShape(Rectangle())
             .card(padding: 14, radius: 18)

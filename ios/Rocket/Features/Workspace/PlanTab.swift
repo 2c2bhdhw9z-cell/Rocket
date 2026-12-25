@@ -22,19 +22,19 @@ struct PlanTab: View {
             Section {
                 Button { showRoadmap = true } label: {
                     HStack(spacing: 12) {
-                        IconTile(systemName: "map", size: 38, tint: .primary)
+                        IconTile(ic: "plan", size: 38, tint: Color.ink)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Roadmap").font(.headline)
                             let done = roadmap.milestones.filter { $0.status == .done }.count
                             Text(roadmap.milestones.isEmpty ? "No milestones yet. Tap to plan with AI." : "\(done) of \(roadmap.milestones.count) milestones done")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Color.soft)
                         }
                         Spacer()
                         if !roadmap.milestones.isEmpty {
                             let f = Double(roadmap.milestones.filter { $0.status == .done }.count) / Double(roadmap.milestones.count)
                             Gauge(value: f) { EmptyView() }.gaugeStyle(.accessoryCircularCapacity).tint(appearance.accentColor).scaleEffect(0.6).frame(width: 36, height: 36)
                         }
-                        Image(systemName: "chevron.up").foregroundStyle(.secondary)
+                        Image(ic: "up").foregroundStyle(Color.soft)
                     }
                     .frame(minHeight: 48)
                 }
@@ -51,10 +51,10 @@ struct PlanTab: View {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(m.title).font(.headline)
-                        Text(m.description).font(.subheadline).foregroundStyle(.secondary)
+                        Text(m.description).font(.subheadline).foregroundStyle(Color.soft)
                     }
                     .padding(.vertical, 4)
-                } header: { Label("Open milestone", systemImage: "flag.fill").textCase(nil) }
+                } header: { Label("Open milestone", ic: "flag").textCase(nil) }
 
                 if let spec = model.specs[m.id] {
                     specSections(spec, m, busy: busy)
@@ -63,18 +63,18 @@ struct PlanTab: View {
                 } else {
                     Section {
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: "doc.text.magnifyingglass").font(.title2).foregroundStyle(appearance.accentText)
+                            Image(ic: "search").font(.title2).foregroundStyle(appearance.accentText)
                             Text(project.mode == .guided
                                  ? "Tap ▶ on this milestone in the Roadmap. Rocket writes What It Does first, then How It Looks & Works, then the Build Checklist; you approve each one."
                                  : "Tap ▶ on this milestone in the Roadmap. Rocket writes a short checklist of 1 to 3 items, each with its test, then waits for you to start building.")
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(Color.soft)
                         }
-                    } header: { Label("Plan", systemImage: "checklist").textCase(nil) }
+                    } header: { Label("Plan", ic: "plan").textCase(nil) }
                 }
             } else {
                 Section {
                     Text("Open a milestone from the Roadmap to see its plan and checklist here.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Color.soft)
                 }
             }
             if let layout = model.dataLayouts[project.slug], !layout.tables.isEmpty || !layout.migrations.isEmpty {
@@ -111,7 +111,7 @@ struct PlanTab: View {
                 partRow(spec, m, part: part, busy: busy)
             }
         } header: {
-            Label(spec.kind == "bugfix" ? "Bug fix plan" : "Plan", systemImage: "checklist").textCase(nil)
+            Label(spec.kind == "bugfix" ? "Bug fix plan" : "Plan", ic: "plan").textCase(nil)
         } footer: {
             Text("Each part is approved in order. Approving one has Rocket write the next.")
         }
@@ -122,9 +122,9 @@ struct PlanTab: View {
                 }
                 if spec.remaining > 0 {
                     HStack(spacing: 10) {
-                        Button { Task { await model.nextStep(project.slug, m.id) } } label: { Label("Next Step", systemImage: "forward.frame.fill") }
+                        Button { Task { await model.nextStep(project.slug, m.id) } } label: { Label("Next Step", ic: "next") }
                             .buttonStyle(AccentButtonStyle(enabled: !busy)).disabled(busy)
-                        Button { showBuildAll = true } label: { Label("Build All", systemImage: "forward.fill") }
+                        Button { showBuildAll = true } label: { Label("Build All", ic: "skip") }
                             .buttonStyle(SecondaryButtonStyle()).disabled(busy)
                     }
                     .listRowBackground(Color.clear)
@@ -133,7 +133,7 @@ struct PlanTab: View {
                     finishedLabel(spec.tasks, "Every step passed its check.")
                 }
             } header: {
-                Label("Build Checklist · \(spec.tasks.count - spec.remaining) of \(spec.tasks.count) done", systemImage: "list.bullet.clipboard").textCase(nil)
+                Label("Build Checklist · \(spec.tasks.count - spec.remaining) of \(spec.tasks.count) done", ic: "plan").textCase(nil)
             }
         } else {
             Section {
@@ -142,9 +142,9 @@ struct PlanTab: View {
                     let f = feedback
                     feedback = ""
                     Task { await model.reviseSpec(project.slug, m.id, feedback: f) }
-                } label: { Label("Ask for changes", systemImage: "arrow.triangle.2.circlepath") }
+                } label: { Label("Ask for changes", ic: "reload") }
                 .disabled(feedback.trimmingCharacters(in: .whitespaces).isEmpty || busy)
-            } header: { Label("Not quite right?", systemImage: "bubble.left.and.text.bubble.right").textCase(nil) }
+            } header: { Label("Not quite right?", ic: "chat").textCase(nil) }
         }
     }
 
@@ -155,7 +155,7 @@ struct PlanTab: View {
             ForEach(list) { t in taskRow(t) }
             if list.contains(where: { !$0.done }) {
                 Button { Task { await model.buildQuickChecklist(project.slug, m.id) } } label: {
-                    Label("Start building", systemImage: "play.fill")
+                    Label("Start building", ic: "play")
                 }
                 .buttonStyle(AccentButtonStyle(enabled: !busy)).disabled(busy)
                 .listRowBackground(Color.clear)
@@ -164,7 +164,7 @@ struct PlanTab: View {
                 finishedLabel(list, "Every item passed its check.")
             }
         } header: {
-            Label("Quick Build checklist · \(list.filter(\.done).count) of \(list.count)", systemImage: "list.bullet.clipboard").textCase(nil)
+            Label("Quick Build checklist · \(list.filter(\.done).count) of \(list.count)", ic: "plan").textCase(nil)
         } footer: {
             Text("Each item has a test you can see. Rocket turns the card green only after every test passes.")
         }
@@ -174,23 +174,23 @@ struct PlanTab: View {
     @ViewBuilder
     private func finishedLabel(_ list: [SpecInfo.Step], _ passed: String) -> some View {
         if list.contains(where: { $0.notChecked != nil }) {
-            Label("Everything is built, but some checks couldn't run here. Try it yourself, then mark the card done.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+            Label("Everything is built, but some checks couldn't run here. Try it yourself, then mark the card done.", ic: "alert").foregroundStyle(Color.need)
         } else {
-            Label(passed, systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+            Label(passed, ic: "done").foregroundStyle(Color.good)
         }
     }
 
     @ViewBuilder
     private func taskRow(_ t: SpecInfo.Step) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: t.done ? "checkmark.circle.fill" : "circle")
-                .font(.title3).foregroundStyle(t.done ? (t.notChecked == nil ? Color.green : Color.orange) : Color.secondary)
+            Image(ic: t.done ? "done" : "todo")
+                .font(.title3).foregroundStyle(t.done ? (t.notChecked == nil ? Color.good : Color.need) : Color.soft)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(t.n). \(t.title)").font(.subheadline).strikethrough(t.done, color: .secondary)
-                    .foregroundStyle(t.done ? .secondary : .primary)
-                if !t.changes.isEmpty { Text(t.changes).font(.caption).foregroundStyle(.secondary) }
-                if !t.check.isEmpty { Text("Test: \(t.check)").font(.caption.monospaced()).foregroundStyle(.secondary) }
-                if let why = t.notChecked { Text("Not checked: \(why)").font(.caption).foregroundStyle(.orange) }
+                Text("\(t.n). \(t.title)").font(.subheadline).strikethrough(t.done, color: Color.soft)
+                    .foregroundStyle(t.done ? Color.soft : Color.ink)
+                if !t.changes.isEmpty { Text(t.changes).font(.caption).foregroundStyle(Color.soft) }
+                if !t.check.isEmpty { Text("Test: \(t.check)").font(.caption.monospaced()).foregroundStyle(Color.soft) }
+                if let why = t.notChecked { Text("Not checked: \(why)").font(.caption).foregroundStyle(Color.need) }
             }
         }
         .frame(minHeight: 36)
@@ -202,31 +202,31 @@ struct PlanTab: View {
         let isNext = spec.nextToApprove == part
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Image(systemName: approved ? "checkmark.circle.fill" : text == nil ? "circle.dotted" : "doc.text.fill")
+                Image(ic: approved ? "done" : text == nil ? "todo" : "page")
                     .font(.title3)
-                    .foregroundStyle(approved ? Color.green : text == nil ? Color.secondary : appearance.accentText)
+                    .foregroundStyle(approved ? Color.good : text == nil ? Color.soft : appearance.accentText)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(SpecInfo.title(part)).font(.subheadline.weight(.semibold))
                     Text(approved ? "Approved" : text == nil ? (isNext && busy ? "Writing…" : "Not written yet") : "Ready for you to read")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.soft)
                 }
                 Spacer()
                 if text != nil {
                     Button { withAnimation(.snappy) { expandedPart = expandedPart == part ? nil : part } } label: {
-                        Image(systemName: expandedPart == part ? "chevron.up" : "chevron.down")
+                        Image(ic: expandedPart == part ? "up" : "down")
                     }
-                    .frame(minWidth: 44, minHeight: 44).buttonStyle(.plain).foregroundStyle(.secondary)
+                    .frame(minWidth: 44, minHeight: 44).buttonStyle(.plain).foregroundStyle(Color.soft)
                     .accessibilityLabel(expandedPart == part ? "Hide" : "Read")
                 }
             }
             if let text, expandedPart == part {
                 Text(LocalizedStringKey(text)).font(.footnote).textSelection(.enabled)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Color.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             if isNext && text != nil && !approved {
                 Button { Task { await model.approveSpecPart(project.slug, m.id, part: part) } } label: {
-                    Label("Approve \(SpecInfo.title(part))", systemImage: "checkmark")
+                    Label("Approve \(SpecInfo.title(part))", ic: "check")
                 }
                 .buttonStyle(AccentButtonStyle(enabled: !busy)).disabled(busy)
             }
@@ -249,19 +249,19 @@ struct DataLayoutSection: View {
                 HStack(alignment: .top, spacing: 12) {
                     SettingsRow(t.name.replacingOccurrences(of: "_", with: " ").capitalized, "tablecells", .teal)
                     Spacer()
-                    Text(t.columns.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                    Text(t.columns.joined(separator: ", ")).font(.caption).foregroundStyle(Color.soft).multilineTextAlignment(.trailing)
                 }
             }
             if let u = model.supabaseUsage { SupabaseMeter(usage: u).padding(.vertical, 4) }
             if model.supabaseProject != nil {
                 Button { Task { result = await model.applyMigrations(slug, allowDestructive: false); if result?.contains("deletes data") == true { confirmDestructive = true } } } label: {
-                    Label("Apply \(layout.migrations.count) database change\(layout.migrations.count == 1 ? "" : "s")", systemImage: "arrow.down.to.line.compact")
+                    Label("Apply \(layout.migrations.count) database change\(layout.migrations.count == 1 ? "" : "s")", ic: "save")
                 }
             } else {
-                Text("Connect Supabase in Settings so this app can remember things for real.").font(.footnote).foregroundStyle(.secondary)
+                Text("Connect Supabase in Settings so this app can remember things for real.").font(.footnote).foregroundStyle(Color.soft)
             }
-            if let result { Text(result).font(.footnote).foregroundStyle(.secondary) }
-        } header: { Label("What your app remembers", systemImage: "cylinder.split.1x2.fill").textCase(nil) }
+            if let result { Text(result).font(.footnote).foregroundStyle(Color.soft) }
+        } header: { Label("What your app remembers", ic: "storage").textCase(nil) }
         .confirmationDialog("This change deletes data", isPresented: $confirmDestructive, titleVisibility: .visible) {
             Button("Apply anyway", role: .destructive) { Task { result = await model.applyMigrations(slug, allowDestructive: true) } }
             Button("Not now", role: .cancel) {}

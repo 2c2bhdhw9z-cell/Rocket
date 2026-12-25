@@ -19,7 +19,7 @@ struct StepRows: View {
             if hidden > 0 {
                 Button { withAnimation(.snappy) { showAll = true } } label: {
                     HStack(spacing: 10) {
-                        StepIcon(name: "ellipsis", t: t)
+                        StepIcon(name: "more", t: t)
                         Text("\(hidden) earlier \(hidden == 1 ? "step" : "steps")").tkFont(14, weight: .medium).foregroundStyle(t.secondary)
                         Spacer(minLength: 0)
                     }
@@ -79,7 +79,7 @@ struct StepRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     HStack(spacing: 10) {
-                        StepIcon(name: step.ok == false ? "exclamationmark.triangle" : v.icon, t: t)
+                        StepIcon(name: step.ok == false ? "warn" : v.icon, t: t)
                         Text(v.verb).tkFont(15, weight: .medium).foregroundStyle(t.text.opacity(0.85)).layoutPriority(1)
                         if let target = step.target, !target.isEmpty, StepLines.showsTarget(tool: name) {
                             Text(target).tkFont(13, design: .monospaced).foregroundStyle(t.secondary)
@@ -88,7 +88,7 @@ struct StepRow: View {
                         if step.ok == false { Text("didn't work").tkFont(13).foregroundStyle(t.secondary).layoutPriority(1) }
                         Spacer(minLength: 0)
                         if opens {
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
+                            Image(ic: "go").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
                                 .rotationEffect(.degrees(open ? 90 : 0))
                         }
                     }
@@ -145,7 +145,7 @@ struct StepIcon: View {
     let name: String
     let t: TK
     var body: some View {
-        Image(systemName: name).font(.system(size: 13, weight: .medium)).foregroundStyle(t.secondary)
+        Image(ic: name).font(.system(size: 13, weight: .medium)).foregroundStyle(t.secondary)
             .frame(width: 22, height: 22)
     }
 }
@@ -167,7 +167,7 @@ struct WorkedRow: View {
                     HStack(spacing: 6) {
                         Text(title).tkFont(14, weight: .medium).foregroundStyle(t.secondary)
                         if !steps.isEmpty {
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
+                            Image(ic: "go").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
                                 .rotationEffect(.degrees(open ? 90 : 0))
                         }
                         Spacer(minLength: 0)

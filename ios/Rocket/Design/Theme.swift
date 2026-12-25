@@ -1,89 +1,112 @@
 import SwiftUI
+import UIKit
 import RocketCore
+
+// Rocket's colors, buttons and themes (docs/DESIGN.md). Dark is the look; every color also has a light value.
 
 extension Color {
     init(_ rgb: RGB) { self.init(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: 1) }
 
-    /// Back to plain numbers so the accent maths can run on any colour, including a custom one.
-    var rgb: RGB {
-        let ui = UIColor(self)
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
-        return RGB(r: Double(r), g: Double(g), b: Double(b))
+    fileprivate init(dark: UInt32, light: UInt32) {
+        func ui(_ h: UInt32) -> UIColor {
+            UIColor(red: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1)
+        }
+        let d = ui(dark), l = ui(light)
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? d : l })
     }
+
+    /// The page behind everything.
+    static let ground = Color(dark: 0x0A0A0C, light: 0xF6F5F3)
+    /// Bubbles, cards and groups on the page.
+    static let card = Color(dark: 0x1B1B1E, light: 0xFFFFFF)
+    /// Buttons and wells inside a card.
+    static let raised = Color(dark: 0x28282C, light: 0xECEBE8)
+    /// A sheet, and the groups on it.
+    static let sheet = Color(dark: 0x151518, light: 0xF1F0ED)
+    static let sheetCard = Color(dark: 0x212125, light: 0xFFFFFF)
+    /// Words: main, quieter, quietest.
+    static let ink = Color(dark: 0xF4F3F1, light: 0x17171A)
+    static let soft = Color(dark: 0xA3A2A9, light: 0x64636A)
+    static let faint = Color(dark: 0x85848D, light: 0x7A7982)
+    /// Words on an ink-filled button.
+    static let onInk = Color(dark: 0x111111, light: 0xFFFFFF)
+    /// The three states: a question is open, finished, didn't work.
+    static let need = Color(dark: 0xE3A23C, light: 0x95600A)
+    static let good = Color(dark: 0x5DBD80, light: 0x21794A)
+    static let bad = Color(dark: 0xF2695F, light: 0xC2372E)
+    static let line = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.075) : UIColor(white: 0, alpha: 0.08) })
 }
 
-/// Colours for one theme. Light/Dark/Automatic use Apple's system colours.
-struct Palette {
-    var scheme: ColorScheme?
-    var background: Color
-    var surface: Color
-    var text: Color
-    var secondary: Color
+/// The one color in the app: your messages and small highlights.
+enum Accent: String, CaseIterable, Identifiable {
+    case flare, ember, orbit
+    var id: String { rawValue }
 
-    static func of(_ theme: ThemeChoice) -> Palette {
-        switch theme {
-        case .system:
-            return Palette(scheme: nil, background: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : .white }),
-                           surface: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.112, alpha: 1) : UIColor(red: 0.957, green: 0.957, blue: 0.965, alpha: 1) }),
-                           text: .primary, secondary: .secondary)
-        case .light:
-            return Palette(scheme: .light, background: .white, surface: Color(red: 0.957, green: 0.957, blue: 0.965),
-                           text: .primary, secondary: .secondary)
-        case .dark:
-            return Palette(scheme: .dark, background: .black, surface: Color(white: 0.112), text: .primary, secondary: .secondary)
-        case .softMatcha:
-            return Palette(scheme: .light, background: Color(RGB(hex: "#F3F6EF")!), surface: Color(RGB(hex: "#FFFFFF")!),
-                           text: Color(RGB(hex: "#22301F")!), secondary: Color(RGB(hex: "#5E6E57")!))
-        case .warmPaper:
-            return Palette(scheme: .light, background: Color(RGB(hex: "#F7F4EE")!), surface: Color(RGB(hex: "#FFFFFF")!),
-                           text: Color(RGB(hex: "#3A2F22")!), secondary: Color(RGB(hex: "#7A6A55")!))
+    var name: String { rawValue.capitalized }
+
+    var about: String {
+        switch self {
+        case .flare: return "Rocket pink"
+        case .ember: return "Engine orange"
+        case .orbit: return "Night-sky blue"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .flare: return Color(dark: 0xFF6B93, light: 0xCC2F5E)
+        case .ember: return Color(dark: 0xFF8257, light: 0xBE4A1B)
+        case .orbit: return Color(dark: 0x7FB0FF, light: 0x2B62C4)
+        }
+    }
+
+    /// Behind your own messages.
+    var bubble: Color {
+        switch self {
+        case .flare: return Color(dark: 0x651C38, light: 0xFAD6E1)
+        case .ember: return Color(dark: 0x66280F, light: 0xFBDCCD)
+        case .orbit: return Color(dark: 0x1D3D70, light: 0xD6E4FC)
         }
     }
 }
 
-/// The theme (System, Dark, Light). There is no custom accent colour: everything that used to be tinted uses
-/// the system's primary label colour (white in dark, black in light), and fills use its inverse for their text.
+/// The theme (System, Dark, Light) and the accent. Main buttons are always ink, never the accent.
 @Observable
 final class Appearance {
-    var theme: ThemeChoice = .system
+    var theme: ThemeChoice = .dark
+    var accent = Accent(rawValue: UserDefaults.standard.string(forKey: "accent") ?? "") ?? .flare {
+        didSet { UserDefaults.standard.set(accent.rawValue, forKey: "accent") }
+    }
 
-    var palette: Palette { Palette.of(theme) }
-    var accentColor: Color { Color.primary }
-    /// Text on a primary-coloured fill: the page colour (black in dark, white in light).
-    var onAccent: Color { Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : .white }) }
-    var mutedAccent: Color { Color.primary.opacity(0.14) }
-    var mutedAccentLight: Color { Color.primary.opacity(0.1) }
-    /// Kept as a flat fill (no gradient).
-    var accentGradient: LinearGradient { LinearGradient(colors: [Color.primary], startPoint: .top, endPoint: .bottom) }
-    var accentText: Color { Color.primary }
+    /// Nil follows the iPhone. The two older light themes are Light now.
+    var scheme: ColorScheme? {
+        switch theme {
+        case .system: return nil
+        case .dark: return .dark
+        case .light, .softMatcha, .warmPaper: return .light
+        }
+    }
+
+    var highlight: Color { accent.color }
+    var bubble: Color { accent.bubble }
+    /// The fill of main buttons and marks, and the words on it.
+    var accentColor: Color { .ink }
+    var onAccent: Color { .onInk }
+    var accentText: Color { .ink }
 }
 
-/// Fingertip-sized round icon button (design rule 6).
-struct CircleIconButton: View {
-    var systemName: String
-    var size: CGFloat = 44
-    var tint: Color = .primary
-    var background: Color = Color(uiColor: .tertiarySystemFill)
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: size, height: size)
-                .background(background, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .contentShape(Circle())
+/// A small give when pressed, for anything you tap.
+struct Press: ButtonStyle {
+    var scale: CGFloat = 0.95
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .animation(configuration.isPressed ? .easeOut(duration: 0.12) : .spring(response: 0.4, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
 
-/// The main button: a solid capsule (white on dark, black on light) like the reference apps, a little press,
-/// and a clearly different disabled state.
+/// The main button: an ink capsule across the width.
 struct AccentButtonStyle: ButtonStyle {
-    @Environment(Appearance.self) private var appearance
     @Environment(\.isEnabled) private var isEnabled
     var enabled: Bool = true
 
@@ -91,197 +114,147 @@ struct AccentButtonStyle: ButtonStyle {
         let on = enabled && isEnabled
         configuration.label
             .tkFont(17, weight: .semibold)
-            .labelStyle(.titleAndIcon)
-            .lineLimit(1)
+            .labelStyle(ButtonLabel())
+            .lineLimit(1).minimumScaleFactor(0.75)
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(on ? appearance.onAccent : Color.secondary)
-            .background(Capsule().fill(on ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.primary.opacity(0.1))))
+            .foregroundStyle(on ? Color.onInk : Color.faint)
+            .background(Capsule().fill(on ? Color.ink : Color.ink.opacity(0.1)))
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.88 : 1)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.35, dampingFraction: 0.65), value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed && on }
     }
 }
 
-/// Second-level action: a soft grey capsule with the text colour.
+/// The second choice: a soft capsule across the width.
 struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    var tint: Color = .ink
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .tkFont(17, weight: .semibold)
+            .labelStyle(ButtonLabel())
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .foregroundStyle(isEnabled ? tint : Color.faint)
+            .background(Capsule().fill(Color.ink.opacity(0.1)))
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.35, dampingFraction: 0.65), value: configuration.isPressed)
+    }
+}
+
+/// The quietest choice: words only, across the width.
+struct TextButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    var tint: Color = .soft
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .tkFont(16, weight: .medium)
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(tint.opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.5))
+            .contentShape(Rectangle())
+    }
+}
+
+/// A small capsule that sizes to its words (Paste, Compact, Publish).
+struct PillButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    var prominent = false
+    var height: CGFloat = 38
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .tkFont(15, weight: .semibold)
+            .labelStyle(ButtonLabel(spacing: 6))
+            .lineLimit(1)
+            .padding(.horizontal, height * 0.42)
+            .frame(minHeight: height)
+            .foregroundStyle(!isEnabled ? Color.faint : prominent ? Color.onInk : Color.ink)
+            .background(Capsule().fill(prominent && isEnabled ? Color.ink : Color.ink.opacity(isEnabled ? 0.1 : 0.06)))
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.35, dampingFraction: 0.65), value: configuration.isPressed)
+    }
+}
+
+/// A capsule that sizes to its words, a size up from the pill.
+struct CompactCapsuleStyle: ButtonStyle {
+    var prominent = true
+    var height: CGFloat = 46
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .tkFont(16, weight: .semibold)
+            .labelStyle(ButtonLabel())
             .lineLimit(1)
-            .padding(.horizontal, 18)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
-            .background(Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.16 : 0.1)))
+            .padding(.horizontal, 20)
+            .frame(minHeight: height)
+            .foregroundStyle(prominent ? Color.onInk : Color.ink)
+            .background(Capsule().fill(prominent ? Color.ink : Color.ink.opacity(0.1)))
+            .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.35, dampingFraction: 0.65), value: configuration.isPressed)
     }
 }
 
-/// A small pill button (Paste, Check this key): soft grey, or solid when it's the step to take.
-struct PillButtonStyle: ButtonStyle {
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.isEnabled) private var isEnabled
-    var prominent = false
-
+/// Icon and words close together, the icon a touch bigger than the words.
+struct ButtonLabel: LabelStyle {
+    var spacing: CGFloat = 8
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .tkFont(15, weight: .semibold)
-            .lineLimit(1)
-            .padding(.horizontal, 15)
-            .frame(minHeight: 38)
-            .foregroundStyle(!isEnabled ? Color.secondary : prominent ? appearance.onAccent : Color.primary)
-            .background(Capsule().fill(!isEnabled ? AnyShapeStyle(Color.primary.opacity(0.06)) : prominent ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.primary.opacity(0.1))))
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .contentShape(Capsule())
+        HStack(spacing: spacing) { configuration.icon; configuration.title }
     }
 }
 
-/// Cards: the raised surface every screen uses, with a hairline edge in dark mode and a soft shadow in light.
-struct CardModifier: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
-    var padding: CGFloat = 18
-    var radius: CGFloat = 22
-
-    func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(cardFill)
-                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.04), lineWidth: 1))
-                    .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.06), radius: 12, y: 4)
-            }
-    }
-
-    private var cardFill: Color {
-        switch appearance.theme {
-        case .softMatcha, .warmPaper: return appearance.palette.surface
-        default: return scheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.13) : .white
-        }
-    }
-}
-
-/// A rounded-square tile holding an SF Symbol: the accent gradient by default; any other "tint"
-/// is drawn plain (a neutral fill and a monochrome glyph), so there are no rainbow tiles.
-struct IconTile: View {
-    var systemName: String
-    var size: CGFloat = 40
-    var tint: Color? = nil
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: size * 0.46, weight: tint == nil ? .semibold : .regular))
-            .foregroundStyle(tint == nil ? AnyShapeStyle(appearance.onAccent) : AnyShapeStyle(.primary))
-            .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(tint == nil ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color.primary.opacity(0.07))))
-    }
-}
-
-/// The input well used by text fields across the app.
+/// The well behind a text field.
 struct FieldWell: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
     var focused: Bool = false
-    @Environment(Appearance.self) private var appearance
-
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, 14)
-            .frame(minHeight: 50)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.045)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(focused ? appearance.accentColor.opacity(0.8) : Color.clear, lineWidth: 1.5))
-    }
-}
-
-/// A screen header: icon tile, big rounded title and one calm line under it.
-struct ScreenHeader: View {
-    var icon: String
-    var title: String
-    var subtitle: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            IconTile(systemName: icon, size: 52)
-            Text(title).font(.system(.largeTitle, design: .rounded, weight: .bold))
-            Text(subtitle).font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 8)
-    }
-}
-
-/// Onboarding and empty-state backdrop: the page colour with a soft accent glow at the top.
-struct GlowBackground: View {
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            pageColor
-        }
-        .ignoresSafeArea()
-    }
-
-    private var pageColor: Color {
-        switch appearance.theme {
-        case .softMatcha, .warmPaper: return appearance.palette.background
-        default: return scheme == .dark ? .black : .white
-        }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.ink.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.ink.opacity(focused ? 0.35 : 0), lineWidth: 1))
     }
 }
 
 extension View {
-    func card(padding: CGFloat = 18, radius: CGFloat = 22) -> some View { modifier(CardModifier(padding: padding, radius: radius)) }
+    /// A card of its own: the group color, rounded, no border.
+    func card(padding: CGFloat = 16, radius: CGFloat = 24) -> some View {
+        self.padding(padding).frame(maxWidth: .infinity, alignment: .leading).cardSurface(radius: radius)
+    }
+    func cardSurface(radius: CGFloat = 24) -> some View { modifier(CardSurface(radius: radius)) }
     func fieldWell(focused: Bool = false) -> some View { modifier(FieldWell(focused: focused)) }
 }
 
-/// The 5-second Undo toast (design rule 7).
+struct CardSurface: ViewModifier {
+    var radius: CGFloat = 24
+    @Environment(\.rkOnSheet) private var onSheet
+    func body(content: Content) -> some View {
+        content.background(onSheet ? Color.sheetCard : Color.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// The 5-second Undo, in glass.
 struct UndoToast: View {
     var text: String
     var undo: () -> Void
-    @Environment(Appearance.self) private var appearance
 
     var body: some View {
-        HStack {
-            Text(text).font(.subheadline).lineLimit(2)
-            Spacer()
-            Button("Undo", action: undo).font(.subheadline.bold()).foregroundStyle(appearance.accentColor)
-                .frame(minWidth: 44, minHeight: 44)
+        HStack(spacing: 12) {
+            Text(text).tkFont(15).foregroundStyle(Color.ink).lineLimit(2)
+            Spacer(minLength: 4)
+            Button("Undo", action: undo).buttonStyle(PillButtonStyle(height: 36))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .background(.regularMaterial, in: Capsule())
+        .padding(.leading, 20).padding(.trailing, 8).padding(.vertical, 8)
+        .rocketGlass(Capsule())
         .padding(.horizontal, 16)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
-}
-
-/// Soft Matcha and Warm Paper tint the page backgrounds; the system themes keep Apple's own colours.
-struct ThemedBackground: ViewModifier {
-    @Environment(Appearance.self) private var appearance
-
-    func body(content: Content) -> some View {
-        switch appearance.theme {
-        case .softMatcha, .warmPaper:
-            content.scrollContentBackground(.hidden).background(appearance.palette.background)
-        default:
-            content
-        }
-    }
-}
-
-extension View {
-    func themedBackground() -> some View { modifier(ThemedBackground()) }
 }

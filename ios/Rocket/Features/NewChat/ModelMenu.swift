@@ -35,7 +35,7 @@ struct ModelMenu: View {
                 HStack(spacing: 6) {
                     Button { withAnimation(.snappy) { showingAll = false } } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "chevron.left").tkFont(13, weight: .semibold)
+                            Image(ic: "back").tkFont(13, weight: .semibold)
                             Text("All models").tkFont(13, weight: .semibold)
                         }
                     }
@@ -101,7 +101,7 @@ struct ModelMenu: View {
                         withAnimation(.snappy) { carried = nil }
                     } label: {
                         HStack {
-                            Image(systemName: "plus").tkFont(13, weight: .semibold).foregroundStyle(t.secondary)
+                            Image(ic: "plus").tkFont(13, weight: .semibold).foregroundStyle(t.secondary)
                             Text("Drop at end").tkFont(15).foregroundStyle(t.text)
                             Spacer()
                         }
@@ -114,7 +114,7 @@ struct ModelMenu: View {
                     HStack {
                         Text("All models").tkFont(15).foregroundStyle(t.text)
                         Spacer()
-                        Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
+                        Image(ic: "go").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
                     }
                     .padding(.horizontal, 12).frame(height: 40).contentShape(Rectangle())
                 }
@@ -194,7 +194,7 @@ private struct ModelRow: View {
             }
             Spacer(minLength: 8)
             if m.id == current {
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy))
+                Image(ic: "check").font(.system(size: 11, weight: .heavy))
                     .foregroundStyle(t.dark ? Color.black : Color.white)
                     .frame(width: 22, height: 22).background(Circle().fill(t.text))
             }

@@ -27,7 +27,7 @@ struct ReadySheet: View {
         .ignoresSafeArea(edges: .bottom)
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.primary)
+                Image(ic: "close").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink)
                     .frame(width: 40, height: 40).contentShape(Circle())
             }
             .buttonStyle(.plain).rocketGlass(Circle())
@@ -81,7 +81,7 @@ struct ReadySheet: View {
             HStack(spacing: 10) {
                 if let owner = model.storageOwner, let u = URL(string: "https://github.com/\(owner)/\(project.repo)\(project.branch.map { "/tree/\($0)" } ?? "")") {
                     Link(destination: u) {
-                        Label("Code", systemImage: "chevron.left.forwardslash.chevron.right")
+                        Label("Code", ic: "code")
                             .tkFont(17, weight: .semibold).foregroundStyle(t.text)
                             .frame(width: 150, height: 56)
                             .background(Capsule().fill(t.text.opacity(0.1)))

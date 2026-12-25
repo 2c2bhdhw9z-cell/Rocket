@@ -73,19 +73,19 @@ struct AppsView: View {
     private var trailing: some View {
         HStack(spacing: 0) {
             Button { searching = true } label: {
-                Image(systemName: "magnifyingglass").frame(width: 46, height: 46).contentShape(Rectangle())
+                Image(ic: "search").frame(width: 46, height: 46).contentShape(Rectangle())
             }
             .accessibilityLabel("Find an app")
             Menu {
-                Button(action: newApp) { Label("New app", systemImage: "square.and.pencil") }
-                Button { importing = true } label: { Label("Bring in a project", systemImage: "tray.and.arrow.down") }
+                Button(action: newApp) { Label("New app", ic: "pencil") }
+                Button { importing = true } label: { Label("Bring in a project", ic: "save") }
             } label: {
-                Image(systemName: "plus").frame(width: 46, height: 46).contentShape(Rectangle())
+                Image(ic: "plus").frame(width: 46, height: 46).contentShape(Rectangle())
             }
             .accessibilityLabel("New app")
         }
         .font(.system(size: 17, weight: .semibold))
-        .foregroundStyle(Color.primary)
+        .foregroundStyle(Color.ink)
         .buttonStyle(.plain)
         .padding(.horizontal, 4)
         .rocketGlass(Capsule())
@@ -93,10 +93,10 @@ struct AppsView: View {
 
     @ViewBuilder
     private func menu(_ p: Project) -> some View {
-        Button { path.append(p) } label: { Label("Open", systemImage: "arrow.up.right") }
-        Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", systemImage: p.pinned ? "pin.slash" : "pin") }
-        Button { newName = p.name; renaming = p } label: { Label("Rename", systemImage: "pencil") }
-        Button(role: .destructive) { deleting = p; Task { await model.loadPublished(p.slug) } } label: { Label("Delete", systemImage: "trash") }
+        Button { path.append(p) } label: { Label("Open", ic: "out") }
+        Button { model.togglePin(p) } label: { Label(p.pinned ? "Unpin" : "Pin", ic: p.pinned ? "unpin" : "pin") }
+        Button { newName = p.name; renaming = p } label: { Label("Rename", ic: "pencil") }
+        Button(role: .destructive) { deleting = p; Task { await model.loadPublished(p.slug) } } label: { Label("Delete", ic: "trash") }
     }
 }
 
@@ -129,7 +129,7 @@ struct AppCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     if project.pinned {
-                        Image(systemName: "pin.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.secondary)
+                        Image(ic: "pin").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.secondary)
                     }
                     Text(project.name).tkFont(16, weight: .semibold).foregroundStyle(t.text).lineLimit(1)
                 }

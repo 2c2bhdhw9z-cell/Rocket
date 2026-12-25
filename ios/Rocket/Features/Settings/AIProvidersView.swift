@@ -23,15 +23,15 @@ struct AIProvidersPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 FuelCard()
                 if let w = model.keyBalance?.warning() {
-                    Label(w, systemImage: "exclamationmark.triangle.fill")
-                        .tkFont(14).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Label(w, ic: "warn")
+                        .tkFont(14).foregroundStyle(Color.need).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 6).padding(.top, 4)
                 }
 
                 TKCaps("Built in")
                 RKGroup {
                     Button { changingKey = true } label: {
-                        RKRow(icon: "sparkles", title: "OneProvider", subtitle: oneProviderLine, value: keyValue.0, valueColor: keyValue.1)
+                        RKRow(icon: "model", title: "OneProvider", subtitle: oneProviderLine, value: keyValue.0, valueColor: keyValue.1)
                     }
                     .buttonStyle(.plain)
                 }
@@ -70,7 +70,7 @@ struct AIProvidersPage: View {
                             .buttonStyle(.plain)
                     }
                 } else if let p = model.flyProblem {
-                    Label(p, systemImage: "exclamationmark.triangle.fill").tkFont(14).foregroundStyle(.orange)
+                    Label(p, ic: "warn").tkFont(14).foregroundStyle(Color.need)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
                 } else {
                     HStack(spacing: 10) { ProgressView(); Text("Getting the providers from Rocket's computer…").tkFont(14).foregroundStyle(t.secondary) }
@@ -85,7 +85,7 @@ struct AIProvidersPage: View {
                         refreshing = false
                     }
                 } label: {
-                    if refreshing { ProgressView() } else { Label("Refresh models", systemImage: "arrow.clockwise") }
+                    if refreshing { ProgressView() } else { Label("Refresh models", ic: "reload") }
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(refreshing)
@@ -126,10 +126,10 @@ struct AIProvidersPage: View {
 
     private var keyValue: (String, Color?) {
         if let b = model.keyBalance, b.warning() != nil {
-            return (b.expiresAt.map { $0 <= Date() ? "Ran out" : "Runs out \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Paused", Color.orange)
+            return (b.expiresAt.map { $0 <= Date() ? "Ran out" : "Runs out \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Paused", Color.need)
         }
-        if model.demo || Keychain.has(.oneproviderKey) { return ("Saved", Color.green) }
-        return ("Not set", Color.orange)
+        if model.demo || Keychain.has(.oneproviderKey) { return ("Saved", Color.good) }
+        return ("Not set", Color.need)
     }
 
     private func connectedRow(_ t: TK, _ p: FlyConnection) -> some View {
@@ -139,10 +139,10 @@ struct AIProvidersPage: View {
             ConnectorLogo(provider: p.provider, name: p.name, logo: p.logo)
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.name).tkFont(16, weight: .medium).foregroundStyle(t.text).lineLimit(1)
-                Text(line).tkFont(13).foregroundStyle(model.flyModelProblems[p.id] == nil ? t.secondary : Color.orange).lineLimit(5).fixedSize(horizontal: false, vertical: true)
+                Text(line).tkFont(13).foregroundStyle(model.flyModelProblems[p.id] == nil ? t.secondary : Color.need).lineLimit(5).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
+            Image(ic: "go").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
         }
         .padding(.horizontal, 14).frame(minHeight: 66).contentShape(Rectangle())
     }
@@ -231,7 +231,7 @@ struct CustomProviderSheet: View {
                         step(t, 3, "Come back to Rocket. Its models show up in the model menu by themselves.")
                     }
                     if let k = provider?.keysUrl, let u = URL(string: k) {
-                        Button { openURL(u) } label: { Label("Get my \(name) key", systemImage: "key") }
+                        Button { openURL(u) } label: { Label("Get my \(name) key", ic: "key") }
                             .buttonStyle(SecondaryButtonStyle())
                     }
                     Button {
@@ -242,7 +242,7 @@ struct CustomProviderSheet: View {
                         // Fly.io may fill these in itself; either way the address is on the clipboard.
                         c.queryItems = (c.queryItems ?? []) + [URLQueryItem(name: "base_api_url", value: base), URLQueryItem(name: "name", value: "rocket-ai-\(provider?.key ?? URL(string: base)?.host ?? "custom")")]
                         if let u = c.url { opened(); openURL(u) }
-                    } label: { Label(copied ? "Address copied. Open Fly.io" : "Copy the address and open Fly.io", systemImage: "arrow.up.right") }
+                    } label: { Label(copied ? "Address copied. Open Fly.io" : "Copy the address and open Fly.io", ic: "out") }
                         .buttonStyle(AccentButtonStyle(enabled: provider != nil || address.hasPrefix("https://")))
                         .disabled(provider == nil && !address.hasPrefix("https://"))
                     Text("The key stays with Fly.io. Rocket's computer uses \(name) through Fly.io and never holds it.")
@@ -253,7 +253,7 @@ struct CustomProviderSheet: View {
             .navigationTitle("Add \(provider?.name ?? "a provider")")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .tkOpaqueSheet()
+            .tkSheet()
         }
         .presentationDetents([.large])
     }

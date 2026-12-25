@@ -26,7 +26,7 @@ struct RocketApp: App {
                 .environment(appearance)
                 .environment(model)
                 .modelContainer(container)
-                .tint(Color.primary)
+                .tint(Color.ink)
                 .onAppear { WindowTint.apply(appearance) }
                 .preferredColorScheme(forcedScheme ?? appearance.palette.scheme)
                 .onOpenURL { model.handle(url: $0) }
@@ -131,14 +131,14 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var model = model
         TabView(selection: $tab) {
-            Tab("Home", systemImage: "house", value: MainTab.home) {
+            Tab("Home", ic: "house", value: MainTab.home) {
                 NavigationStack(path: $homePath) {
                     HomeView(path: $homePath)
                         .tkPage()
                         .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
                 }
             }
-            Tab("Apps", systemImage: "square.grid.2x2", value: MainTab.apps) {
+            Tab("Apps", ic: "grid", value: MainTab.apps) {
                 NavigationStack(path: $appsPath) {
                     AppsView(path: $appsPath, newApp: { tab = .home })
                         .tkPage()

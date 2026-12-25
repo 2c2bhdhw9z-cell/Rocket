@@ -29,7 +29,7 @@ struct GitHubRepoPicker: View {
                     .tkFont(14, weight: .medium).foregroundStyle(appearance.accentText)
             } else {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(t.secondary)
+                    Image(ic: "search").foregroundStyle(t.secondary)
                     TextField("Search my repos", text: $query)
                         .tkFont(16).textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
@@ -97,7 +97,7 @@ struct GitHubRepoPicker: View {
                             }
                             Spacer(minLength: 4)
                             if picked {
-                                Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy))
+                                Image(ic: "check").font(.system(size: 11, weight: .heavy))
                                     .foregroundStyle(t.dark ? Color.black : Color.white)
                                     .frame(width: 22, height: 22).background(Circle().fill(t.text))
                             }

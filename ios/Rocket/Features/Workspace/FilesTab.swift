@@ -20,7 +20,7 @@ struct FilesTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
-                    Image(systemName: "arrow.triangle.branch").foregroundStyle(appearance.accentColor)
+                    Image(ic: "branch").foregroundStyle(appearance.accentColor)
                     Text(project.branch ?? "main").tkFont(14, weight: .semibold).lineLimit(1)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 36)
@@ -29,7 +29,7 @@ struct FilesTab: View {
                     HStack(spacing: 4) {
                         crumb(project.name, depth: 0)
                         ForEach(Array(path.enumerated()), id: \.offset) { i, p in
-                            Image(systemName: "chevron.right").tkFont(10, weight: .bold).foregroundStyle(t.tertiary)
+                            Image(ic: "go").tkFont(10, weight: .bold).foregroundStyle(t.tertiary)
                             crumb(p, depth: i + 1)
                         }
                     }
@@ -69,7 +69,7 @@ struct FilesTab: View {
     private func crumb(_ title: String, depth: Int) -> some View {
         Button { path = Array(path.prefix(depth)) } label: {
             Text(title).tkFont(13, weight: depth == path.count ? .semibold : .regular)
-                .foregroundStyle(depth == path.count ? Color.primary : Color.secondary)
+                .foregroundStyle(depth == path.count ? Color.ink : Color.soft)
                 .frame(minHeight: 32)
         }
         .buttonStyle(.plain)
@@ -77,14 +77,14 @@ struct FilesTab: View {
 
     private func row(_ e: RepoEntry, _ t: TK) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: e.isFolder ? "folder.fill" : icon(e.name))
+            Image(ic: e.isFolder ? "folder" : icon(e.name))
                 .tkFont(17)
                 .foregroundStyle(e.isFolder ? appearance.accentColor : t.secondary)
                 .frame(width: 24)
             Text(e.name).tkFont(16).foregroundStyle(t.text).lineLimit(1)
             Spacer()
             if let s = e.size, !e.isFolder { Text(size(s)).tkFont(12).foregroundStyle(t.tertiary) }
-            if e.isFolder { Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary) }
+            if e.isFolder { Image(ic: "go").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary) }
         }
         .padding(.horizontal, 16).frame(minHeight: 52)
         .contentShape(Rectangle())
@@ -94,9 +94,9 @@ struct FilesTab: View {
         let ext = (name as NSString).pathExtension.lowercased()
         switch ext {
         case "png", "jpg", "jpeg", "gif", "webp", "svg": return "photo"
-        case "md", "txt": return "doc.text"
+        case "md", "txt": return "page"
         case "json", "yml", "yaml", "toml": return "curlybraces"
-        default: return "chevron.left.forwardslash.chevron.right"
+        default: return "code"
         }
     }
 
@@ -157,8 +157,8 @@ struct FileViewer: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text((file.path as NSString).lastPathComponent).tkFont(17, weight: .semibold).lineLimit(1)
-                    if dirty { Text("Unsaved").tkFont(12).foregroundStyle(.orange) }
-                    else if saved { Text("Saved as a checkpoint").tkFont(12).foregroundStyle(.secondary) }
+                    if dirty { Text("Unsaved").tkFont(12).foregroundStyle(Color.need) }
+                    else if saved { Text("Saved as a checkpoint").tkFont(12).foregroundStyle(Color.soft) }
                 }
                 Spacer()
                 if file.editable {
@@ -170,10 +170,10 @@ struct FileViewer: View {
                             .disabled(!dirty)
                     }
                 }
-                GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
+                GlassCircle(ic: "close", label: "Close") { dismiss() }
             }
             .padding(16)
-            if let problem { Text(problem).tkFont(13).foregroundStyle(.orange).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let problem { Text(problem).tkFont(13).foregroundStyle(Color.need).padding(.horizontal, 16).padding(.bottom, 8) }
             if file.editable {
                 TextEditor(text: $text)
                     .font(.system(size: 13, design: .monospaced))

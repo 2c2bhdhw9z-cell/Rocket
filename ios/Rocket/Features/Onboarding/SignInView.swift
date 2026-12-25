@@ -48,8 +48,8 @@ struct SignInView: View {
 
                         VStack(alignment: .leading, spacing: 10) {
                             if !model.signInProblem.isEmpty {
-                                Label(model.signInProblem, systemImage: "exclamationmark.triangle.fill")
-                                    .tkFont(14).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                                Label(model.signInProblem, ic: "warn")
+                                    .tkFont(14).foregroundStyle(Color.need).fixedSize(horizontal: false, vertical: true)
                                     .accessibilityIdentifier("signInProblem")
                             }
                             if model.finishingSignIn && !model.busy {
@@ -120,10 +120,10 @@ struct SignInView: View {
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.text.opacity(t.dark ? 0.07 : 0.045)))
                 .accessibilityIdentifier("clientId")
             if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Label(e.message, systemImage: "exclamationmark.triangle.fill").tkFont(13).foregroundStyle(.orange)
+                Label(e.message, ic: "warn").tkFont(13).foregroundStyle(Color.need)
             }
             Button { showSetup = true } label: {
-                Label("How do I get this? 2 minutes, tap by tap", systemImage: "questionmark.circle")
+                Label("How do I get this? 2 minutes, tap by tap", ic: "help")
                     .tkFont(14, weight: .semibold).foregroundStyle(t.text)
             }
             .buttonStyle(.plain)
@@ -150,19 +150,19 @@ struct SignInView: View {
                 UIPasteboard.general.string = code.userCode
                 copied = true
                 if let u = URL(string: code.verificationUri) { openURL(u) }
-            } label: { Label("Copy code and open GitHub", systemImage: "safari") }
+            } label: { Label("Copy code and open GitHub", ic: "globe") }
                 .buttonStyle(AccentButtonStyle())
             Button {
                 UIPasteboard.general.string = code.userCode
                 copied = true
-            } label: { Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc") }
+            } label: { Label(copied ? "Copied" : "Copy code", ic: copied ? "check" : "copy") }
                 .buttonStyle(SecondaryButtonStyle())
             HStack(alignment: .top, spacing: 10) {
                 ProgressView().controlSize(.small)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Come back after you approve. Rocket finishes by itself.").tkFont(14).foregroundStyle(t.secondary)
                     if !model.signInLine.isEmpty {
-                        Text(model.signInLine).tkFont(13).foregroundStyle(model.signInTrouble ? Color.orange : t.tertiary)
+                        Text(model.signInLine).tkFont(13).foregroundStyle(model.signInTrouble ? Color.need : t.tertiary)
                             .accessibilityIdentifier("signInLine")
                     }
                 }
@@ -208,7 +208,7 @@ struct TokenSheet: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                         Button {
                             pastedToken = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                        } label: { Label("Paste", ic: "paste") }
                             .buttonStyle(PillButtonStyle())
                     }
                     .padding(.leading, 14).padding(.trailing, 6).frame(minHeight: 52)
@@ -243,9 +243,9 @@ struct WelcomeFan: View {
         ZStack {
             AppMock(name: "Pantry Pal", icon: "cart.fill", hex: "#D9532B", width: 132, trailing: false)
                 .rotationEffect(.degrees(-9)).offset(x: -116, y: 26)
-            AppMock(name: "Split It", icon: "dollarsign", hex: "#2457D6", width: 132, trailing: true)
+            AppMock(name: "Split It", icon: "card", hex: "#2457D6", width: 132, trailing: true)
                 .rotationEffect(.degrees(9)).offset(x: 116, y: 26)
-            AppMock(name: "Trail Notes", icon: "map.fill", hex: "#2F6B4F", width: 170, trailing: false)
+            AppMock(name: "Trail Notes", icon: "plan", hex: "#2F6B4F", width: 170, trailing: false)
         }
         .frame(maxWidth: .infinity).frame(height: 340)
         .accessibilityHidden(true)
@@ -267,7 +267,7 @@ private struct AppMock: View {
         let align: HorizontalAlignment = trailing ? .trailing : .leading
         let edge: Alignment = trailing ? .trailing : .leading
         VStack(alignment: align, spacing: width * 0.07) {
-            Image(systemName: icon)
+            Image(ic: icon)
                 .font(.system(size: width * 0.13, weight: .bold))
                 .foregroundStyle(color)
                 .frame(width: width * 0.26, height: width * 0.26)
@@ -361,7 +361,7 @@ struct GitHubAppSetupSheet: View {
                 }
             }
             .navigationTitle("Set up the GitHub App")
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
@@ -382,24 +382,24 @@ struct SignedInProblemView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Image(systemName: missing == nil ? "exclamationmark.triangle.fill" : "externaldrive.fill.badge.questionmark")
-                            .font(.system(size: 28, weight: .semibold)).foregroundStyle(.orange)
+                        Image(ic: missing == nil ? "warn" : "storage")
+                            .font(.system(size: 28, weight: .semibold)).foregroundStyle(Color.need)
                             .frame(width: 64, height: 64)
-                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.orange.opacity(0.14)))
+                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.need.opacity(0.14)))
                         Text(missing == nil ? "Rocket couldn't open your apps" : missing?.elsewhere == nil ? "Your storage isn't there" : "Your storage has moved")
                             .tkFont(34, weight: .bold).fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("problemTitle")
                         Text("Nothing on this iPhone is erased.")
-                            .tkFont(17).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .tkFont(17).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 24)
 
                     if let p = model.signedInProblem {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label(p.message, systemImage: "exclamationmark.triangle.fill")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                            Label(p.message, ic: "warn")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.need)
                             if !p.detail.isEmpty, !p.message.contains(p.detail) {
-                                Text(SecretScrubber.scrub(String(p.detail.prefix(300)))).font(.footnote).foregroundStyle(.secondary)
+                                Text(SecretScrubber.scrub(String(p.detail.prefix(300)))).font(.footnote).foregroundStyle(Color.soft)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -413,16 +413,16 @@ struct SignedInProblemView: View {
                             Button { Task { await model.useStorage(in: owner) } } label: { working(Text("Use the one in \(owner)")) }
                                 .buttonStyle(AccentButtonStyle(enabled: !model.busy))
                                 .accessibilityIdentifier("useStorage")
-                            Button { Task { await model.afterSignIn() } } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                            Button { Task { await model.afterSignIn() } } label: { Label("Try again", ic: "reload") }
                                 .buttonStyle(SecondaryButtonStyle())
                                 .accessibilityIdentifier("tryAgain")
                         } else {
-                            Button { Task { await model.afterSignIn() } } label: { working(Label("Try again", systemImage: "arrow.clockwise")) }
+                            Button { Task { await model.afterSignIn() } } label: { working(Label("Try again", ic: "reload")) }
                                 .buttonStyle(AccentButtonStyle(enabled: !model.busy))
                                 .accessibilityIdentifier("tryAgain")
                         }
                         if missing != nil {
-                            Button { openURL(model.giveAccessURL) } label: { Label("Give Rocket access on GitHub", systemImage: "arrow.up.right") }
+                            Button { openURL(model.giveAccessURL) } label: { Label("Give Rocket access on GitHub", ic: "out") }
                                 .buttonStyle(SecondaryButtonStyle())
                                 .accessibilityIdentifier("giveAccess")
                         }
@@ -433,13 +433,13 @@ struct SignedInProblemView: View {
                         if let missing {
                             Button { confirmEmpty = true } label: {
                                 Text(missing.hasOther ? "Use the one in \(missing.login) instead" : "Start with an empty one")
-                                    .tkFont(15, weight: .medium).foregroundStyle(.secondary)
+                                    .tkFont(15, weight: .medium).foregroundStyle(Color.soft)
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .accessibilityIdentifier("startEmpty")
                         }
                         Button { model.signInAgain() } label: {
-                            Text("Sign in with a different account").tkFont(15, weight: .medium).foregroundStyle(.secondary)
+                            Text("Sign in with a different account").tkFont(15, weight: .medium).foregroundStyle(Color.soft)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .accessibilityIdentifier("differentAccount")

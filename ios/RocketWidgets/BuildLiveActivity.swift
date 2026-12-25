@@ -59,7 +59,7 @@ struct BuildLiveActivity: Widget {
 private struct PhaseIcon: View {
     var state: BuildActivityAttributes.ContentState
     var body: some View {
-        Image(systemName: state.finished ? (state.phase == "Done" ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+        Image(ic: state.finished ? (state.phase == "Done" ? "done" : "alert")
                                          : state.phase == "Needs you" ? "hand.raised.fill" : "hammer.fill")
             .foregroundStyle(state.finished && state.phase != "Done" ? .orange : lime)
     }

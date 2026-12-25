@@ -24,7 +24,7 @@ struct KeyField: View {
         let t = TK(scheme: scheme, appearance: appearance)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundStyle(t.text)
+                Image(ic: icon).font(.system(size: 18, weight: .regular)).foregroundStyle(t.text)
                     .frame(width: 42, height: 42)
                     .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(t.text.opacity(t.dark ? 0.09 : 0.06)))
                 VStack(alignment: .leading, spacing: 1) {
@@ -33,10 +33,10 @@ struct KeyField: View {
                 }
                 Spacer(minLength: 8)
                 if stored && value.isEmpty {
-                    Label("Saved", systemImage: "lock.fill")
-                        .tkFont(12, weight: .bold).foregroundStyle(.green)
+                    Label("Saved", ic: "lock")
+                        .tkFont(12, weight: .bold).foregroundStyle(Color.good)
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Color.green.opacity(0.15), in: Capsule())
+                        .background(Color.good.opacity(0.15), in: Capsule())
                 }
             }
             Text(help).tkFont(14).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
@@ -48,7 +48,7 @@ struct KeyField: View {
                 Button {
                     value = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     result = nil
-                } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                } label: { Label("Paste", ic: "paste") }
                     .buttonStyle(PillButtonStyle())
             }
             .padding(.leading, 14).padding(.trailing, 6)
@@ -66,23 +66,23 @@ struct KeyField: View {
                 if checking {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Checking…") }
                 } else {
-                    Label("Check this key", systemImage: "checkmark.shield")
+                    Label("Check this key", ic: "shield")
                 }
             }
             .buttonStyle(PillButtonStyle())
             .disabled(value.isEmpty || checking)
             if let result {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    Image(ic: ok ? "done" : "warn")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(ok ? Color.green : Color.orange)
+                        .foregroundStyle(ok ? Color.good : Color.need)
                     Text(result).tkFont(14, weight: .medium).foregroundStyle(t.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill((ok ? Color.green : Color.orange).opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill((ok ? Color.good : Color.need).opacity(0.12)))
                 .transition(.opacity)
             }
         }
@@ -114,7 +114,7 @@ struct KeysForm<Top: View>: View {
                 top()
                 KeyField(title: "OneProvider", subtitle: "Your AI key", placeholder: "sk-…",
                          help: "Rocket lists its models, then checks one can chat, use tools, see pictures and how much it can read.",
-                         icon: "sparkles", value: $oneprovider, stored: Keychain.has(.oneproviderKey)) { key in
+                         icon: "model", value: $oneprovider, stored: Keychain.has(.oneproviderKey)) { key in
                     let models = try await ModelCatalog(baseURL: "https://api.oneprovider.dev/v1", key: key).fetch()
                     let conn = AIConnection(id: "oneprovider", preset: .custom, name: "OneProvider",
                                             baseURL: "https://api.oneprovider.dev/v1", wire: .openai)
@@ -129,13 +129,13 @@ struct KeysForm<Top: View>: View {
                 if !BuildComputer.machineURLSet {
                     KeyField(title: "E2B", subtitle: "Keys project", placeholder: "e2b_…",
                              help: "From an E2B project called “keys”. Only this iPhone holds it. Rocket uses it to lock your other keys away and to start your build computer.",
-                             icon: "lock.shield", value: $e2bKeys, stored: Keychain.has(.e2bKeysProjectKey)) { key in
+                             icon: "shield", value: $e2bKeys, stored: Keychain.has(.e2bKeysProjectKey)) { key in
                         try await E2BAPI(apiKey: key).check()
                         return "Works."
                     }
                     KeyField(title: "E2B", subtitle: "Sandboxes project · optional", placeholder: "e2b_…",
                              help: "From a second E2B project called “sandboxes” that holds no secrets. Your build computer uses it to start previews. You can add it later in Settings.",
-                             icon: "play.rectangle", value: $e2bSandboxes, stored: Keychain.has(.e2bSandboxesProjectKey)) { key in
+                             icon: "preview", value: $e2bSandboxes, stored: Keychain.has(.e2bSandboxesProjectKey)) { key in
                         try await E2BAPI(apiKey: key).check()
                         return "Works."
                     }
@@ -151,12 +151,12 @@ struct KeysForm<Top: View>: View {
                     model.saveKeys(oneprovider: oneprovider, e2bKeys: e2bKeys, e2bSandboxes: e2bSandboxes)
                     oneprovider = ""; e2bKeys = ""; e2bSandboxes = ""
                     onSaved()
-                } label: { Label(buttonTitle, systemImage: "lock.fill") }
+                } label: { Label(buttonTitle, ic: "lock") }
                 .buttonStyle(AccentButtonStyle(enabled: canSave))
                 .disabled(!canSave)
                 if !canSave {
                     Text(BuildComputer.machineURLSet ? "Add your OneProvider key to carry on." : "Add your OneProvider key and the E2B keys-project key to carry on.")
-                        .tkFont(12).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .tkFont(12).foregroundStyle(Color.soft).multilineTextAlignment(.center)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
@@ -182,7 +182,7 @@ struct StepIntro: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             OnboardingProgress(step: step)
-            Text(text).tkFont(16).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(text).tkFont(16).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 4).padding(.bottom, 6)
     }
@@ -213,10 +213,10 @@ struct OnboardingProgress: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(1...total, id: \.self) { i in
-                Capsule().fill(i <= step ? Color.primary : Color.primary.opacity(0.18))
+                Capsule().fill(i <= step ? Color.ink : Color.ink.opacity(0.18))
                     .frame(width: i == step ? 26 : 8, height: 6)
             }
-            Text("Step \(step) of \(total)").tkFont(13, weight: .semibold).foregroundStyle(.secondary).padding(.leading, 6)
+            Text("Step \(step) of \(total)").tkFont(13, weight: .semibold).foregroundStyle(Color.soft).padding(.leading, 6)
         }
         .accessibilityElement(children: .combine)
     }
@@ -234,14 +234,14 @@ struct SourceLimitsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     StepIntro(step: 3, text: BuildComputer.machineURLSet ? "Set a spend limit on your OneProvider key. Then even a bug in Rocket can't spend more." : "Set two limits with the companies themselves. Then even a bug in Rocket can't spend more.")
-                    limitCard(icon: "sparkles", title: "OneProvider", subtitle: "Key spend limit", steps: [
+                    limitCard(icon: "model", title: "OneProvider", subtitle: "Key spend limit", steps: [
                         "Open OneProvider's cabinet and go to your API keys.",
                         "Tap your key, then set its spend limit.",
                         "This limit is for the key's whole life, not each month, so set it a bit above what you expect to spend over a few months.",
                     ], button: "Open OneProvider", url: "https://oneprovider.dev")
                     // Rocket's computer on Fly.io isn't on E2B: one limit only.
                     if !BuildComputer.machineURLSet {
-                    limitCard(icon: "lock.shield", title: "E2B", subtitle: "Spending limit", steps: [
+                    limitCard(icon: "shield", title: "E2B", subtitle: "Spending limit", steps: [
                         "Open the E2B dashboard and go to Billing (or Usage).",
                         "Set a spending limit a little above what you expect Rocket to use, so Rocket's own stop always fires first.",
                         "If E2B ever stops because of it, Rocket tells you and your build carries on once E2B works again.",
@@ -254,7 +254,7 @@ struct SourceLimitsView: View {
             .safeAreaBar(edge: .bottom) {
                 Button {
                     Task { await model.updateSettings("rocket: source limits set") { $0.sourceLimitsConfirmed = true } }
-                } label: { Label(BuildComputer.machineURLSet ? "I've set the limit" : "I've set both limits", systemImage: "checkmark.seal.fill") }
+                } label: { Label(BuildComputer.machineURLSet ? "I've set the limit" : "I've set both limits", ic: "done") }
                 .buttonStyle(AccentButtonStyle())
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
             }
@@ -267,7 +267,7 @@ struct SourceLimitsView: View {
         let t = TK(scheme: scheme, appearance: appearance)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundStyle(t.text)
+                Image(ic: icon).font(.system(size: 18, weight: .regular)).foregroundStyle(t.text)
                     .frame(width: 42, height: 42)
                     .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(t.text.opacity(t.dark ? 0.09 : 0.06)))
                 VStack(alignment: .leading, spacing: 1) {
@@ -282,7 +282,7 @@ struct SourceLimitsView: View {
                     Text(s).tkFont(15).foregroundStyle(t.text.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Button { openURL(URL(string: url)!) } label: { Label(button, systemImage: "arrow.up.right") }
+            Button { openURL(URL(string: url)!) } label: { Label(button, ic: "out") }
                 .buttonStyle(SecondaryButtonStyle())
                 .padding(.top, 2)
         }

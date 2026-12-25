@@ -50,7 +50,7 @@ struct HomeView: View {
                             Text("Continue \(Text(last.name).foregroundStyle(t.text))").foregroundStyle(t.secondary)
                                 .tkFont(15, weight: .medium)
                                 .lineLimit(1)
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(t.tertiary)
+                            Image(ic: "go").font(.system(size: 11, weight: .bold)).foregroundStyle(t.tertiary)
                         }
                         .padding(.leading, 7).padding(.trailing, 14)
                         .frame(height: 40)
@@ -61,7 +61,7 @@ struct HomeView: View {
                     .accessibilityLabel("Continue \(last.name)")
                 } else {
                     Button { importing = true } label: {
-                        Label("Bring in a project", systemImage: "tray.and.arrow.down")
+                        Label("Bring in a project", ic: "save")
                             .tkFont(15, weight: .medium)
                             .foregroundStyle(t.text)
                             .padding(.horizontal, 16)
@@ -98,10 +98,10 @@ struct HomeView: View {
     @ViewBuilder private var warnings: some View {
         VStack(spacing: 8) {
             if let warning = model.keyBalance?.warning() {
-                warningRow(warning, "key.fill")
+                warningRow(warning, "key")
             }
             ForEach([BuildComputer.machineURLSet ? nil : model.e2bCredit.warning, model.spendGap].compactMap { $0 }, id: \.self) { w in
-                warningRow(w, "exclamationmark.circle")
+                warningRow(w, "alert")
             }
             CertificateBanner()
         }
@@ -111,14 +111,14 @@ struct HomeView: View {
     private func warningRow(_ text: String, _ icon: String) -> some View {
         Button { model.settingsOpen = true } label: {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: icon).foregroundStyle(.orange)
-                Text(text).tkFont(14).foregroundStyle(.primary)
+                Image(ic: icon).foregroundStyle(Color.need)
+                Text(text).tkFont(14).foregroundStyle(Color.ink)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary)
+                Image(ic: "go").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.faint)
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.orange.opacity(0.12)))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.need.opacity(0.12)))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -179,8 +179,8 @@ struct ProgressRing: View {
     var size: CGFloat = 20
     var body: some View {
         ZStack {
-            Circle().stroke(Color.primary.opacity(0.2), lineWidth: size * 0.12)
-            Circle().trim(from: 0, to: fraction).stroke(Color.primary, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
+            Circle().stroke(Color.ink.opacity(0.2), lineWidth: size * 0.12)
+            Circle().trim(from: 0, to: fraction).stroke(Color.ink, style: StrokeStyle(lineWidth: size * 0.12, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: size, height: size)
@@ -204,12 +204,12 @@ struct ProjectSearchSheet: View {
                             AppThumb(project: p, size: 34)
                             Text(p.name).tkFont(16)
                             Spacer()
-                            Text(shortAgo(p.updatedAt)).tkFont(13).foregroundStyle(.secondary)
+                            Text(shortAgo(p.updatedAt)).tkFont(13).foregroundStyle(Color.soft)
                         }
                     }
                     .buttonStyle(.plain)
                 }
-                Section { Button { bringIn() } label: { Label("Bring in a project", systemImage: "tray.and.arrow.down") } }
+                Section { Button { bringIn() } label: { Label("Bring in a project", ic: "save") } }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Your apps")
             .navigationTitle("Find an app")
@@ -231,7 +231,7 @@ struct FuelHeader: View {
 
     var body: some View {
         let fuel = model.prepaidFuel
-        let tint: Color = (fuel.fraction ?? 1) <= 0.1 ? .orange : appearance.accentColor
+        let tint: Color = (fuel.fraction ?? 1) <= 0.1 ? Color.need : appearance.accentColor
         HStack(spacing: 12) {
             if let f = fuel.fraction {
                 FuelArc(fraction: f, size: 56, lineWidth: 5, tint: tint, showsPercent: true)
@@ -239,7 +239,7 @@ struct FuelHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Fuel").tkFont(13, weight: .semibold)
                 Text(fuel.label.map { "\($0) on OneProvider" } ?? "Your OneProvider balance shows here once Rocket can read it.")
-                    .tkFont(12).foregroundStyle(.secondary).monospacedDigit()
+                    .tkFont(12).foregroundStyle(Color.soft).monospacedDigit()
             }
         }
         .padding(.leading, 12)
@@ -262,14 +262,14 @@ struct ModePill: View {
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
-                        .foregroundStyle(mode == m ? appearance.onAccent : .primary)
+                        .foregroundStyle(mode == m ? appearance.onAccent : Color.ink)
                         .background(Capsule().fill(mode == m ? AnyShapeStyle(appearance.accentGradient) : AnyShapeStyle(Color.clear)))
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(3)
-        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+        .background(Color.ink.opacity(0.07), in: Capsule())
         .sensoryFeedback(.selection, trigger: mode)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Build mode")
@@ -284,11 +284,11 @@ struct ProjectBadge: View {
     /// A plain initial: primary text on a neutral fill with a hairline, no colours.
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
-            .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
-            .foregroundStyle(.primary)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(Color.ink)
             .frame(width: size, height: size)
-            .background(Circle().fill(Color.primary.opacity(0.07)))
-            .overlay(Circle().strokeBorder(Color.primary.opacity(0.1)))
+            .background(Circle().fill(Color.ink.opacity(0.07)))
+            .overlay(Circle().strokeBorder(Color.ink.opacity(0.1)))
     }
 }
 
@@ -316,7 +316,7 @@ struct ImportSheet: View {
                 HStack {
                     Text("Bring in a project").tkFont(24, weight: .semibold)
                     Spacer()
-                    GlassCircle(systemName: "xmark", label: "Close") { dismiss() }
+                    GlassCircle(ic: "close", label: "Close") { dismiss() }
                 }
                 .padding(.bottom, 4)
                 Text("From a ZIP file or one of your GitHub repos.").tkFont(15).foregroundStyle(t.secondary)
@@ -333,10 +333,10 @@ struct ImportSheet: View {
                     if source == .zip {
                         Button { picking = true } label: {
                             HStack {
-                                Image(systemName: zip == nil ? "folder" : "doc.zipper").foregroundStyle(appearance.accentColor)
+                                Image(ic: zip == nil ? "folder" : "zip").foregroundStyle(appearance.accentColor)
                                 Text(zip?.name ?? "Choose a ZIP").foregroundStyle(t.text)
                                 Spacer()
-                                Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
+                                Image(ic: "go").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
                             }
                             .tkFont(16).padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
                         }
@@ -358,7 +358,7 @@ struct ImportSheet: View {
                     Group { if working { ProgressView().tint(appearance.onAccent) } else { Text("Bring it in") } }
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(AccentPillStyle(height: 52))
+                .buttonStyle(CompactCapsuleStyle(height: 52))
                 .disabled(!ready || working)
                 .padding(.top, 8)
             }
@@ -412,16 +412,16 @@ struct CertificateBanner: View {
     var body: some View {
         if let days, let text = CertificateWarning.message(daysLeft: days), dismissedStep != CertificateWarning.step(daysLeft: days) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "checkmark.seal.fill").foregroundStyle(.orange)
+                Image(ic: "done").foregroundStyle(Color.need)
                 Text(text).tkFont(13).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 Button { dismissedStep = CertificateWarning.step(daysLeft: days) } label: {
-                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    Image(ic: "close").font(.caption2.weight(.bold)).foregroundStyle(Color.soft)
                 }
                 .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Hide")
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Color.need.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .accessibilityIdentifier("certificateBanner")
         }
     }

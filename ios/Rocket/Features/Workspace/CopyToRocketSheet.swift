@@ -17,13 +17,13 @@ struct CopyToRocketSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(file.name).lineLimit(2)
                             Text(ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(Color.soft)
                         }
-                    } icon: { Image(systemName: "doc") }
+                    } icon: { Image(ic: "page") }
                 }
                 Section("Add to which project's Canvas?") {
                     if projects.isEmpty {
-                        Text("Make a project first, then share the file again.").foregroundStyle(.secondary)
+                        Text("Make a project first, then share the file again.").foregroundStyle(Color.soft)
                     }
                     ForEach(projects) { p in
                         Button {
@@ -36,7 +36,7 @@ struct CopyToRocketSheet: View {
                             }
                         } label: {
                             HStack {
-                                Text(p.name).foregroundStyle(.primary)
+                                Text(p.name).foregroundStyle(Color.ink)
                                 Spacer()
                                 if busy == p.slug { ProgressView() }
                             }
@@ -46,7 +46,7 @@ struct CopyToRocketSheet: View {
                 }
             }
             .navigationTitle("Copy to Rocket")
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.incomingFile = nil } }

@@ -10,7 +10,7 @@ struct LiveStoppedBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Live progress stopped. Your build is still running.", systemImage: "antenna.radiowaves.left.and.right.slash")
+            Label("Live progress stopped. Your build is still running.", ic: "offline")
                 .font(.caption.weight(.semibold))
             HStack(spacing: 16) {
                 Button("Stop build", role: .destructive) { confirmStop = true }
@@ -22,7 +22,7 @@ struct LiveStoppedBar: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .confirmationDialog("Stop this build?", isPresented: $confirmStop, titleVisibility: .visible) {
             Button("Stop build", role: .destructive) { Task { await model.stopLiveBuild(slug) } }
         } message: {

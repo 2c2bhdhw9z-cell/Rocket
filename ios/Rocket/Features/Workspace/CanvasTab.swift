@@ -37,7 +37,7 @@ struct CanvasTab: View {
         ZStack(alignment: .bottomTrailing) {
             if canvas.items.isEmpty {
                 DotGrid().ignoresSafeArea(edges: .bottom)
-                EmptyStateCard(icon: "square.on.square.dashed", title: "Your Canvas is empty",
+                EmptyStateCard(icon: "files", title: "Your Canvas is empty",
                                text: "Drop in pictures, PDFs, links and notes about this project. Tap + to add one; mark it Remember and the AI keeps it in mind.")
             } else {
                 // One endless board: pan with a finger, pinch to zoom. No scrolling list.
@@ -46,20 +46,20 @@ struct CanvasTab: View {
                 if canvas.items.count > 6 { searchField.frame(maxHeight: .infinity, alignment: .top) }
             }
             Menu {
-                Button { addingNote = true } label: { Label("Note", systemImage: "note.text") }
-                Button { addingLink = true } label: { Label("Link", systemImage: "link") }
-                Button { showPhotos = true } label: { Label("Photos or videos", systemImage: "photo") }
+                Button { addingNote = true } label: { Label("Note", ic: "note") }
+                Button { addingLink = true } label: { Label("Link", ic: "link") }
+                Button { showPhotos = true } label: { Label("Photos or videos", ic: "photo") }
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }
+                    Button { showCamera = true } label: { Label("Take a photo", ic: "camera") }
                 }
-                Button { importingFile = true } label: { Label("Files", systemImage: "folder") }
-                Button { paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                Button { importingFile = true } label: { Label("Files", ic: "folder") }
+                Button { paste() } label: { Label("Paste", ic: "paste") }
                 if canvas.items.count > 1 {
                     Divider()
-                    Button { confirmTidy = true } label: { Label("Tidy up", systemImage: "wand.and.stars") }
+                    Button { confirmTidy = true } label: { Label("Tidy up", ic: "skill") }
                 }
             } label: {
-                Image(systemName: "plus").font(.system(size: 24, weight: .semibold))
+                Image(ic: "plus").font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(appearance.onAccent)
                     .frame(width: 60, height: 60)
                     .background(appearance.accentGradient, in: Circle())
@@ -131,7 +131,7 @@ struct CanvasTab: View {
 
     private var searchField: some View {
         HStack {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(ic: "search").foregroundStyle(Color.soft)
             TextField("Search the Canvas", text: $search)
         }
         .fieldWell().padding(.horizontal, 16).padding(.top, 8)
@@ -139,15 +139,15 @@ struct CanvasTab: View {
 
     @ViewBuilder private func itemMenu(_ item: CanvasItem) -> some View {
         Button { model.toggleRemember(project.slug, item) } label: {
-            Label(item.remember ? "Stop remembering" : "Remember this", systemImage: item.remember ? "brain" : "brain.head.profile")
+            Label(item.remember ? "Stop remembering" : "Remember this", ic: item.remember ? "thought" : "thought")
         }
-        Button { asking = item } label: { Label("Ask about this", systemImage: "bubble.left") }
-        if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label("Open link", systemImage: "safari") } }
-        Button { renameText = item.title; renamingItem = item } label: { Label("Rename", systemImage: "pencil") }
-        Button { model.duplicateCanvasItem(project.slug, item) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-        if let u = item.url.flatMap(URL.init(string:)) { ShareLink(item: u) { Label("Share", systemImage: "square.and.arrow.up") } }
-        else if let text = item.text, !text.isEmpty { ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") } }
-        Button(role: .destructive) { model.removeCanvasItem(project.slug, item) } label: { Label("Remove", systemImage: "trash") }
+        Button { asking = item } label: { Label("Ask about this", ic: "chat") }
+        if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label("Open link", ic: "globe") } }
+        Button { renameText = item.title; renamingItem = item } label: { Label("Rename", ic: "pencil") }
+        Button { model.duplicateCanvasItem(project.slug, item) } label: { Label("Duplicate", ic: "copy") }
+        if let u = item.url.flatMap(URL.init(string:)) { ShareLink(item: u) { Label("Share", ic: "share") } }
+        else if let text = item.text, !text.isEmpty { ShareLink(item: text) { Label("Share", ic: "share") } }
+        Button(role: .destructive) { model.removeCanvasItem(project.slug, item) } label: { Label("Remove", ic: "trash") }
     }
 
     private func send(_ text: String) {
@@ -185,37 +185,37 @@ struct CanvasCard: View {
         VStack(alignment: .leading, spacing: 8) {
             if previewable {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.05))
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.ink.opacity(0.05))
                     if let thumb {
                         Image(uiImage: thumb).resizable().scaledToFill()
                             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
                     } else {
-                        Image(systemName: item.kind.symbol).font(.system(size: 18, weight: .light)).foregroundStyle(.tertiary)
+                        Image(ic: item.kind.symbol).font(.system(size: 18, weight: .light)).foregroundStyle(Color.faint)
                     }
                 }
                 .frame(maxWidth: .infinity).frame(height: 78)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             HStack(spacing: 5) {
-                if !previewable { Image(systemName: item.kind.symbol).font(.system(size: 11, weight: .medium)) }
+                if !previewable { Image(ic: item.kind.symbol).font(.system(size: 11, weight: .medium)) }
                 Text(typeLabel).font(.caption2.weight(.semibold)).textCase(.uppercase).kerning(0.4)
                 Spacer(minLength: 0)
                 if item.remember {
-                    Image(systemName: "brain").font(.caption2.weight(.bold)).foregroundStyle(appearance.accentText)
+                    Image(ic: "thought").font(.caption2.weight(.bold)).foregroundStyle(appearance.accentText)
                         .accessibilityLabel("Remembered")
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.soft)
             Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
             if !previewable {
-                Text(item.summary ?? item.text ?? item.url ?? sizeText).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                Text(item.summary ?? item.text ?? item.url ?? sizeText).font(.caption).foregroundStyle(Color.soft).lineLimit(3)
             }
             Spacer(minLength: 0)
             HStack(spacing: 4) {
                 Text(item.addedBy == .agent ? "Added by Rocket" : "Added by you").font(.caption2)
                 if !item.versions.isEmpty { Text("· v\(item.versions.count + 1)").font(.caption2) }
             }
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(Color.faint)
         }
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
         .card(padding: 12, radius: 20)
@@ -268,24 +268,24 @@ struct CanvasItemSheet: View {
                                 .onTapGesture { Task { await open() } }
                         }
                         Button { Task { await open() } } label: {
-                            HStack { Label("Open \(item.title)", systemImage: "eye"); Spacer(); if loading { ProgressView() } }
+                            HStack { Label("Open \(item.title)", ic: "eye"); Spacer(); if loading { ProgressView() } }
                         }
                         .disabled(loading)
-                        if let problem { Text(problem).tkFont(13).foregroundStyle(.orange) }
+                        if let problem { Text(problem).tkFont(13).foregroundStyle(Color.need) }
                     }
                 }
                 Section {
                     LabeledContent("Kind", value: item.kind.rawValue.replacingOccurrences(of: "_", with: " ").capitalized)
                     if let s = item.size { LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(s), countStyle: .file)) }
                     LabeledContent("Added", value: item.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                    if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label(u.absoluteString, systemImage: "safari") } }
+                    if let u = item.url.flatMap(URL.init(string:)) { Link(destination: u) { Label(u.absoluteString, ic: "globe") } }
                 }
                 if let t = item.text, !t.isEmpty { Section("Note") { Text(t).textSelection(.enabled) } }
                 if let s = item.summary { Section("What Rocket noted") { Text(s).font(.subheadline) } }
                 Section {
                     Toggle(isOn: Binding(get: { model.canvases[slug]?.items.first { $0.id == item.id }?.remember ?? item.remember },
                                          set: { _ in model.toggleRemember(slug, item) })) {
-                        Label("Remember this", systemImage: "brain")
+                        Label("Remember this", ic: "thought")
                     }
                 } footer: { Text("Remembered items are read by the AI on every turn in this project.") }
                 Section {
@@ -293,7 +293,7 @@ struct CanvasItemSheet: View {
                 }
             }
             .navigationTitle(item.title)
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .quickLookPreview($preview)

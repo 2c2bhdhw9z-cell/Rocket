@@ -20,7 +20,7 @@ struct LeftoversSheet: View {
             Form {
                 if let problem {
                     Section {
-                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Label(problem, ic: "warn").foregroundStyle(Color.need)
                         if model.signInEnded {
                             Button("Sign in again") { dismiss(); model.signInAgain() }
                         } else {
@@ -28,12 +28,12 @@ struct LeftoversSheet: View {
                         }
                     }
                 } else if let list {
-                    if erased > 0 { Section { Label("Erased \(erased) \(erased == 1 ? "app" : "apps").", systemImage: "checkmark.circle.fill") } }
+                    if erased > 0 { Section { Label("Erased \(erased) \(erased == 1 ? "phone" : "apps").", ic: "done") } }
                     if !failures.isEmpty {
                         Section("Still there") { ForEach(failures, id: \.self) { Text($0).font(.subheadline) } }
                     }
                     if list.isEmpty {
-                        if erased == 0 { Section { Text("Nothing is left from apps you deleted.").foregroundStyle(.secondary) } }
+                        if erased == 0 { Section { Text("Nothing is left from apps you deleted.").foregroundStyle(Color.soft) } }
                     } else {
                         Section {
                             ForEach(list) { l in
@@ -55,7 +55,7 @@ struct LeftoversSheet: View {
                         }
                     }
                 } else {
-                    Section { HStack { ProgressView(); Text("Looking for old apps…").foregroundStyle(.secondary) } }
+                    Section { HStack { ProgressView(); Text("Looking for old apps…").foregroundStyle(Color.soft) } }
                 }
             }
             .navigationTitle("Old deleted apps")

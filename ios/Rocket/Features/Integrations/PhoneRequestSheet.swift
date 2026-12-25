@@ -19,42 +19,42 @@ struct PhoneRequestSheet: View {
                 Spacer()
                 Button("Don't share") { answer(false, nil, "The owner said no on the phone.", nil); dismiss() }
             }
-            Text(detail).tkFont(15).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(detail).tkFont(15).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
             if request.tool == "phone_calendar_events" {
                 let cals = PhoneTools.store.calendars(for: .event).map(\.title)
                 if !cals.isEmpty {
-                    Text("From: \(cals.joined(separator: ", "))").tkFont(13).foregroundStyle(.secondary).lineLimit(3)
+                    Text("From: \(cals.joined(separator: ", "))").tkFont(13).foregroundStyle(Color.soft).lineLimit(3)
                 }
-                Text("Only each event's title, times and calendar name are shared.").tkFont(12).foregroundStyle(.tertiary)
+                Text("Only each event's title, times and calendar name are shared.").tkFont(12).foregroundStyle(Color.faint)
             }
             if request.tool == "phone_contacts_pick" {
                 Text(request.fields.isEmpty ? "Only each contact's name is shared." : "Shared for each contact: name, \(request.fields.joined(separator: ", ")).")
-                    .tkFont(12).foregroundStyle(.tertiary)
+                    .tkFont(12).foregroundStyle(Color.faint)
             }
             if request.tool == "phone_location_now" {
                 Text((request.inputBools["precise"] ?? false) ? "Shares your town and your position to about 10 metres, this once." : "Shares your town and your position to about 1 km, this once.")
-                    .tkFont(12).foregroundStyle(.tertiary)
+                    .tkFont(12).foregroundStyle(Color.faint)
             }
             if request.tool == "phone_photos_pick" {
                 PhotosPicker(selection: $picked, maxSelectionCount: request.limit, matching: .images) {
-                    Label(picked.isEmpty ? "Pick \(request.limit == 1 ? "a photo" : "up to \(request.limit) photos")" : "\(picked.count) picked", systemImage: "photo.on.rectangle")
+                    Label(picked.isEmpty ? "Pick \(request.limit == 1 ? "a photo" : "up to \(request.limit) photos")" : "\(picked.count) picked", ic: "photo")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                Text("Saved into the project as JPEGs, without location data.").tkFont(12).foregroundStyle(.tertiary)
+                Text("Saved into the project as JPEGs, without location data.").tkFont(12).foregroundStyle(Color.faint)
             }
             if request.tool == "phone_files_pick" {
                 Button { pickingFiles = true } label: {
-                    Label(files.isEmpty ? "Pick \(request.limit == 1 ? "a file" : "up to \(request.limit) files")" : files.map(\.name).joined(separator: ", "), systemImage: "folder")
+                    Label(files.isEmpty ? "Pick \(request.limit == 1 ? "a file" : "up to \(request.limit) files")" : files.map(\.name).joined(separator: ", "), ic: "folder")
                         .lineLimit(2).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                Text("Saved into the project with their names.").tkFont(12).foregroundStyle(.tertiary)
+                Text("Saved into the project with their names.").tkFont(12).foregroundStyle(Color.faint)
             }
             Button {
                 Task { await share() }
             } label: { Text(busy ? "Sharing…" : request.tool == "phone_contacts_pick" ? "Pick contacts" : request.tool == "phone_location_now" ? "Share my location now" : "Share").frame(maxWidth: .infinity) }
-            .buttonStyle(AccentPillStyle(height: 44))
+            .buttonStyle(CompactCapsuleStyle(height: 44))
             .disabled(busy || (request.tool == "phone_photos_pick" && picked.isEmpty) || (request.tool == "phone_files_pick" && files.isEmpty))
             Spacer(minLength: 0)
         }

@@ -32,9 +32,9 @@ struct MarkupSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 4) {
-                        Button { canvas.undoManager?.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                        Button { canvas.undoManager?.undo() } label: { Image(ic: "undo") }
                             .accessibilityLabel("Undo")
-                        Button { canvas.drawing = PKDrawing() } label: { Image(systemName: "trash") }
+                        Button { canvas.drawing = PKDrawing() } label: { Image(ic: "trash") }
                             .accessibilityLabel("Clear drawing")
                     }
                 }

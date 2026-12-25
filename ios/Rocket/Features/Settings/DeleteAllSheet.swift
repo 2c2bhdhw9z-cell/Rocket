@@ -21,7 +21,7 @@ struct DeleteAllSheet: View {
                             ForEach(outcome.left, id: \.what) { l in
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(l.what)
-                                    Text(l.why).font(.footnote).foregroundStyle(.secondary)
+                                    Text(l.why).font(.footnote).foregroundStyle(Color.soft)
                                     if let u = l.link { Link("Open it", destination: u).font(.footnote) }
                                 }
                             }
@@ -29,7 +29,7 @@ struct DeleteAllSheet: View {
                     }
                 } else if let plan {
                     Section {
-                        ForEach(plan.lines, id: \.self) { Label($0, systemImage: "trash").font(.subheadline) }
+                        ForEach(plan.lines, id: \.self) { Label($0, ic: "trash").font(.subheadline) }
                     } header: { Text("This deletes") } footer: {
                         Text("It can't be undone. Your GitHub, \(BuildComputer.machineURLSet ? "Fly.io" : "E2B"), OneProvider and Supabase accounts stay; only what Rocket made in them goes. Keys you made at those services stay valid until you remove them there.")
                     }
@@ -43,9 +43,9 @@ struct DeleteAllSheet: View {
                         .disabled(!WipePlan.confirmed(typed) || running != nil)
                     }
                 } else if let problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                    Section { Label(problem, ic: "warn").foregroundStyle(Color.need) }
                 } else {
-                    Section { HStack { ProgressView(); Text("Finding everything Rocket made…").foregroundStyle(.secondary) } }
+                    Section { HStack { ProgressView(); Text("Finding everything Rocket made…").foregroundStyle(Color.soft) } }
                 }
             }
             .navigationTitle("Delete all my data")

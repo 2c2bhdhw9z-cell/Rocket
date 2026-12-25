@@ -96,11 +96,11 @@ struct IntegrationsView: View {
 
     private func searchField(_ t: TK) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(t.secondary)
+            Image(ic: "search").font(.system(size: 15, weight: .medium)).foregroundStyle(t.secondary)
             TextField("Search connectors", text: $query)
                 .tkFont(16).foregroundStyle(t.text).autocorrectionDisabled().textInputAutocapitalization(.never)
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(t.tertiary) }
+                Button { query = "" } label: { Image(ic: "stopped").foregroundStyle(t.tertiary) }
                     .buttonStyle(.plain).accessibilityLabel("Clear search")
             }
         }
@@ -143,7 +143,7 @@ struct IntegrationsView: View {
                 Text(c.account.map { "Connected as \($0)" } ?? "Connected").tkFont(13).foregroundStyle(t.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
+            Image(ic: "go").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
         }
         .padding(.horizontal, 14).frame(minHeight: 66).contentShape(Rectangle())
     }
@@ -162,7 +162,7 @@ struct IntegrationsView: View {
                 Spacer(minLength: 8)
                 if connected {
                     HStack(spacing: 4) {
-                        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
+                        Image(ic: "check").font(.system(size: 11, weight: .bold))
                         Text("Connected").tkFont(13, weight: .medium)
                     }
                     .foregroundStyle(t.secondary)
@@ -186,12 +186,12 @@ struct IntegrationsView: View {
 
     private func problemCard(_ t: TK, _ p: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(p, systemImage: "exclamationmark.triangle.fill").tkFont(14).foregroundStyle(.orange)
+            Label(p, ic: "warn").tkFont(14).foregroundStyle(Color.need)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 loading = true
                 Task { await model.loadFly(); loading = false }
-            } label: { if loading { ProgressView() } else { Label("Try again", systemImage: "arrow.clockwise") } }
+            } label: { if loading { ProgressView() } else { Label("Try again", ic: "reload") } }
                 .buttonStyle(SecondaryButtonStyle())
         }
         .padding(.vertical, 12)
@@ -205,7 +205,7 @@ struct IntegrationsView: View {
                 let items = model.integrations.items
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                     Button { openedOld = item.id } label: {
-                        RKRow(icon: item.kind == .mcp ? "server.rack" : "network", title: item.name, subtitle: item.host,
+                        RKRow(icon: item.kind == .mcp ? "computer" : "globe", title: item.name, subtitle: item.host,
                               value: item.projects.isEmpty ? "Not in use" : "In \(item.projects.count) project\(item.projects.count == 1 ? "" : "s")")
                     }
                     .buttonStyle(.plain)
@@ -246,7 +246,7 @@ struct FlyConnectionSheet: View {
                     Text("The key stays with Fly.io. Rocket's computer reaches \(connection.name) through Fly.io and never holds it.")
                         .tkFont(13).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
                     if let m = connection.manageUrl, let u = URL(string: m) {
-                        Button { openURL(u) } label: { Label("Manage or remove in Fly.io", systemImage: "arrow.up.right") }
+                        Button { openURL(u) } label: { Label("Manage or remove in Fly.io", ic: "out") }
                             .buttonStyle(SecondaryButtonStyle())
                             .padding(.top, 6)
                     }
@@ -256,7 +256,7 @@ struct FlyConnectionSheet: View {
             .navigationTitle(connection.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .tkOpaqueSheet()
+            .tkSheet()
         }
         .presentationDetents([.medium, .large])
     }
@@ -278,7 +278,7 @@ struct SkillsPage: View {
                 RKGroup {
                     Button { adding = true } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(t.text)
+                            Image(ic: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(t.text)
                                 .frame(width: 30, height: 30)
                                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(t.text.opacity(t.dark ? 0.1 : 0.07)))
                             Text("Add a skill").tkFont(17).foregroundStyle(t.text)
@@ -311,7 +311,7 @@ struct SkillsPage: View {
         RKGroup {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                 HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: s.scope == "builtin" ? "wand.and.stars" : "person.crop.square").font(.system(size: 17)).foregroundStyle(t.text)
+                    Image(ic: s.scope == "builtin" ? "skill" : "person").font(.system(size: 17)).foregroundStyle(t.text)
                         .frame(width: 26).padding(.top, 2)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
@@ -348,26 +348,26 @@ struct PhonePage: View {
                 RKGroup {
                     ForEach(Array(PhoneGroup.allCases.enumerated()), id: \.element) { i, g in
                         HStack(spacing: 14) {
-                            Image(systemName: g.icon).font(.system(size: 18)).foregroundStyle(t.text).frame(width: 26)
+                            Image(ic: g.icon).font(.system(size: 18)).foregroundStyle(t.text).frame(width: 26)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(g.title).tkFont(17).foregroundStyle(t.text)
                                 Text(g.detail).tkFont(13).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 8)
                             Toggle(g.title, isOn: Binding(get: { on.contains(g) }, set: { v in Task { await set(g, v) } }))
-                                .labelsHidden().tint(.green)
+                                .labelsHidden().tint(Color.good)
                         }
                         .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 60)
                         if i < PhoneGroup.allCases.count - 1 { RKDivider() }
                     }
                 }
-                if let problem { Text(problem).tkFont(13).foregroundStyle(.orange).padding(.horizontal, 6) }
+                if let problem { Text(problem).tkFont(13).foregroundStyle(Color.need).padding(.horizontal, 6) }
                 RKFootnote("Rocket's AI asks you before it adds or changes anything here.")
                 RKGroup {
                     Button {
                         if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
                     } label: {
-                        RKRow(icon: "bell.badge", title: "Notifications", subtitle: "Done and needs-you alerts", value: notificationsOn ? "On" : "Off", accessory: .external)
+                        RKRow(icon: "bell", title: "Notifications", subtitle: "Done and needs-you alerts", value: notificationsOn ? "On" : "Off", accessory: .external)
                     }
                     .buttonStyle(.plain)
                 }

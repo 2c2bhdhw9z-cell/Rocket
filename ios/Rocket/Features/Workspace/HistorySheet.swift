@@ -20,16 +20,16 @@ struct HistorySheet: View {
         NavigationStack {
             Group {
                 if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                else if let problem { Text(problem).tkFont(15).foregroundStyle(.orange).padding(24) }
+                else if let problem { Text(problem).tkFont(15).foregroundStyle(Color.need).padding(24) }
                 else if items.isEmpty {
                     Text("No checkpoints yet. Saves from Chat, Quick Build and the file editor show up here.")
-                        .tkFont(15).foregroundStyle(.secondary).padding(24)
+                        .tkFont(15).foregroundStyle(Color.soft).padding(24)
                 } else {
                     List {
                         ForEach(items) { c in
                             Button { confirm = c } label: {
                                 HStack(alignment: .top, spacing: 12) {
-                                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(appearance.accentColor)
+                                    Image(ic: "history").foregroundStyle(appearance.accentColor)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(c.subject).tkFont(15, weight: .medium).foregroundStyle(t.text)
                                             .multilineTextAlignment(.leading)
@@ -49,7 +49,7 @@ struct HistorySheet: View {
             }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
-            .tkOpaqueSheet()
+            .tkSheet()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await load() }
             .confirmationDialog("Go back to this point?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
@@ -108,10 +108,10 @@ struct ProblemsSheet: View {
         NavigationStack {
             Group {
                 if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                else if let problem { Text(problem).tkFont(15).foregroundStyle(.orange).padding(24) }
+                else if let problem { Text(problem).tkFont(15).foregroundStyle(Color.need).padding(24) }
                 else if items.isEmpty {
                     Text("No problems recorded yet. When a build or a check fails, it shows up here in plain words.")
-                        .tkFont(15).foregroundStyle(.secondary).padding(24)
+                        .tkFont(15).foregroundStyle(Color.soft).padding(24)
                 } else {
                     List {
                         ForEach(items) { p in
@@ -131,7 +131,7 @@ struct ProblemsSheet: View {
             }
             .navigationTitle("Problems")
             .navigationBarTitleDisplayMode(.large)
-            .tkOpaqueSheet()
+            .tkSheet()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task {
                 loading = true

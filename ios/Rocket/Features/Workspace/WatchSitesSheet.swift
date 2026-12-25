@@ -23,10 +23,10 @@ struct WatchSitesSheet: View {
                     Section("What changed") {
                         ForEach(notes) { n in
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(URL(string: n.url)?.host?.replacingOccurrences(of: "www.", with: "") ?? n.url).tkFont(12, weight: .semibold).foregroundStyle(.secondary)
+                                Text(URL(string: n.url)?.host?.replacingOccurrences(of: "www.", with: "") ?? n.url).tkFont(12, weight: .semibold).foregroundStyle(Color.soft)
                                 Text(n.text).tkFont(15).fixedSize(horizontal: false, vertical: true)
                                 if n.milestoneId != nil {
-                                    Label("On your Roadmap", systemImage: "checkmark.circle.fill").tkFont(13).foregroundStyle(.green)
+                                    Label("On your Roadmap", ic: "done").tkFont(13).foregroundStyle(Color.good)
                                 } else {
                                     Button {
                                         planning = n.id
@@ -39,7 +39,7 @@ struct WatchSitesSheet: View {
                                         HStack { Text("Plan a Better Version"); if planning == n.id { ProgressView() } }
                                             .frame(maxWidth: .infinity)
                                     }
-                                    .buttonStyle(AccentPillStyle(height: 38))
+                                    .buttonStyle(CompactCapsuleStyle(height: 38))
                                     .disabled(planning != nil)
                                 }
                             }
@@ -51,10 +51,10 @@ struct WatchSitesSheet: View {
                     ForEach(links) { l in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(l.host).tkFont(15)
-                            Text(statusLine(l)).tkFont(12).foregroundStyle(model.intelligence.status[l.id]?.ok == false ? Color.orange : Color.secondary)
+                            Text(statusLine(l)).tkFont(12).foregroundStyle(model.intelligence.status[l.id]?.ok == false ? Color.need : Color.soft)
                         }
                         .swipeActions {
-                            Button(role: .destructive) { Task { await save(links.filter { $0.id != l.id }.map(\.url)) } } label: { Label("Stop watching", systemImage: "trash") }
+                            Button(role: .destructive) { Task { await save(links.filter { $0.id != l.id }.map(\.url)) } } label: { Label("Stop watching", ic: "trash") }
                         }
                     }
                     HStack {
@@ -67,10 +67,10 @@ struct WatchSitesSheet: View {
                 } header: { Text("Pages you watch") } footer: {
                     Text("Once a day, a job in your private rocket-data repository checks these public pages (it follows each site's robots.txt). Your AI key never goes to GitHub: Rocket writes the notes on your build computer when you open the app. Page text is treated as information, never as instructions.")
                 }
-                if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) } }
+                if let problem { Section { Label(problem, ic: "warn").foregroundStyle(Color.need).tkFont(14) } }
             }
             .navigationTitle("Watch sites")
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

@@ -71,8 +71,8 @@ struct UsagePopover: View {
                 HStack {
                     Text("Context window").tkFont(15).foregroundStyle(t.text)
                     Spacer()
-                    Text("\(model.contextPercent(slug))%").tkFont(15).foregroundStyle(fraction >= ChatContext.warnAt ? Color.orange : t.secondary).monospacedDigit()
-                    Image(systemName: "chevron.right").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
+                    Text("\(model.contextPercent(slug))%").tkFont(15).foregroundStyle(fraction >= ChatContext.warnAt ? Color.need : t.secondary).monospacedDigit()
+                    Image(ic: "go").tkFont(12, weight: .semibold).foregroundStyle(t.tertiary)
                 }
                 .contentShape(Rectangle())
             }
@@ -87,7 +87,7 @@ struct UsagePopover: View {
         VStack(spacing: 0) {
             HStack {
                 Button { path = [] } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.primary)
+                    Image(ic: "back").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.ink)
                         .frame(width: 34, height: 34).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -147,13 +147,13 @@ struct ContextDetail: View {
                 .accessibilityLabel("\(model.contextPercent(slug)) percent of the context window used")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(ChatContext.short(used.tokens)) / \(ChatContext.short(window)) tokens").tkFont(14, weight: .semibold).monospacedDigit()
-                    Text("Compacts on its own at \(ChatContext.short(Int(Double(window) * ChatContext.autoCompactAt)))").tkFont(11).foregroundStyle(.secondary)
-                    Text(used.measured ? "Counted by \(model.settings.builderModel.flatMap(model.flyProviderName) ?? "OneProvider") on the last reply." : "Estimated until the first reply comes back.").tkFont(10).foregroundStyle(.tertiary)
+                    Text("Compacts on its own at \(ChatContext.short(Int(Double(window) * ChatContext.autoCompactAt)))").tkFont(11).foregroundStyle(Color.soft)
+                    Text(used.measured ? "Counted by \(model.settings.builderModel.flatMap(model.flyProviderName) ?? "OneProvider") on the last reply." : "Estimated until the first reply comes back.").tkFont(10).foregroundStyle(Color.faint)
                 }
                 Spacer(minLength: 0)
             }
             Text("Everything the AI reads with each message: the instructions, your rules and notes, this chat, and the work done in it so far (files it read, commands it ran and their output). When it fills, the older part gets summed up so the chat can go on.")
-                .tkFont(11).foregroundStyle(.secondary)
+                .tkFont(11).foregroundStyle(Color.soft)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !groups.isEmpty {
@@ -164,7 +164,7 @@ struct ContextDetail: View {
                             HStack {
                                 Text(g.id).tkFont(12)
                                 Spacer()
-                                Text(ChatContext.short(g.tokens)).tkFont(11).foregroundStyle(.secondary).monospacedDigit()
+                                Text(ChatContext.short(g.tokens)).tkFont(11).foregroundStyle(Color.soft).monospacedDigit()
                             }
                             FuelBar(fraction: Double(g.tokens) / Double(total), tint: appearance.accentColor, height: 3)
                         }
@@ -173,11 +173,11 @@ struct ContextDetail: View {
                 }
             }
             Button { Task { await model.compactChat(slug) } } label: { Text("Compact Now").frame(maxWidth: .infinity) }
-                .buttonStyle(AccentPillStyle(height: 38))
+                .buttonStyle(CompactCapsuleStyle(height: 38))
                 .disabled(!model.canCompact(slug))
                 .accessibilityIdentifier("compactButton")
             if !model.canCompact(slug) {
-                Text("Compact needs more than \(ChatContext.keepRecent) messages.").tkFont(10).foregroundStyle(.tertiary)
+                Text("Compact needs more than \(ChatContext.keepRecent) messages.").tkFont(10).foregroundStyle(Color.faint)
             }
             Button("Continue in a new chat") { Task { await model.continueInNewChat(slug) } }
                 .tkFont(13, weight: .semibold).foregroundStyle(appearance.accentText)

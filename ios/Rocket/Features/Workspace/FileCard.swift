@@ -18,7 +18,7 @@ struct FileCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { Task { await open() } } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: icon).font(.system(size: 20, weight: .regular)).foregroundStyle(t.text)
+                    Image(ic: icon).font(.system(size: 20, weight: .regular)).foregroundStyle(t.text)
                         .frame(width: 44, height: 44)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(t.text.opacity(t.dark ? 0.1 : 0.06)))
                     VStack(alignment: .leading, spacing: 2) {
@@ -29,7 +29,7 @@ struct FileCard: View {
                     if loading {
                         ProgressView()
                     } else {
-                        Label("Download", systemImage: "arrow.down.circle.fill").labelStyle(.iconOnly)
+                        Label("Download", ic: "save").labelStyle(.iconOnly)
                             .font(.system(size: 26)).foregroundStyle(t.text)
                     }
                 }
@@ -41,18 +41,18 @@ struct FileCard: View {
             .buttonStyle(.plain)
             .disabled(loading)
             .accessibilityLabel("Download \(file.name), \(file.sizeText)")
-            if let problem { Text(problem).tkFont(12).foregroundStyle(.orange) }
+            if let problem { Text(problem).tkFont(12).foregroundStyle(Color.need) }
         }
         .sheet(item: $shared) { s in ActivitySheet(items: [s.url]).ignoresSafeArea() }
     }
 
     private var icon: String {
         switch (file.name as NSString).pathExtension.lowercased() {
-        case "ipa", "apk": return "app.badge"
-        case "zip", "tar", "gz", "tgz": return "doc.zipper"
+        case "ipa", "apk": return "phone"
+        case "zip", "tar", "gz", "tgz": return "zip"
         case "png", "jpg", "jpeg", "gif", "webp", "heic": return "photo"
         case "mp4", "mov": return "film"
-        case "pdf": return "doc.richtext"
+        case "pdf": return "page"
         default: return "doc"
         }
     }

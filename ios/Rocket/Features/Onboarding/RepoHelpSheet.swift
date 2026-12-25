@@ -19,25 +19,25 @@ struct RepoHelpSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "lock.trianglebadge.exclamationmark.fill")
-                            .font(.system(size: 28)).foregroundStyle(.orange)
+                        Image(ic: "lock")
+                            .font(.system(size: 28)).foregroundStyle(Color.need)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("GitHub said no").font(.title2.bold())
                             Text("HTTP \(error.status): \(error.githubMessage)")
-                                .font(.footnote.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                .font(.footnote.monospaced()).foregroundStyle(Color.soft).textSelection(.enabled)
                         }
                     }
 
                     StepCard(number: 1, title: "Let Rocket see \(error.name)",
                              text: "On GitHub, open Installed GitHub Apps, tap Configure next to Rocket, make sure \(error.name) is ticked under “Only select repositories”, and tap Save. If GitHub shows “Review request”, accept it too.")
                     Button { openURL(URL(string: "https://github.com/settings/installations")!) } label: {
-                        Label("Open Installed GitHub Apps", systemImage: "arrow.up.right.square")
+                        Label("Open Installed GitHub Apps", ic: "out")
                     }.buttonStyle(SecondaryButtonStyle())
 
                     Button {
                         dismiss()
                         Task { await model.retryAfterRepoHelp() }
-                    } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                    } label: { Label("Try again", ic: "reload") }
                         .buttonStyle(AccentButtonStyle())
                         .padding(.top, 6)
                 }
@@ -45,7 +45,7 @@ struct RepoHelpSheet: View {
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Can't create \(error.name)")
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
@@ -66,7 +66,7 @@ struct StepCard: View {
                 .background(appearance.accentGradient, in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.subheadline.weight(.semibold))
-                Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.subheadline).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }

@@ -19,18 +19,18 @@ struct PreviewTab: View {
         VStack(spacing: 0) {
             if let url {
                 HStack(spacing: 10) {
-                    Image(systemName: "lock.fill").font(.caption).foregroundStyle(.green)
+                    Image(ic: "lock").font(.caption).foregroundStyle(Color.good)
                     Text(url.host ?? "").font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.soft)
                     Spacer()
-                    Button { reload += 1 } label: { Image(systemName: "arrow.clockwise") }
+                    Button { reload += 1 } label: { Image(ic: "reload") }
                         .frame(minWidth: 44, minHeight: 36).accessibilityLabel("Reload")
                     Button { withAnimation(.snappy) { pointing.toggle() } } label: {
-                        Image(systemName: "hand.point.up.left\(pointing ? ".fill" : "")")
-                            .foregroundStyle(pointing ? appearance.accentColor : .primary)
+                        Image(ic: "hand.point.up.left\(pointing ? ".fill" : "")")
+                            .foregroundStyle(pointing ? appearance.accentColor : Color.ink)
                     }
                     .frame(minWidth: 44, minHeight: 36).accessibilityLabel(pointing ? "Stop pointing" : "Point at something to change")
-                    Button { openURL(url) } label: { Label("Safari", systemImage: "safari") }
+                    Button { openURL(url) } label: { Label("Safari", ic: "globe") }
                         .buttonStyle(PillButtonStyle())
                 }
                 .padding(.leading, 16).padding(.trailing, 4)
@@ -59,9 +59,9 @@ struct PreviewTab: View {
             } else if let state = model.previewState[project.slug] {
                 VStack(spacing: 16) {
                     if state.hasSuffix("…") { ProgressView().controlSize(.large) }
-                    Text(state).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text(state).font(.subheadline).foregroundStyle(Color.soft).multilineTextAlignment(.center)
                     if !state.hasSuffix("…") {
-                        Button { Task { await model.startPreview(project.slug) } } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                        Button { Task { await model.startPreview(project.slug) } } label: { Label("Try again", ic: "reload") }
                             .buttonStyle(AccentButtonStyle()).frame(maxWidth: 240)
                     }
                 }
@@ -69,9 +69,9 @@ struct PreviewTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 0) {
-                    EmptyStateCard(icon: "iphone.gen3", title: "See it live",
+                    EmptyStateCard(icon: "phone", title: "See it live",
                                    text: "Start a preview to try your app here as you build it. It pauses itself when you're not looking.")
-                    Button { Task { await model.startPreview(project.slug) } } label: { Label("Start preview", systemImage: "play.fill") }
+                    Button { Task { await model.startPreview(project.slug) } } label: { Label("Start preview", ic: "play") }
                         .buttonStyle(AccentButtonStyle()).frame(maxWidth: 280).padding(.bottom, 40)
                 }
             }
@@ -149,18 +149,18 @@ struct PointChangeSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(part.label).tkFont(15, weight: .semibold).lineLimit(3)
-                    Text("Rocket sends this screenshot, with the part outlined, to the chat.").tkFont(12).foregroundStyle(.secondary)
+                    Text("Rocket sends this screenshot, with the part outlined, to the chat.").tkFont(12).foregroundStyle(Color.soft)
                 }
             }
             TextField("What should change?", text: $text, axis: .vertical)
                 .lineLimit(2...5)
                 .focused($focused)
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.ink.opacity(0.06)))
             Button {
                 send(text.trimmingCharacters(in: .whitespacesAndNewlines)); dismiss()
             } label: { Text("Send to chat").frame(maxWidth: .infinity) }
-            .buttonStyle(AccentPillStyle(height: 44))
+            .buttonStyle(CompactCapsuleStyle(height: 44))
             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Spacer(minLength: 0)
         }
@@ -318,7 +318,7 @@ struct CircleOverlay: View {
                         p.move(to: points[0])
                         for pt in points.dropFirst() { p.addLine(to: pt) }
                     }
-                    .stroke(Color.red, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .stroke(Color.bad, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                     .allowsHitTesting(false)
                 }
             }

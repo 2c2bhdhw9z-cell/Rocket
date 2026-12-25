@@ -46,7 +46,7 @@ struct RoadmapBoard: View {
                             }
                         }
                         Button { adding = true } label: {
-                            Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
+                            Image(ic: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
                                 .frame(width: 50, height: 50)
                         }
                         .buttonStyle(.plain)
@@ -55,7 +55,7 @@ struct RoadmapBoard: View {
                         .accessibilityLabel("Add a milestone")
                         if cards.contains(where: { $0.status == .done && $0.specSlug != nil }) {
                             Button { Task { await model.startJob(project.slug, "/milestones/retest", [:]) } } label: {
-                                Label("Re-test finished milestones", systemImage: "arrow.clockwise.circle")
+                                Label("Re-test finished milestones", ic: "reload")
                                     .tkFont(14, weight: .medium)
                             }
                             .buttonStyle(.plain).foregroundStyle(.white.opacity(0.8))
@@ -64,9 +64,9 @@ struct RoadmapBoard: View {
                         }
                         if !cards.isEmpty && cards.allSatisfy({ $0.status == .done }) {
                             Button { Task { await model.moreIdeas(project.slug) } } label: {
-                                Label("More ideas", systemImage: "sparkles")
+                                Label("More ideas", ic: "model")
                             }
-                            .buttonStyle(AccentPillStyle())
+                            .buttonStyle(CompactCapsuleStyle())
                             .disabled(model.buildComputer.runningJob[project.slug] != nil)
                             .padding(.top, 16)
                         }
@@ -132,7 +132,7 @@ struct RoadmapBoard: View {
             if let pic = m.mockupPaths.first {
                 MockupImage(project: project, path: pic).frame(width: 92, height: 190)
             } else {
-                Image(systemName: UIImage(systemName: m.iconName) != nil ? m.iconName : "circle.dashed")
+                Image(ic: UIImage(ic: m.iconName) != nil ? m.iconName : "todo")
                     .font(.system(size: 34, weight: .ultraLight))
                     .foregroundStyle(.white)
                     .frame(width: 52)
@@ -150,15 +150,15 @@ struct RoadmapBoard: View {
                 }
                 if m.brokenSinceDone {
                     Button { broken = m } label: {
-                        Label("A later change broke this", systemImage: "exclamationmark.triangle.fill").tkFont(11, weight: .semibold)
+                        Label("A later change broke this", ic: "warn").tkFont(11, weight: .semibold)
                     }
-                    .buttonStyle(.plain).foregroundStyle(.orange)
+                    .buttonStyle(.plain).foregroundStyle(Color.need)
                 }
                 if m.mockupStale {
                     Button { Task { await model.redrawPicture(project.slug, m) } } label: {
-                        Label("Picture out of date · Redraw", systemImage: "arrow.clockwise").tkFont(11, weight: .semibold)
+                        Label("Picture out of date · Redraw", ic: "reload").tkFont(11, weight: .semibold)
                     }
-                    .buttonStyle(.plain).foregroundStyle(.orange)
+                    .buttonStyle(.plain).foregroundStyle(Color.need)
                     .accessibilityLabel("Redraw the picture for \(m.title)")
                 }
                 HStack {
@@ -176,23 +176,23 @@ struct RoadmapBoard: View {
             .strokeBorder(current ? appearance.accentColor : Color.white.opacity(0.06), lineWidth: current ? 1.5 : 1))
         .contentShape(RoundedRectangle(cornerRadius: 24))
         .contextMenu {
-            Button { editing = m } label: { Label("Edit", systemImage: "pencil") }
+            Button { editing = m } label: { Label("Edit", ic: "pencil") }
             if m.status != .done {
-                Button { play(m) } label: { Label("Start", systemImage: "play.fill") }
+                Button { play(m) } label: { Label("Start", ic: "play") }
                 Button { Task { await model.playMilestone(project.slug, m, mode: .guided, bugfix: true) } } label: {
-                    Label("Fix a bug here (Guided)", systemImage: "ladybug")
+                    Label("Fix a bug here (Guided)", ic: "bug")
                 }
             }
             if !m.commitShas.isEmpty {
                 Button(role: .destructive) {
                     Task { if let u = await model.prepareMilestoneUndo(project.slug, m) { undoPlan = (m, u.branch, u.explain) } }
-                } label: { Label("Undo this milestone", systemImage: "arrow.uturn.backward") }
+                } label: { Label("Undo this milestone", ic: "undo") }
             }
-            Button(role: .destructive) { delete(m) } label: { Label("Delete", systemImage: "trash") }
+            Button(role: .destructive) { delete(m) } label: { Label("Delete", ic: "trash") }
         }
         .draggable(m.id) {
             HStack(spacing: 10) {
-                Image(systemName: UIImage(systemName: m.iconName) != nil ? m.iconName : "circle.dashed").tkFont(22, weight: .light)
+                Image(ic: UIImage(ic: m.iconName) != nil ? m.iconName : "todo").tkFont(22, weight: .light)
                 Text(m.title).tkFont(15, weight: .semibold).lineLimit(1)
             }
             .foregroundStyle(.white)
@@ -212,7 +212,7 @@ struct RoadmapBoard: View {
     private func statusButton(_ m: Milestone) -> some View {
         if m.status == .done {
             Button { uncheck(m) } label: {
-                Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                Image(ic: "check").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 30, height: 30).background(Self.green, in: Circle())
                     .frame(width: 44, height: 44)
             }
@@ -220,7 +220,7 @@ struct RoadmapBoard: View {
             .accessibilityLabel("Done. Tap to mark not started")
         } else {
             Button { play(m) } label: {
-                Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(appearance.onAccent)
+                Image(ic: "play").font(.system(size: 12, weight: .bold)).foregroundStyle(appearance.onAccent)
                     .frame(width: 30, height: 30).background(appearance.accentColor, in: Circle())
                     .frame(width: 44, height: 44)
             }
@@ -231,7 +231,7 @@ struct RoadmapBoard: View {
 
     private func smallCircle(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+            Image(ic: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                 .frame(width: 28, height: 28).background(Circle().fill(Color.white.opacity(0.1)))
                 .frame(width: 36, height: 36).contentShape(Circle())
         }
@@ -266,7 +266,7 @@ struct RoadmapBoard: View {
     private var planCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                IconTile(systemName: "map.fill", size: 44)
+                IconTile(ic: "plan", size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Plan with AI").font(.title3.weight(.semibold)).foregroundStyle(.white)
                     Text("Say what the app should do. Rocket drafts the milestones; you edit any of them.")
@@ -285,7 +285,7 @@ struct RoadmapBoard: View {
                 let t = planText
                 planText = ""
                 Task { await model.planWithAI(project.slug, message: t) }
-            } label: { Label("Draft my roadmap", systemImage: "sparkles") }
+            } label: { Label("Draft my roadmap", ic: "model") }
             .buttonStyle(AccentButtonStyle(enabled: !planText.trimmingCharacters(in: .whitespaces).isEmpty))
             .disabled(planText.trimmingCharacters(in: .whitespaces).isEmpty || model.buildComputer.runningJob[project.slug] != nil)
             Text("Or tap + to add one yourself.").font(.footnote).foregroundStyle(.white.opacity(0.5))
@@ -406,10 +406,10 @@ struct MilestoneEditor: View {
             ZStack {
                 Text(isNew ? "New Milestone" : "Milestone").tkFont(17, weight: .semibold)
                 HStack {
-                    GlassCircle(systemName: "xmark", accentGlyph: true, label: "Cancel") { dismiss() }
+                    GlassCircle(ic: "close", accentGlyph: true, label: "Cancel") { dismiss() }
                     Spacer()
                     Button { save(milestone); dismiss() } label: {
-                        Image(systemName: "checkmark").font(.system(size: 16, weight: .bold))
+                        Image(ic: "check").font(.system(size: 16, weight: .bold))
                             .foregroundStyle(valid ? appearance.onAccent : .white.opacity(0.35))
                             .frame(width: 44, height: 44)
                             .background(Circle().fill(valid ? appearance.accentColor : Color.white.opacity(0.08)))
@@ -428,13 +428,13 @@ struct MilestoneEditor: View {
                         .padding(.horizontal, 14).frame(minHeight: 48).modifier(EditorWell())
                     label("Icon").padding(.top, 10)
                     HStack(spacing: 10) {
-                        Image(systemName: UIImage(systemName: milestone.iconName) != nil ? milestone.iconName : "circle.dashed")
+                        Image(ic: UIImage(ic: milestone.iconName) != nil ? milestone.iconName : "todo")
                             .tkFont(22, weight: .light).frame(width: 30)
                         TextField("e.g. trophy", text: Binding(
-                            get: { milestone.iconName == "circle.dashed" ? "" : milestone.iconName.replacingOccurrences(of: ".", with: " ") },
+                            get: { milestone.iconName == "todo" ? "" : milestone.iconName.replacingOccurrences(of: ".", with: " ") },
                             set: { v in
                                 let w = v.lowercased().trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: ".")
-                                milestone.iconName = w.isEmpty ? "circle.dashed" : w
+                                milestone.iconName = w.isEmpty ? "todo" : w
                             }))
                             .focused($focus, equals: .icon)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -460,7 +460,7 @@ struct MilestoneEditor: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     Text(statusTitle)
-                                    Image(systemName: "chevron.up.chevron.down").tkFont(10, weight: .semibold)
+                                    Image(ic: "updown").tkFont(10, weight: .semibold)
                                 }
                                 .tkFont(15).foregroundStyle(.white.opacity(0.6))
                             }

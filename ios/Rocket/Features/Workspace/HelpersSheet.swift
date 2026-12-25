@@ -21,41 +21,41 @@ struct HelpersSheet: View {
             List {
                 Section {
                     if helpers.isEmpty && !loading {
-                        Text("No helpers yet. Add one to check the app after every build, or once a day.").foregroundStyle(.secondary).tkFont(14)
+                        Text("No helpers yet. Add one to check the app after every build, or once a day.").foregroundStyle(Color.soft).tkFont(14)
                     }
                     ForEach(helpers) { h in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(h.name).tkFont(15, weight: .medium)
-                            Text("\(h.when.title) · \(h.check)").tkFont(12).foregroundStyle(.secondary)
+                            Text("\(h.when.title) · \(h.check)").tkFont(12).foregroundStyle(Color.soft)
                             if let last = runs.first(where: { $0.helperId == h.id }) {
                                 Button { shown = last } label: {
                                     Label(last.ok ? "Passed \(Self.ago(last.date))" : "Found a problem \(Self.ago(last.date))",
-                                          systemImage: last.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                        .tkFont(12).foregroundStyle(last.ok ? Color.green : Color.orange)
+                                          ic: last.ok ? "done" : "warn")
+                                        .tkFont(12).foregroundStyle(last.ok ? Color.good : Color.need)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                         .swipeActions {
-                            Button(role: .destructive) { helpers.removeAll { $0.id == h.id } } label: { Label("Remove", systemImage: "trash") }
+                            Button(role: .destructive) { helpers.removeAll { $0.id == h.id } } label: { Label("Remove", ic: "trash") }
                             if helpers == original {
-                                Button { Task { await run(h.id) } } label: { Label("Run", systemImage: "play.fill") }.tint(.primary)
+                                Button { Task { await run(h.id) } } label: { Label("Run", ic: "play") }.tint(.primary)
                             }
                         }
                     }
-                    Button { adding = true } label: { Label("Add a helper", systemImage: "plus") }
+                    Button { adding = true } label: { Label("Add a helper", ic: "plus") }
                         .disabled(helpers.count >= 12)
                 } footer: {
                     Text("Helpers run on your preview computer and only report what they find. Nothing is changed, deleted or published.")
                 }
                 if helpers == original, !helpers.isEmpty {
-                    Section { Button { Task { await run(nil) } } label: { Label("Run all now", systemImage: "play.circle") }.disabled(busy) }
+                    Section { Button { Task { await run(nil) } } label: { Label("Run all now", ic: "play") }.disabled(busy) }
                 }
-                if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) } }
+                if let problem { Section { Label(problem, ic: "warn").foregroundStyle(Color.need).tkFont(14) } }
             }
             .overlay { if loading { ProgressView() } }
             .navigationTitle("Helpers")
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -129,7 +129,7 @@ struct AddHelperSheet: View {
                 }
             }
             .navigationTitle("Add a helper")
-            .tkOpaqueSheet()
+            .tkSheet()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
