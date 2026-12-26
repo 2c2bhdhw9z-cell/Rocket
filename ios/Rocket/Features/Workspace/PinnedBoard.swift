@@ -259,13 +259,12 @@ struct CanvasItemSheet: View {
             RKSection { Button("Remove", role: .destructive) { model.removeCanvasItem(slug, item); dismiss() } }
         }
         .pageHeader(item.title)
-        .tkSheet()
+        .fitSheet()
         .quickLookPreview($preview)
         .task {
             guard item.kind == .picture, item.assetRef != nil, !model.demo else { return }
             if let u = try? await model.canvasFileURL(slug, item), let d = try? Data(contentsOf: u) { picture = UIImage(data: d) }
         }
-        .presentationDetents([.medium, .large])
     }
 
     private func open() async {

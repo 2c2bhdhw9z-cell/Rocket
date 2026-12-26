@@ -1,46 +1,32 @@
 import SwiftUI
 import UIKit
 
-/// A service's logo in a rounded tile, from the pictures bundled with the app (Assets › ConnectorLogos, taken from
-/// Fly.io's connector catalog). Colour logos sit on white; one-colour marks are drawn in the text colour. A service
-/// without a picture gets its first letter.
+/// A service's own logo on a white tile, the same tile for every service, in light and dark. The pictures (Assets ›
+/// ConnectorLogos) are drawn by ios/tools/logos.mjs from ios/tools/logos, which also gives them all the same visual size.
+/// A service Fly.io adds later has no picture yet: it gets a plug, never a letter.
 struct ConnectorLogo: View {
+    /// Fly.io's key for the service, or one of Rocket's own (`oneprovider`, `openrouter`…).
     var provider: String
-    var name: String
     var size: CGFloat = 40
-    /// For a custom connection: what it points at (deepseek, openrouter…), which picks the picture.
+    /// For a custom connection: what it points at (vilao, deepseek…), which picks the picture.
     var logo: String? = nil
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
 
-    /// The asset to draw: the service's own logo, else a model maker's mark (DeepSeek, xAI, Qwen…).
-    private var asset: String? {
-        for n in [logo.map { "cx-\($0)" }, "cx-\(provider)", logo.map { "logo-\($0)" }].compactMap({ $0 }) where UIImage(named: n) != nil { return n }
-        return nil
+    private var picture: UIImage? {
+        [logo, provider].compactMap { $0 }.lazy.compactMap { UIImage(named: "cx-\($0)") }.first
     }
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        let name = asset
-        let mark = name.flatMap { UIImage(named: $0) }?.renderingMode == .alwaysTemplate || name?.hasPrefix("logo-") == true
         let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-        ZStack {
-            shape.fill(name != nil && !mark ? Color.white : t.text.opacity(t.dark ? 0.1 : 0.06))
-            if let name {
-                Image(name)
-                    .renderingMode(mark ? .template : .original)
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(t.text)
-                    .padding(size * 0.2)
+        Group {
+            if let picture {
+                Image(uiImage: picture).resizable().interpolation(.high)
             } else {
-                Text(String(self.name.prefix(1)).uppercased())
-                    .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(t.text)
+                Image(ic: "plug").icon(size * 0.55).foregroundStyle(Color.black.opacity(0.8))
             }
         }
         .frame(width: size, height: size)
-        .overlay(shape.strokeBorder(t.hairline, lineWidth: 0.5))
+        .background(.white, in: shape)
+        .overlay(shape.strokeBorder(Color.line, lineWidth: 0.5))
         .accessibilityHidden(true)
     }
 }

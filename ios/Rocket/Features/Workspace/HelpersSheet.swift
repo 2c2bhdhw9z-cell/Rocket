@@ -47,8 +47,7 @@ struct HelpersSheet: View {
         .sheet(item: $shown) { r in
             RKForm { Text(r.output.isEmpty ? "It didn't say anything." : r.output).tkFont(14, design: .monospaced).foregroundStyle(Color.soft).textSelection(.enabled).card() }
                 .pageHeader(r.name)
-                .tkSheet()
-                .presentationDetents([.medium, .large])
+                .fitSheet()
         }
         .task { await load() }
     }

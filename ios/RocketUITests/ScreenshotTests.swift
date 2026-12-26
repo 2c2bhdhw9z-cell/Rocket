@@ -71,6 +71,7 @@ final class ScreenshotTests: XCTestCase {
         ("70-appearance", ["-screen", "settings-appearance"]),
         ("71-storage", ["-screen", "settings-storage"]),
         ("72-ai-services", ["-screen", "settings-keys"]),
+        ("77-ai-service", ["-screen", "settings-ai-service"]),
         ("74-skills", ["-screen", "settings-skills"]),
         ("75-this-iphone", ["-screen", "settings-phone"]),
         ("76-build-computer", ["-screen", "settings-computer"]),

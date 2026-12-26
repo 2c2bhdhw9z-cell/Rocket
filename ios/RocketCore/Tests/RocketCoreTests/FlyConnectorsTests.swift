@@ -30,6 +30,11 @@ final class FlyConnectorsTests: XCTestCase {
         XCTAssertEqual(FlyCatalog.title(category: "storage-databases"), "Databases & storage")
     }
 
+    func testTheNameRocketSuggestsIsNotAnAccount() {
+        XCTAssertNil(FlyConnection(id: "V", provider: "custom_api", name: "Vilao AI", account: "rocket-ai-api.vilao.ai", gatewayBaseUrl: "https://g/V").connectedAs)
+        XCTAssertEqual(FlyConnection(id: "L", provider: "linear", name: "Linear", account: "Owner", gatewayBaseUrl: "https://g/L").connectedAs, "Owner")
+    }
+
     func testModelIdsFromAConnectedProvider() {
         let id = FlyModels.id(connection: "A1-x_y", model: "meta-llama/Llama-5")
         XCTAssertEqual(id, "fly/A1-x_y/meta-llama/Llama-5")

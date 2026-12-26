@@ -95,7 +95,6 @@ struct RootView: View {
         }
         .sheet(item: Binding(get: { launch.showing ? nil : model.phoneRequest }, set: { if $0 == nil, let r = model.phoneRequest { model.answerPhone(r, ok: false, result: nil, error: "The owner closed the request on the phone.", files: nil) } })) { r in
             PhoneRequestSheet(request: r) { ok, result, error, files in model.answerPhone(r, ok: ok, result: result, error: error, files: files) }
-                .presentationDetents([.medium])
         }
         .sheet(item: Binding(get: { model.phase == .ready && !launch.showing ? model.incomingFile : nil }, set: { if $0 == nil { model.incomingFile = nil } })) { f in
             CopyToRocketSheet(file: f)

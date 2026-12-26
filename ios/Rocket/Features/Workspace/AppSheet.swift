@@ -258,10 +258,8 @@ struct ExportSheet: View {
                 ShareLink(item: zip.url) { Text("Save or share it") }.buttonStyle(AccentButtonStyle())
             }
             .padding(.horizontal, 22).padding(.vertical, 14)
-            Spacer(minLength: 0)
         }
-        .tkSheet()
-        .presentationDetents([.medium])
+        .fitSheet(scrolls: false)
     }
 }
 

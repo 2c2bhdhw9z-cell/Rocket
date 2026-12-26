@@ -23,7 +23,8 @@ Redone from scratch on 25 December 2026 (the owner approved it that evening). Th
 
 - `Theme.swift`: colours (`ground`, `card`, `raised`, `ink`, `soft`, `faint`, `need`, `good`), the accent (Flare by default, Ember and Orbit) and light/dark.
 - `RocketKit.swift`: groups and rows (`RKSection`, `RKRow`, `RKChoices`, `RKFacts`), glass circles and pills, notes, full pages.
-- `PageHeader.swift`: the header of every sheet and page, and `fitSheet()` for sheets as tall as what's in them.
+- `PageHeader.swift`: the header of every sheet and page, and `fitSheet()` for sheets as tall as what's in them. Use it for every sheet that isn't full height, never `presentationDetents`: iOS floats those above the bottom edge and what's behind shows underneath.
+- `ConnectorLogo.swift`: a service's own logo on a white tile, the same tile for all, in light and dark. Never a letter, never a drawn stand-in. The logos live in `ios/tools/logos`; put one there and run `ios/tools/logos.mjs`. With `--check` it lists the services Fly.io has added since that still need one.
 - `Icons.swift`: Rocket's own icons, `Image(ic: "send").icon(24)`. They are symbols in Assets › Icons, all from one list in `ios/tools/icons.py` (24-point grid, one 1.6-point line, round ends). Change them there and run it.
 
 ## The launch (`ios/Rocket/Launch`)

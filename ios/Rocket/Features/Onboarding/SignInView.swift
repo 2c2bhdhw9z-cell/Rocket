@@ -134,7 +134,6 @@ struct TokenSheet: View {
             }
         }
         .pageHeader("Use a token")
-        .tkSheet()
         .fitSheet()
     }
 }

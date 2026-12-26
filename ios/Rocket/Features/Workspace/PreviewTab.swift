@@ -40,7 +40,6 @@ struct PreviewTab: View {
                 Task { await model.sendChat(p.message(instruction), slug: project.slug, milestoneId: nil, images: jpeg.map { [$0] } ?? []) }
                 onSent()
             }
-            .presentationDetents([.medium, .large])
         }
     }
 
@@ -167,7 +166,7 @@ struct PointChangeSheet: View {
             Button("Send to the chat") { send(words); dismiss() }.buttonStyle(AccentButtonStyle(enabled: !words.isEmpty)).disabled(words.isEmpty)
         }
         .pageHeader("Change this")
-        .tkSheet()
+        .fitSheet()
         .onAppear { focused = true }
     }
 }

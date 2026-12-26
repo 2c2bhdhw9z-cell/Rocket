@@ -287,9 +287,25 @@ extension FlyCatalog {
             FlyConnector(provider: "openai", name: "OpenAI", description: "GPT models", categories: ["ai-inference"], ai: true),
             FlyConnector(provider: "gemini", name: "Google Gemini", description: "Gemini models", categories: ["ai-inference"], ai: true),
             FlyConnector(provider: "mistral", name: "Mistral", description: "Mistral models", categories: ["ai-inference"], ai: true),
+            FlyConnector(provider: "aiven", name: "Aiven", description: "Alerts and backup history", categories: ["storage-databases"]),
+            FlyConnector(provider: "airtable", name: "Airtable", description: "Bases, tables and records", categories: ["productivity"]),
+            FlyConnector(provider: "asana", name: "Asana", description: "Projects, goals and tasks", categories: ["productivity"]),
+            FlyConnector(provider: "bedrock", name: "Amazon Bedrock", description: "Models in your AWS account", categories: ["developer-tools"]),
+            FlyConnector(provider: "browserbase", name: "Browserbase", description: "Cloud browser sessions", categories: ["developer-tools"]),
+            FlyConnector(provider: "bunny", name: "Bunny.net", description: "DNS zones and records", categories: ["developer-tools"]),
+            FlyConnector(provider: "anthropic", name: "Anthropic", description: "Claude models", categories: ["ai-inference"], ai: true),
+            FlyConnector(provider: "moonshot_ai", name: "Moonshot AI (Kimi)", description: "Kimi models", categories: ["ai-inference"], ai: true),
         ],
         connected: [
             FlyConnection(id: "demo-notion", provider: "notion", name: "Notion", account: "Riverside FC", categories: ["productivity"], gatewayBaseUrl: "https://example.com"),
             FlyConnection(id: "demo-openai", provider: "openai", name: "OpenAI", categories: ["ai-inference"], gatewayBaseUrl: "https://example.com", ai: true),
+            demoVilao,
         ])
+
+    /// A custom connection, which goes by what it points at.
+    static let demoVilao: FlyConnection = {
+        var c = FlyConnection(id: "demo-vilao", provider: "custom_api", name: "Vilao AI", account: "rocket-ai-api.vilao.ai", gatewayBaseUrl: "https://example.com", manageUrl: "https://fly.io", ai: true)
+        c.logo = "vilao"
+        return c
+    }()
 }

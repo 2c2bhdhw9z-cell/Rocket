@@ -64,20 +64,54 @@ extension View {
     }
 }
 
-/// A sheet as tall as what's in it (a page that scrolls, with its header), never more than the screen.
+/// A sheet as tall as what's in it, never more than the screen, that meets the bottom and both sides of the screen.
+/// iOS floats every sheet that isn't full height a little above the edge, and what's behind shows under it. So iOS gets a
+/// full-height sheet that is clear, and the part you see is drawn here.
 private struct FitSheet: ViewModifier {
+    var whole: Bool
+    /// The content is a page that scrolls (`RKForm`); otherwise it's as tall as it wants to be.
+    var scrolls: Bool
     @State private var height: CGFloat = 440
+    @Environment(\.dismiss) private var dismiss
+
     func body(content: Content) -> some View {
-        content
-            .onScrollGeometryChange(for: CGFloat.self) { ($0.contentSize.height + $0.contentInsets.top).rounded(.up) } action: { _, h in
-                if h > 120 { height = h }
+        VStack(spacing: 0) {
+            Color.clear.contentShape(Rectangle()).onTapGesture { dismiss() }.accessibilityHidden(true)
+            Group {
+                if scrolls {
+                    content
+                        .scrollBounceBehavior(.basedOnSize)
+                        .onScrollGeometryChange(for: CGFloat.self) { ($0.contentSize.height + $0.contentInsets.top).rounded(.up) } action: { _, h in
+                            if !whole, h > 120 { height = h }
+                        }
+                        .frame(maxHeight: whole ? .infinity : height)
+                } else {
+                    content.fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .presentationDetents([.height(height)])
+            .frame(maxWidth: .infinity)
+            .background(Color.sheet.ignoresSafeArea())
+            .clipShape(TopCorners(radius: 38))
+            .layoutPriority(1)
+        }
+        .environment(\.rkOnSheet, true)
+        .presentationDetents([.large])
+        .presentationBackground(.clear)
+        .presentationCornerRadius(38)
+    }
+}
+
+/// Round at the top, and on past the bottom edge.
+private struct TopCorners: Shape {
+    var radius: CGFloat
+    func path(in r: CGRect) -> Path {
+        Path(roundedRect: CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height + 1000), cornerRadius: radius, style: .continuous)
     }
 }
 
 extension View {
-    func fitSheet() -> some View { modifier(FitSheet()) }
+    /// A short sheet: use it instead of `tkSheet()`, never with `presentationDetents`. `whole` lets it grow to full height.
+    func fitSheet(whole: Bool = false, scrolls: Bool = true) -> some View { modifier(FitSheet(whole: whole, scrolls: scrolls)) }
 }
 
 /// Keeps the swipe from the left edge working on pushed pages, which iOS turns off when its own bar is hidden.
