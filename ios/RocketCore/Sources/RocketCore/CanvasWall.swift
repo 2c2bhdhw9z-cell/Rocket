@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// The Canvas's three parts. A thing's part is saved in `group`, as the words above it.
 public enum CanvasSection: String, CaseIterable, Sendable {

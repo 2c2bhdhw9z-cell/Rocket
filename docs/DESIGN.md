@@ -15,7 +15,8 @@ Redone from scratch on 25 December 2026 (the owner approved it that evening). Th
 ## Layout
 
 - **One screen** (`App/Shell.swift`): the app you're working on, or a new one. The menu button (top left) slides in your apps; the app's name is in the middle and opens everything about it (`AppSheet`); fuel and settings are on the right.
-- **Your app** (`Features/Workspace/ProjectScreen.swift`): Chat, Plan and Files in a glass bar at the bottom, with a round Preview button beside it. The roadmap lives in Plan, the canvas in Files.
+- **Your app** (`Features/Workspace/ProjectScreen.swift`): Chat, Plan and Canvas in a glass bar at the bottom, with a round Preview button beside it. The roadmap lives in Plan. The code is behind the app's name (`CodeSheet`), because the owner doesn't read it.
+- **Canvas** (`CanvasTab.swift`, `CanvasThing.swift`): show Rocket instead of explaining. One page: what the app is, its own screens in a row, then a wall under "How it should look" and "How it should work". It lays itself out (`CanvasWall` in RocketCore, tested on its own); nothing is ever dragged or tidied, and there's no board to get lost on. A thing grows out of its place, a finger draws on it, and the drawing goes to the chat with the words. One line under it says what Rocket took from it, and nothing claims to be there or to be used when it isn't. In the chat, what Rocket put on the Canvas shows as its picture.
 - **A new app** (`App/NewAppScreen.swift`): the ship above the Earth, one question, the message box.
 - **Settings, connectors, fuel, the model** are sheets. Settings' own pages push inside the sheet and keep the swipe back.
 

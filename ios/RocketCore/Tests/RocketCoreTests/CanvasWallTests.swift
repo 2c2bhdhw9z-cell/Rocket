@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 @testable import RocketCore
 
 /// The Canvas that lays itself out: its three parts, the wall, and the words around it.

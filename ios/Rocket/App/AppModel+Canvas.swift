@@ -1,3 +1,4 @@
+import ImageIO
 import QuickLookThumbnailing
 import RocketCore
 import UIKit
@@ -106,9 +107,9 @@ extension AppModel {
             let ref = try await uploadCanvasFile(slug, name: name ?? "\(named).\(ext)", data: data)
             item.assetRef = ref
             if let shown { await keepPicture(shown, for: ref) }
-            let done = item, sent = data
+            let done = item, sent = data, seen = kind == .picture ? await CanvasShelf.shrink(data, to: 1600) : nil
             land(slug, done, "rocket: canvas file \(named)", after: { [weak self] in
-                await self?.look(slug, done.id, standIn: name == nil ? named : nil, file: sent, new: true)
+                await self?.look(slug, done.id, standIn: name == nil ? named : nil, file: sent, picture: seen, new: true)
             })
         } catch {
             canvasArriving[slug]?.removeAll { $0.id == id }
@@ -150,7 +151,8 @@ extension AppModel {
             var body: [String: Any] = ["slug": slug, "id": id, "spentUsd": spentThisMonth, "timeZone": settings.timeZone]
             addBuilder(slug, to: &body)
             if let text { body["text"] = String(text.prefix(400_000)) }
-            if let small = await jpegToSend(file, picture) { body["b64"] = small.base64EncodedString() }
+            // A picture small enough to send; any other file as it is, when it isn't big.
+            if let small = picture?.jpegData(compressionQuality: 0.8) ?? file.flatMap({ $0.count < 3_000_000 ? $0 : nil }) { body["b64"] = small.base64EncodedString() }
             if standIn != nil { body["name"] = true }
             let r = try? await buildComputer.call("POST", "/canvas/summarize", body)
             if r?["summary"] is String || r?["section"] is String { await loadCanvas(slug) }
@@ -165,14 +167,6 @@ extension AppModel {
         }
     }
 
-    /// What goes to the AI: a picture small enough to send, or a small file as it is.
-    private func jpegToSend(_ file: Data?, _ picture: UIImage?) async -> Data? {
-        if let picture { return picture.jpegData(compressionQuality: 0.8) }
-        guard let file else { return nil }
-        if let img = await CanvasShelf.shrink(file, to: 1600) { return img.jpegData(compressionQuality: 0.8) }
-        return file.count < 3_000_000 ? file : nil
-    }
-
     /// Looks at what the owner added while Rocket's computer was asleep, a few at a time.
     func catchUpCanvas(_ slug: String) async {
         guard !demo, bcReady, canvasSaving[slug, default: 0] == 0 else { return }
@@ -184,7 +178,7 @@ extension AppModel {
                 await look(slug, item.id, text: page.html, picture: await canvasThumbnail(slug, item))
             } else if item.assetRef != nil {
                 guard (item.size ?? 0) < 20_000_000, let file = try? await canvasFileURL(slug, item), let data = try? Data(contentsOf: file) else { continue }
-                await look(slug, item.id, file: data)
+                await look(slug, item.id, file: data, picture: item.kind == .picture ? await CanvasShelf.shrink(data, to: 1600) : nil)
             } else if let text = item.text, !text.isEmpty {
                 await look(slug, item.id, text: text)
             }
