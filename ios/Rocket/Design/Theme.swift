@@ -80,6 +80,12 @@ final class Appearance {
 
     /// Nil follows the iPhone. The two older light themes are Light now.
     var scheme: ColorScheme? {
+        // The pictures of every screen ask for one or the other.
+        switch LaunchOptions.appearance {
+        case "dark": return .dark
+        case "light": return .light
+        default: break
+        }
         switch theme {
         case .system: return nil
         case .dark: return .dark

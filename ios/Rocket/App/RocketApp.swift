@@ -28,7 +28,7 @@ struct RocketApp: App {
                 .modelContainer(container)
                 .tint(Color.ink)
                 .onAppear { WindowTint.apply(appearance) }
-                .preferredColorScheme(forcedScheme ?? appearance.scheme)
+                .preferredColorScheme(appearance.scheme)
                 .onOpenURL { LaunchShow.shared.skip(); model.handle(url: $0) }
                 .closesKeyboardEverywhere()
                 .onChange(of: scenePhase, initial: true) { _, phase in
@@ -53,13 +53,6 @@ struct RocketApp: App {
         }
     }
 
-    private var forcedScheme: ColorScheme? {
-        switch LaunchOptions.appearance {
-        case "dark": return .dark
-        case "light": return .light
-        default: return nil
-        }
-    }
 }
 
 struct RootView: View {
