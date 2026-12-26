@@ -34,6 +34,7 @@ struct NewAppScreen: View {
         }
         .animation(.smooth(duration: 0.35), value: typing)
         .background { earth }
+        .launchBody()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
                 if model.signInEnded { SignInEndedCard() }

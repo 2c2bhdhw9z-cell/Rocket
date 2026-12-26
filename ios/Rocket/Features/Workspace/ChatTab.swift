@@ -70,6 +70,7 @@ struct ChatTab: View {
                     } }
                     .animation(.snappy, value: showScrollDown)
                 }
+                .launchBody()
         }
         .safeAreaBar(edge: .bottom, spacing: 0) { dock }
         .confirmationDialog("Rocket is still working", isPresented: $choosingSend, titleVisibility: .visible) {

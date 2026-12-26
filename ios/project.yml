@@ -39,8 +39,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RocketCommit: $(ROCKET_COMMIT)
-        UILaunchScreen:
-          UIColorName: LaunchBackground
+        # The first moment of the launch, so the live scene starts exactly where the still leaves off.
+        UILaunchStoryboardName: LaunchScreen
         UIApplicationSupportsIndirectInputEvents: true
         # Upright and both sideways ways (the owner asked on 15 Dec).
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -50,7 +50,7 @@ targets:
           - $(PRODUCT_BUNDLE_IDENTIFIER).build.*
           - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
         NSPhotoLibraryUsageDescription: Rocket lets you attach screenshots and pictures you pick.
-        NSCameraUsageDescription: Rocket lets you take a photo to put on a project's Canvas.
+        NSCameraUsageDescription: Rocket lets you take a photo to show the AI or keep with a project's files.
         NSMicrophoneUsageDescription: Rocket listens only after you tap the mic in the chat box, to type what you say.
         NSSpeechRecognitionUsageDescription: Rocket turns what you say into text in the chat box.
         NSFaceIDUsageDescription: Rocket asks for Face ID before approving a build step from the Lock Screen.

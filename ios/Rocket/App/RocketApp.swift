@@ -29,8 +29,12 @@ struct RocketApp: App {
                 .tint(Color.ink)
                 .onAppear { WindowTint.apply(appearance) }
                 .preferredColorScheme(forcedScheme ?? appearance.scheme)
-                .onOpenURL { model.handle(url: $0) }
+                .onOpenURL { LaunchShow.shared.skip(); model.handle(url: $0) }
                 .closesKeyboardEverywhere()
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    if phase == .active { LaunchShow.shared.begin() }
+                    if phase == .background { LaunchShow.shared.end() }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     // Leaving with a build running: ask iOS for a check-in later (it decides when).
                     if phase == .background, !model.buildComputer.runningJob.isEmpty { BackgroundWork.schedule() }
@@ -61,16 +65,18 @@ struct RocketApp: App {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.modelContext) private var context
+    private let launch = LaunchShow.shared
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            Color.ground.ignoresSafeArea()
             Group {
                 switch model.phase {
-                case .loading: ProgressView().controlSize(.large)
-                case .signIn: SignInView()
-                case .signedInProblem: SignedInProblemView()
-                case .keys: KeysOnboardingView()
-                case .limits: SourceLimitsView()
+                case .loading: ProgressView().controlSize(.large).frame(maxHeight: .infinity).launchBody()
+                case .signIn: SignInView().launchBody()
+                case .signedInProblem: SignedInProblemView().launchBody()
+                case .keys: KeysOnboardingView().launchBody()
+                case .limits: SourceLimitsView().launchBody()
                 case .ready: Shell()
                 }
             }
@@ -80,7 +86,10 @@ struct RootView: View {
                 UndoToast(text: undo.text, undo: undo.undo).padding(.bottom, 150)
             }
         }
-        .alert(model.problem?.message ?? "", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
+        .overlay { if launch.showing { LaunchOverlay() } }
+        .statusBarHidden(launch.showing && !launch.melting)
+        // Anything with something to say waits for the launch to finish.
+        .alert(model.problem?.message ?? "", isPresented: Binding(get: { model.problem != nil && !launch.showing }, set: { if !$0 { model.problem = nil } })) {
             if model.problem?.action == FriendlyError.signInAgainAction {
                 Button("Sign in again") { model.signInAgain() }
                 Button("Not now", role: .cancel) { model.problem = nil }
@@ -92,14 +101,14 @@ struct RootView: View {
                 Text(SecretScrubber.scrub(String(d.prefix(300))))
             }
         }
-        .sheet(item: Binding(get: { model.phoneRequest }, set: { if $0 == nil, let r = model.phoneRequest { model.answerPhone(r, ok: false, result: nil, error: "The owner closed the request on the phone.", files: nil) } })) { r in
+        .sheet(item: Binding(get: { launch.showing ? nil : model.phoneRequest }, set: { if $0 == nil, let r = model.phoneRequest { model.answerPhone(r, ok: false, result: nil, error: "The owner closed the request on the phone.", files: nil) } })) { r in
             PhoneRequestSheet(request: r) { ok, result, error, files in model.answerPhone(r, ok: ok, result: result, error: error, files: files) }
                 .presentationDetents([.medium])
         }
-        .sheet(item: Binding(get: { model.phase == .ready ? model.incomingFile : nil }, set: { if $0 == nil { model.incomingFile = nil } })) { f in
+        .sheet(item: Binding(get: { model.phase == .ready && !launch.showing ? model.incomingFile : nil }, set: { if $0 == nil { model.incomingFile = nil } })) { f in
             CopyToRocketSheet(file: f)
         }
-        .sheet(item: Binding(get: { model.repoBlocked.map { RepoHelpItem(error: $0) } }, set: { if $0 == nil { model.repoBlocked = nil } })) { item in
+        .sheet(item: Binding(get: { launch.showing ? nil : model.repoBlocked.map { RepoHelpItem(error: $0) } }, set: { if $0 == nil { model.repoBlocked = nil } })) { item in
             RepoHelpSheet(error: item.error)
         }
         .task {
