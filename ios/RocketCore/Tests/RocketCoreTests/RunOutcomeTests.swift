@@ -12,6 +12,8 @@ import Testing
         #expect(RunOutcome.madeNewVersion(commitSha: "abc1234", tools: ["read_file", "write_file"]))
         #expect(RunOutcome.madeNewVersion(commitSha: "abc1234", tools: ["clone_repo", "write_file"]))
         #expect(RunOutcome.madeNewVersion(commitSha: "abc1234", tools: []))
+        // Only an attached photo was saved: the app is as it was, whatever the AI ran to look around.
+        #expect(!RunOutcome.madeNewVersion(commitSha: "abc1234", tools: ["bash"], appChanged: false))
     }
 
     @Test func plainStepLabels() {

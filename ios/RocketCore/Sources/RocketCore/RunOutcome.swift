@@ -20,8 +20,9 @@ public enum RunOutcome {
 
     /// True when the run saved a checkpoint and at least one tool changed the project's own files
     /// (wrote, deleted, built, migrated…). A clone, an import or a plain answer is not a new version.
-    public static func madeNewVersion(commitSha: String?, tools: [String]) -> Bool {
-        guard commitSha != nil else { return false }
+    /// `appChanged`: false when the build computer says the checkpoint only holds what came with the chat (a photo).
+    public static func madeNewVersion(commitSha: String?, tools: [String], appChanged: Bool = true) -> Bool {
+        guard commitSha != nil, appChanged else { return false }
         // No tool steps seen: keep the old behaviour and treat the checkpoint as a version.
         if tools.isEmpty { return true }
         return tools.contains { !readOnlyTools.contains($0) }
@@ -33,8 +34,9 @@ public enum RunOutcome {
             "list_repos": "Listed your repos", "clone_repo": "Cloned a repo", "list_files": "Looked through the files", "search_files": "Searched the project",
             "read_file": "Read a file", "write_file": "Wrote a file", "delete_file": "Deleted a file",
             "run_command": "Ran a command", "search_old_messages": "Searched earlier messages",
-            "milestone_list": "Checked the roadmap", "milestone_add": "Added a roadmap step",
-            "milestone_update": "Updated the roadmap", "milestone_delete": "Removed a roadmap step",
+            "milestone_list": "Checked the plan", "milestone_add": "Added a step to the plan",
+            "milestone_update": "Updated the plan", "milestone_status": "Updated the plan", "milestone_reorder": "Reordered the plan",
+            "milestone_delete": "Removed a step from the plan",
             "canvas_list": "Looked at the Canvas", "canvas_open": "Opened a Canvas item", "canvas_search": "Searched the Canvas",
             "canvas_add": "Added to the Canvas", "canvas_remove": "Removed from the Canvas", "skill_open": "Read a skill", "view_image": "Looked at a picture",
         ]

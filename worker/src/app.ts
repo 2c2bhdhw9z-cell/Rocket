@@ -125,6 +125,8 @@ const REPO = /^[A-Za-z0-9._-]{1,100}$/
 /** Projects that live on their own branch of rocket-data (when GitHub won't let Rocket make repos). */
 const BRANCH = /^project\/[a-z0-9][a-z0-9-]{0,60}$/
 const ID = /^[A-Za-z0-9-]{1,64}$/
+/** Requests that read or save a project's chats, plan or Canvas in rocket-data. */
+const USES_STORAGE = /^\/(quick-build|plan|chats|threads|milestones|specs|canvas|problems)(\/|$)/
 
 export interface AppDeps {
   root: string
@@ -176,6 +178,12 @@ const MAX_STEPS = 400
 /** Thinking kept per reply in rocket-data (the live list on the phone shows all of it). */
 const MAX_STEP_CHARS = 200_000
 
+/** What a reader sees of it: some thinking is only an empty comment (<!-- -->) or invisible characters, which showed as an empty box (26 Dec). */
+const seen = (text: string) => {
+  const t = text.replace(/<!--[\s\S]*?-->/g, '').trim()
+  return /[^\s\p{Cf}\p{Cc}*_#>~`-]/u.test(t) ? t : ''
+}
+
 /** Adds a harness event to the job's step list (kept small: it is saved with the reply). */
 export function recordStep(job: RunningJob, e: HarnessEvent) {
   const steps = (job.steps ??= [])
@@ -183,7 +191,7 @@ export function recordStep(job: RunningJob, e: HarnessEvent) {
   const room = () => Math.max(0, MAX_STEP_CHARS - (job.stepChars ?? 0))
   const add = (s: JobStep, chars = 0) => { if (steps.length < MAX_STEPS) { steps.push(s); job.stepChars = (job.stepChars ?? 0) + chars } }
   if (e.type === 'thinking') {
-    const text = e.text.trim().slice(0, Math.min(8000, room()))
+    const text = seen(e.text).slice(0, Math.min(8000, room()))
     if (text) add({ kind: 'thought', text }, text.length)
   } else if (e.type === 'tool') {
     // The command and its output go with the step while there's room (tap a step in the chat to open it).
@@ -192,7 +200,7 @@ export function recordStep(job: RunningJob, e: HarnessEvent) {
     add({ kind: 'tool', name: e.name, ok: e.ok, ...(e.target ? { target: e.target.slice(0, 200) } : {}), ...(input ? { input } : {}), ...(output ? { output } : {}) },
       (input?.length ?? 0) + (output?.length ?? 0))
   } else if (e.type === 'text' && !e.final) {
-    const text = e.text.trim().slice(0, Math.min(1000, room()))
+    const text = seen(e.text).slice(0, Math.min(1000, room()))
     if (text && !(last?.kind === 'note' && last.text === text)) add({ kind: 'note', text }, text.length)
   }
 }
@@ -253,11 +261,24 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const owners = new Map<string, { owner: string; repo: string; branch?: string }>(
     (() => { try { return Object.entries(JSON.parse(fsSync.readFileSync(ownersFile, 'utf8'))) as [string, { owner: string; repo: string; branch?: string }][] } catch { return [] } })())
   const saveOwners = () => fs.mkdir(d.root, { recursive: true }).then(() => fs.writeFile(ownersFile, JSON.stringify(Object.fromEntries(owners)))).catch(() => undefined)
+  const opt = { allowFileProtocol: d.allowFileProtocol }
   let data: DataRepo | null = null
   /** The account rocket-data is in (it can be an organization), and the signed-in one, whose github.io address apps go to. */
   let ownerLogin = ''
   let siteLogin = ''
-  const opt = { allowFileProtocol: d.allowFileProtocol }
+  // Remembered on disk too: a Sprite that slept long enough starts this program from nothing, and the phone, still
+  // connected as far as it knows, doesn't open the storage again. Without it chats ran with no Plan tools and none
+  // of it was saved (26 Dec).
+  const dataDir = path.join(d.root, 'rocket-data')
+  const storageFile = path.join(d.root, 'storage.json')
+  try {
+    const s = JSON.parse(fsSync.readFileSync(storageFile, 'utf8'))
+    if (OWNER.test(s.owner) && OWNER.test(s.login) && fsSync.existsSync(path.join(dataDir, '.git'))) {
+      ownerLogin = s.owner
+      siteLogin = s.login
+      data = new DataRepo(dataDir, undefined, opt)
+    }
+  } catch { /* never opened here, or wiped */ }
   const projectDir = (slug: string) => path.join(d.root, 'projects', slug)
   const builtinDir = d.builtinSkillsDir ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../skills')
 
@@ -318,10 +339,12 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
   const supabaseOf = async (slug: string): Promise<{ schema?: string }> => data ? data.readJson(`projects/${slug}/supabase.json`, {}) : {}
   const switchesOf = async (slug: string): Promise<{ skills_off?: string[] }> => data ? data.readJson(`projects/${slug}/switches.json`, {}) : {}
 
-  async function saveRoadmap(slug: string, ops: RoadmapOp[], message: string) {
-    if (!data || !ops.length) return
+  /** False when GitHub didn't take it, so the phone can't show it yet (it goes with the next save that works). */
+  async function saveRoadmap(slug: string, ops: RoadmapOp[], message: string): Promise<boolean> {
+    if (!ops.length) return true
+    if (!data) return false
     await data.apply({ kind: 'roadmap', slug, ops })
-    await data.save(message, { force: true }).catch(() => undefined)
+    return data.save(message, { force: true }).then(() => true, () => false)
   }
 
   // ---- Skills (rule 63-65, 72) ----
@@ -739,6 +762,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       emit({ type: 'started' })
       try {
         if (job.stop) throw new Error('stopped by owner') // stopped while it waited in the queue
+        // The phone writes to rocket-data itself (steps added by hand on the Plan tab): start from the newest copy.
+        if (data) await Promise.race([data.refresh(), new Promise((r) => setTimeout(r, 15_000).unref())])
         const out = await work({ job, emit, approve, onEvent, onLedger })
         if (data) await data.save(`rocket: ${kind} ${slug}`, { force: true }).catch(() => undefined)
         // The job itself is done; how the run ended (paused at a limit, out of turns…) rides as `result`, so GET /jobs/:id reads as finished.
@@ -1032,8 +1057,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     for (const n of ctx.notices) c.emit({ type: 'progress', event: { type: 'text', text: n } })
     const { model, cheap } = models(b, 'build', (w) => c.emit({ type: 'progress', event: { type: 'text', text: `The main AI connection had a problem, so Rocket switched to your backup. (${w})` } }))
     const before = await git(dir, ['rev-parse', 'HEAD'], opt).catch(() => undefined)
-    // The Roadmap from the chat: "make a roadmap", "save the plan" work here too, not only in Roadmap planning.
-    const box = data ? new MilestoneToolbox(await roadmapOf(b.slug), now) : undefined
+    // The Plan tab from the chat: every chat has these tools, whether Plan first is on or off.
+    const box = new MilestoneToolbox(await roadmapOf(b.slug), now)
     const budget = await budgetFor(b)
     let namingUsd = 0
     const r = await quickBuild({
@@ -1047,13 +1072,13 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
       milestoneId: b.milestoneId, model, cheap, budget, askFirst: !!b.askFirst, planOnly: !!b.planOnly, allowFileProtocol: d.allowFileProtocol,
       approve: c.approve, runCommand: runCommandFor(b.slug, c.emit, dir), bashTools: !!d.localCommands, onEvent: c.onEvent, onLedger: c.onLedger, inbox: () => (c.job.inbox ?? []).splice(0),
       extraProtected: [...(extraBrief ? [extraBrief] : []), ...ctx.extraProtected],
-      extraTools: [...ctx.extraTools, ...(box ? MILESTONE_TOOLS : [])],
-      extraExecute: async (name, input) => (box && name.startsWith("milestone_") ? box.run(name, input) : ctx.extraExecute(name, input)),
+      extraTools: [...ctx.extraTools, ...MILESTONE_TOOLS],
+      extraExecute: async (name, input) => (name.startsWith('milestone_') ? box.run(name, input) : ctx.extraExecute(name, input)),
       mustAsk: ctx.mustAsk,
     })
     r.costUsd += namingUsd
     await ctx.afterTurn()
-    if (box?.ops.length) await saveRoadmap(b.slug, box.ops, `rocket: roadmap from chat ${b.slug}`)
+    if (!(await saveRoadmap(b.slug, box.ops, `rocket: roadmap from chat ${b.slug}`))) r.text = `${r.text}\n\nRocket couldn't save this to GitHub just now, so your Plan tab doesn't show it yet.`.trim()
     if (r.status !== 'paused_cap') await saveWork(workKey, [...ownerTexts(phoneHistory), b.ownerMessage ?? b.message], r.history).catch(() => undefined)
     if (r.split) c.job.split = r.split
     if (r.commitSha) { await pushProject(b.slug, b.fork); await syncPreview(b.slug, before); await helpersAfterBuild(b.slug, before, c.emit).catch(() => undefined) }
@@ -1081,12 +1106,14 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     },
     async route(method, p, body) {
       const b = body ?? {}
+      // Never work on a project with nowhere to save it: the phone opens the storage and asks again.
+      if (!data && USES_STORAGE.test(p)) return { status: 409, body: { error: "Rocket's storage isn't open on its computer yet. Try again in a moment.", needsStorage: true } }
       if (method === 'POST' && p === '/data/open') {
         if (!OWNER.test(b.owner ?? '')) return { status: 400, body: { error: 'bad owner' } }
         if (b.login !== undefined && !OWNER.test(b.login ?? '')) return { status: 400, body: { error: 'bad login' } }
         ownerLogin = b.owner
         siteLogin = b.login ?? b.owner
-        const dir = path.join(d.root, 'rocket-data')
+        const dir = dataDir
         // The copy here still works when GitHub can't be reached, but the phone says so: nothing new is being saved there.
         let problem: { problem: string; denied: boolean } | undefined
         try {
@@ -1094,6 +1121,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const e = await data.refresh()
           if (e) { const g = explainGitFailure(String((e as any).stderr ?? e.message), 'your rocket-data repository'); problem = { problem: g.friendly, denied: g.httpStatus === 404 } }
         } catch { data = await DataRepo.clone(remote(b.owner, 'rocket-data'), dir, opt) }
+        await fs.writeFile(storageFile, JSON.stringify({ owner: ownerLogin, login: siteLogin }))
         return { status: 200, body: { ok: true, ...problem } }
       }
 
@@ -1104,6 +1132,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         for (const slug of await fs.readdir(path.join(d.root, 'projects')).catch(() => [] as string[])) await d.previews?.pause(slug).catch(() => undefined)
         for (const sub of ['projects', 'work', 'rocket-data', 'files', 'canvas-files', 'diagnostics']) await fs.rm(path.join(d.root, sub), { recursive: true, force: true })
         await fs.rm(ownersFile, { force: true })
+        await fs.rm(storageFile, { force: true })
         owners.clear()
         data = null
         return { status: 200, body: { ok: true } }
@@ -1164,7 +1193,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         await data.refresh().catch(() => undefined)
         const links = (await data.readJson<{ links: WatchLink[] }>(`${WATCH_DIR}/watch.json`, { links: [] })).links ?? []
         const prior = await data.readJson<Notes>(`${WATCH_DIR}/notes.json`, { cursor: null, notes: [] })
-        const changes = (await fs.readFile(path.join(d.root, 'rocket-data', WATCH_DIR, 'changes.jsonl'), 'utf8').catch(() => ''))
+        const changes = (await fs.readFile(path.join(dataDir, WATCH_DIR, 'changes.jsonl'), 'utf8').catch(() => ''))
           .split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as PageChange] } catch { return [] } })
         const todo = pending(changes, prior.cursor ?? null, links)
         if (!todo.length) return { status: 200, body: { written: 0 } }
@@ -1431,7 +1460,6 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         // The owner's words as the phone sends them (attachment notes get added below): how the next message knows the chat.
         const original = String(b.message)
         const id = startJob(b.slug, 'quick', b, async (c) => {
-          c.job.threadId = threadId
           const ownerId = await recordMessage(threadId, { id: b.messageId, parentId: b.parentId, role: 'owner', provenance: 'owner', text: b.message })
           if (images.length) {
             // Also saved in the project so the AI can use them as files (a logo, a screenshot to match).
@@ -1452,8 +1480,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           const r = await buildTurn({ ...b, fork, history: cleanHistory(b.history), ownerMessage: original }, c, ms && !fork ? milestoneBrief(ms) : undefined)
           const text = r.status === 'paused_cap' ? 'Paused: the spending limit is reached. Tap Carry on to go on.' : r.text
           const replyId = await recordMessage(threadId, { parentId: ownerId, job: c.job, role: 'assistant', provenance: 'agent', text: text || 'Done.', commitSha: r.commitSha })
-          return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId, ...(b.planOnly ? { plan: true } : {}) }
+          return { status: r.status, text: r.text, message: r.status === 'paused_cap' ? text : undefined, commitSha: r.commitSha, costUsd: r.costUsd, threadId, replyId, ...(r.appChanged === false ? { appChanged: false } : {}), ...(b.planOnly ? { plan: true } : {}) }
         })
+        jobs.get(id)!.threadId = threadId
         return { status: 202, body: { jobId: id } }
       }
 

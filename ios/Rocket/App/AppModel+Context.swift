@@ -130,7 +130,10 @@ extension AppModel {
         UserDefaults.standard.set(planMode, forKey: "planMode")
     }
 
-    /// Implement: build the plan in the latest reply (this one turn changes files even with Plan Mode on).
+    /// A reply with Plan first on that really holds a plan to build (not an answer, a question or a "can't do that").
+    func isPlan(_ m: ChatMessage) -> Bool { planReplies.contains(m.id) && PlanReply.hasPlan(m.text, steps: m.steps ?? []) }
+
+    /// Build this plan: build the plan in the latest reply (this one turn changes files even with Plan Mode on).
     func implementPlan(_ slug: String) async {
         await sendChat("Implement the plan above.", slug: slug, milestoneId: currentChat(slug)?.milestoneId, planOnly: false)
     }

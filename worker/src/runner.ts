@@ -46,7 +46,7 @@ export interface QuickBuildInput {
 
 /** Plan Mode keeps only tools that look, never ones that change something. */
 export const READ_ONLY_TOOL = /^(list_files|read_file|search_files)$|(_list|_read|_get|_search|_find|_view|_status)$|^(list|read|get|search|find|view)_/
-export const PLAN_SYSTEM = 'Plan Mode is on: change no files and run nothing. Look at whatever you need, then reply with a short numbered plan of exactly what you would change and why, in plain words. End by saying the owner can tap Implement to build it. The Roadmap is the plan, so when the owner asks for a roadmap or for the plan to be saved, save it with the milestone tools now (Plan Mode does not stop that).'
+export const PLAN_SYSTEM = 'Plan Mode is on: change no files and run nothing. Look at whatever you need, then reply with a short numbered plan of exactly what you would change and why, in plain words. End by saying the owner can tap Build this plan. Rocket shows that button under a reply with numbered steps, so number only the steps of a plan you could build now: when you answer a question, ask one, or can\'t do what was asked, write plain sentences and don\'t mention the button. The Plan tab (the Roadmap) stays open to you: when the owner asks for a roadmap, milestones or a saved plan, save it there with the milestone tools now, then say so in plain sentences.'
 
 export const QUICK_SYSTEM = 'You are working on the owner\'s app in the project folder. Make the smallest change that does what the owner asked, then reply in one or two plain sentences.'
 
@@ -64,7 +64,11 @@ export async function viewImage(projectDir: string, p: string): Promise<ExecuteR
   return { text: `${path.basename(full)}, ${Math.round(bytes.length / 1024)} KB. The picture is attached so you can look at it.`, images: [{ mime, b64: bytes.toString('base64') }] }
 }
 
-export interface QuickBuildResult extends TurnResult { commitSha?: string }
+export interface QuickBuildResult extends TurnResult {
+  commitSha?: string
+  /** False when the commit only holds what came with the chat (.rocket/, such as attached photos): the app is as it was. */
+  appChanged?: boolean
+}
 
 /**
  * Quick Build (build step 3): one reply that changes files becomes one commit and one checkpoint.
@@ -132,6 +136,7 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
     execute,
   })
   let commitSha: string | undefined
+  let appChanged: boolean | undefined
   if (result.writes + subAgentWrites > 0 && !i.planOnly) {
     const g = (a: string[]) => git(i.projectDir, a, { allowFileProtocol: i.allowFileProtocol })
     await g(['add', '-A'])
@@ -141,9 +146,10 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
       const trailer = i.milestoneId ? `\n\nMilestone: ${i.milestoneId}` : ''
       await g(['commit', '-q', '-m', `${subject}${trailer}`])
       commitSha = await g(['rev-parse', 'HEAD'])
+      appChanged = (await g(['show', '--name-only', '--pretty=format:', 'HEAD'])).split('\n').some((f) => f && !f.startsWith('.rocket/'))
     }
   }
-  return { ...result, commitSha }
+  return { ...result, commitSha, appChanged }
 }
 
 /** A restore is a new commit that puts the files back as they were at a checkpoint (step 2). */

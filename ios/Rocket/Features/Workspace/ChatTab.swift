@@ -241,7 +241,7 @@ struct ChatTab: View {
     }
 
     private func implementAction(_ m: ChatMessage) -> (() -> Void)? {
-        guard idle, model.planReplies.contains(m.id) else { return nil }
+        guard idle, model.isPlan(m) else { return nil }
         return { Task { await model.implementPlan(project.slug) } }
     }
 
@@ -387,21 +387,22 @@ struct MessageRow: View {
 
     private var reply: some View {
         let steps = message.steps ?? []
+        let opens = steps.contains { !StepLines.isBlank($0) }
         let failed = model.failedReplies.contains(message.id)
-        let plan = model.planReplies.contains(message.id)
+        let plan = model.isPlan(message)
         let finished = model.finishedReplies.contains(message.id)
         return VStack(alignment: .leading, spacing: 6) {
-            if failed || plan || finished || !steps.isEmpty || (message.workedMs ?? 0) >= 1000 {
+            if failed || plan || finished || opens || (message.workedMs ?? 0) >= 1000 {
                 Button { withAnimation(.smooth(duration: 0.25)) { showSteps.toggle() } } label: {
                     StatusLine(ic: plan || finished ? "plan" : "chat", title: finished ? "Every step" : plan ? "Plan" : worked,
-                               word: failed ? "Didn’t work" : plan ? "Ready" : "Done", pulse: failed ? .failed : .done, open: steps.isEmpty ? nil : showSteps)
+                               word: failed ? "Didn’t work" : plan ? "Ready" : "Done", pulse: failed ? .failed : .done, open: opens ? showSteps : nil)
                         .frame(minHeight: 28).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).allowsHitTesting(!steps.isEmpty)
-                .accessibilityHint(steps.isEmpty ? "" : showSteps ? "Hides what it did" : "Shows what it did")
+                .buttonStyle(.plain).allowsHitTesting(opens)
+                .accessibilityHint(!opens ? "" : showSteps ? "Hides what it did" : "Shows what it did")
                 .padding(.leading, 12).padding(.trailing, 6).padding(.top, 18)
-                if showSteps {
-                    StepBox(items: steps.enumerated().map { StepRows.Item(id: "\($0.offset)", step: $0.element) }, maxHeight: 440).transition(.opacity)
+                if showSteps, opens {
+                    StepBox(items: StepLines.shown(steps).enumerated().map { StepRows.Item(id: "\($0.offset)", step: $0.element) }, maxHeight: 440).transition(.opacity)
                 }
             } else {
                 Color.clear.frame(height: 8)
@@ -604,18 +605,20 @@ struct WorkingCard: View {
 
     /// The live lines as steps: thoughts, tool steps, notes, and a build's "Step 2: …" lines.
     static func items(_ evs: [WorkerEvent]) -> [StepRows.Item] {
-        evs.compactMap { ev -> StepRows.Item? in
-            let id = ev.id.uuidString
-            switch ev.type {
-            case "progress":
-                switch ev.kind {
-                case "thought": return .init(id: id, step: ChatStep(kind: "thought", text: ev.text))
-                case "tool": return .init(id: id, step: ChatStep(kind: "tool", name: ev.tool, ok: ev.ok, target: ev.target, input: ev.input, output: ev.output))
-                default: return ev.text.isEmpty ? nil : .init(id: id, step: ChatStep(kind: "note", text: ev.text))
-                }
-            case "step": return .init(id: id, step: ChatStep(kind: "note", text: ev.text))
-            default: return nil
+        evs.compactMap(item).filter { !StepLines.isBlank($0.step) }
+    }
+
+    private static func item(_ ev: WorkerEvent) -> StepRows.Item? {
+        let id = ev.id.uuidString
+        switch ev.type {
+        case "progress":
+            switch ev.kind {
+            case "thought": return .init(id: id, step: ChatStep(kind: "thought", text: ev.text))
+            case "tool": return .init(id: id, step: ChatStep(kind: "tool", name: ev.tool, ok: ev.ok, target: ev.target, input: ev.input, output: ev.output))
+            default: return .init(id: id, step: ChatStep(kind: "note", text: ev.text))
             }
+        case "step": return .init(id: id, step: ChatStep(kind: "note", text: ev.text))
+        default: return nil
         }
     }
 }

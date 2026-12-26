@@ -173,13 +173,13 @@ final class AppModel {
     /// What each chat's context was made of on the last reply (the build computer's split: chat, work, tools, rules).
     var contextSplits: [String: [String: Int]] = UserDefaults.standard.dictionary(forKey: "contextSplits") as? [String: [String: Int]] ?? [:]
     /// Replies that are a failure line (they get Try again).
-    /// Plan Mode per project: the AI plans, nothing changes until Implement.
+    /// Plan Mode per project: the AI plans, nothing changes until Build this plan.
     var planMode: [String: Bool] = UserDefaults.standard.dictionary(forKey: "planMode") as? [String: Bool] ?? (LaunchOptions.screen == "workspace-plan" ? ["club-scores": true] : [:])
-    /// Replies written in Plan Mode (they get Implement).
+    /// Replies written in Plan Mode (see `isPlan`).
     var planReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "planReplies") ?? []).union(LaunchOptions.screen == "workspace-plan" ? ["demo-plan"] : [])
     /// Messages waiting for the running job to finish (Queue, Stop & send), per project.
     var queuedChats: [String: [QueuedChat]] = LaunchOptions.screen == "workspace-steer" ? ["club-scores": [QueuedChat(text: "Then add a dark mode")]] : [:]
-    var failedReplies: Set<String> = LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : []
+    var failedReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "failedReplies") ?? []).union(LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : [])
     /// Replies that saved a checkpoint but didn't make a new version of the app (a clone, an import, a plain answer).
     var notVersions: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "notVersions") ?? [])
     /// Tools each job used, kept from the job's end until its reply is recorded.
@@ -1059,13 +1059,16 @@ final class AppModel {
                                 steps: event.steps, workedMs: event.workedMs, files: event.files)
         // The same reply read back again (after a reconnect, or already loaded from rocket-data) replaces itself.
         list.removeAll { $0.id == reply.id }
-        if event.commitSha != nil, !RunOutcome.madeNewVersion(commitSha: event.commitSha, tools: runTools.removeValue(forKey: event.jobId) ?? []) {
+        if event.commitSha != nil, !RunOutcome.madeNewVersion(commitSha: event.commitSha, tools: runTools.removeValue(forKey: event.jobId) ?? [], appChanged: event.appChanged) {
             notVersions.insert(reply.id)
             UserDefaults.standard.set(Array(notVersions.suffix(500)), forKey: "notVersions")
         }
         list.append(reply)
         threads[key] = list
-        if event.type == "failed" { failedReplies.insert(reply.id) }
+        if event.type == "failed" {
+            failedReplies.insert(reply.id)
+            UserDefaults.standard.set(Array(failedReplies.suffix(200)), forKey: "failedReplies")
+        }
         if event.plan {
             planReplies.insert(reply.id)
             UserDefaults.standard.set(Array(planReplies.suffix(200)), forKey: "planReplies")

@@ -20,8 +20,10 @@ struct WorkerEvent: Identifiable, Equatable {
     var contextTokens: Int?
     /// What that count is made of (chat, work, tools, rules), estimated by the build computer.
     var contextSplit: [String: Int]?
-    /// A Plan Mode reply (it gets Implement).
+    /// A Plan Mode reply (it gets Build this plan when it holds one).
     var plan = false
+    /// False when its checkpoint only holds what came with the chat (an attached photo).
+    var appChanged = true
     /// The job's own result status (paused_cap, passed…).
     var status: String?
     var roadmapFinished = false
@@ -124,6 +126,8 @@ final class BuildComputer {
         machine = MachineInfo(st)
     }
 
+    /// Whose storage the computer works in, to open it again when the computer says it isn't open.
+    @ObservationIgnored private weak var owner: AppModel?
     private var sandbox: E2BSandbox?
     private var socket: URLSessionWebSocketTask?
     private var heartbeat: Task<Void, Never>?
@@ -245,6 +249,7 @@ final class BuildComputer {
     /// Opens rocket-data on the computer, wherever it is. The computer can still work from its own copy when GitHub
     /// won't let it in, but nothing it makes is saved there, so that's said once each time it starts.
     func openStorage(_ app: AppModel) async throws {
+        owner = app
         let r = try await call("POST", "/data/open", app.storageForComputer)
         let before = storageProblem
         storageProblem = (r["problem"] as? String).map { StorageProblem(message: $0, denied: r["denied"] as? Bool == true) }
@@ -517,11 +522,18 @@ final class BuildComputer {
         // answer "not answering" (a web page, not Rocket) for a moment while it wakes: that never reached Rocket.
         let retries = (path == "/data/open" || path == "/projects/open") ? 2 : (onSprite ? 3 : 0)
         var attempt = 0
+        var reopened = false
         while true {
             let r = try await URLSessionTransport().send(try request(method, path, body))
             let obj = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
             if r.status == 409, let host = obj["needsNetwork"] as? String { throw NeedsNetwork(host: host) }
             if r.ok { return obj }
+            // The computer started again without its storage: open it, then ask once more.
+            if r.status == 409, obj["needsStorage"] as? Bool == true, !reopened, let owner {
+                reopened = true
+                try await openStorage(owner)
+                continue
+            }
             let wakingUp = onSprite && [502, 503].contains(r.status) && obj.isEmpty
             if attempt < retries, wakingUp || ((path == "/data/open" || path == "/projects/open") && [500, 502, 503, 504].contains(r.status)) {
                 attempt += 1
@@ -839,6 +851,7 @@ final class BuildComputer {
             // "split" when the end is read back from the job after the phone was asleep.
             ev.contextSplit = ((obj["contextSplit"] ?? obj["split"]) as? [String: Any])?.compactMapValues { ($0 as? Int) ?? ($0 as? Double).map { Int($0) } }
             ev.plan = obj["plan"] as? Bool ?? false
+            ev.appChanged = obj["appChanged"] as? Bool ?? true
             ev.status = obj["status"] as? String
             ev.roadmapFinished = obj["roadmapFinished"] as? Bool ?? false
             worked(&ev, obj)

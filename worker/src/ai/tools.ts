@@ -71,16 +71,16 @@ export const AGENT_TOOL: ToolSpec = {
 }
 
 export const MILESTONE_TOOLS: ToolSpec[] = [
-  { name: 'milestone_list', description: 'List the roadmap milestones.', write: false, input: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'milestone_add', description: 'Add a milestone card.', write: false,
+  { name: 'milestone_list', description: 'List the steps on the Plan tab (the Roadmap milestones), numbered, with how each is doing.', write: false, input: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'milestone_add', description: 'Add a step to the owner\'s Plan tab (a Roadmap milestone). Call it once per step, in order.', write: false,
     input: { type: 'object', properties: { title: { type: 'string' }, description: { type: 'string' }, glyph_words: { type: 'string' }, icon_name: { type: 'string' }, mockup_brief: { type: 'string' } }, required: ['title', 'description'], additionalProperties: false } },
-  { name: 'milestone_update', description: 'Edit a milestone card (never its done status).', write: false,
+  { name: 'milestone_update', description: 'Edit a step on the Plan tab (never its done status).', write: false,
     input: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, icon_name: { type: 'string' }, mockup_brief: { type: 'string' } }, required: ['id'], additionalProperties: false } },
-  { name: 'milestone_status', description: 'Show progress on the Roadmap: in_progress when you start a milestone, done when everything in its "Done when" is finished and checked (give proof: what you ran or checked and what it showed). Never mark done what is not finished; the owner can change it by hand.', write: false,
+  { name: 'milestone_status', description: 'Show progress on the Plan tab: in_progress when you start a milestone, done when everything in its "Done when" is finished and checked (give proof: what you ran or checked and what it showed). Never mark done what is not finished; the owner can change it by hand.', write: false,
     input: { type: 'object', properties: { id: { type: 'string' }, status: { type: 'string', enum: ['in_progress', 'done', 'pending'] }, proof: { type: 'string' } }, required: ['id', 'status'], additionalProperties: false } },
-  { name: 'milestone_delete', description: 'Remove a milestone card.', write: false,
+  { name: 'milestone_delete', description: 'Remove a step from the Plan tab.', write: false,
     input: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } },
-  { name: 'milestone_reorder', description: 'Reorder milestone cards by id.', write: false,
+  { name: 'milestone_reorder', description: 'Reorder the steps on the Plan tab by id.', write: false,
     input: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } }, required: ['ids'], additionalProperties: false } },
 ]
 
