@@ -108,13 +108,16 @@ final class ScreenshotTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "settings-ai-service"]
         app.launch()
-        let card = app.descendants(matching: .any)["shortSheet"].firstMatch, screen = app.frame
+        // The sheet's own frame is the whole screen here, so where the card is comes from its X and from the picture.
+        let card = app.descendants(matching: .any)["shortSheet"].firstMatch, x = card.buttons["Close"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         sleep(1)
-        XCTAssertLessThanOrEqual(card.frame.minX, screen.minX + 0.5)
-        XCTAssertGreaterThanOrEqual(card.frame.maxX, screen.maxX - 0.5)
-        XCTAssertGreaterThanOrEqual(card.frame.maxY, screen.maxY - 40) // the card's own frame ends above the home bar; its colour goes on
-        let gone = { (how: String) in XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(how) left the sheet at \(card.exists ? "\(card.frame)" : "nowhere")") }
+        XCTAssertGreaterThan(x.frame.minY, app.frame.height * 0.3, "It's a short one")
+        let picture = XCUIScreen.main.screenshot().image, sheet = colour(picture, 0.02, 0.97)
+        for (u, v) in [(0.004, 0.998), (0.5, 0.998), (0.996, 0.998), (0.004, 0.8), (0.996, 0.8)] {
+            XCTAssertEqual(colour(picture, u, v), sheet, "Something shows beside or under the sheet at \(u), \(v)")
+        }
+        let gone = { (how: String) in XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(how) left its X at \(x.exists ? "\(x.frame)" : "nowhere")") }
         let again = {
             app.buttons.matching(NSPredicate(format: "label CONTAINS 'Vilao AI'")).firstMatch.tap()
             XCTAssertTrue(card.waitForExistence(timeout: 5))
@@ -122,14 +125,14 @@ final class ScreenshotTests: XCTestCase {
         }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap(); gone("A tap above"); again()
         // A small pull springs back, also one that starts on a button, and doesn't press it.
-        let button = card.buttons["Close"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let button = x.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         button.press(forDuration: 0.05, thenDragTo: button.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: .slow, thenHoldForDuration: 0.3)
         sleep(1)
         XCTAssertTrue(card.exists)
-        let top = card.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 40))
+        let top = button.withOffset(CGVector(dx: 150, dy: 0))
         top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 330))); gone("A pull down"); again()
-        card.buttons["Close"].firstMatch.tap(); gone("The X"); again()
-        card.buttons["Close"].firstMatch.tap(); gone("The X, once more")
+        x.tap(); gone("The X"); again()
+        x.tap(); gone("The X, once more")
         app.terminate()
 
         // One with the keyboard up, that closes itself after saving.
@@ -144,6 +147,18 @@ final class ScreenshotTests: XCTestCase {
         card.buttons["Save"].firstMatch.tap(); gone("Save")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Season table'")).firstMatch.waitForExistence(timeout: 5))
         app.terminate()
+    }
+
+    /// The colour at a place in the picture, from 0 to 1 across and down.
+    private func colour(_ picture: UIImage, _ u: Double, _ v: Double) -> [UInt8] {
+        guard let whole = picture.cgImage,
+              let dot = whole.cropping(to: CGRect(x: (Double(whole.width - 1) * u).rounded(), y: (Double(whole.height - 1) * v).rounded(), width: 1, height: 1)) else { return [] }
+        var rgba = [UInt8](repeating: 0, count: 4)
+        rgba.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return rgba
     }
 
     func testPhotographEveryScreen() throws {
