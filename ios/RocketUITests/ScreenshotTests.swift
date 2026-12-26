@@ -16,7 +16,6 @@ final class ScreenshotTests: XCTestCase {
         ("05-home", ["-screen", "home"]),
         ("06-workspace-chat", ["-screen", "workspace"]),
         ("07-milestone-chat", ["-screen", "workspace-milestone"]),
-        ("08-workspace-plan", ["-screen", "workspace-plan"]),
         ("09-workspace-preview", ["-screen", "workspace-preview"]),
         ("10-workspace-canvas", ["-screen", "workspace-canvas"]),
         ("11-roadmap", ["-screen", "roadmap"]),
@@ -67,8 +66,14 @@ final class ScreenshotTests: XCTestCase {
         ("56-allowances", ["-screen", "settings-allowances"]),
         ("57-mcp-list", ["-screen", "integrations-mcp-list"]),
         ("58-quick-checklist", ["-screen", "workspace-quick-list"]),
-        ("59-ready", ["-screen", "workspace-continued"]),
         ("60-model-menu", ["-screen", "workspace-model-menu"]),
+        ("67-apps", ["-screen", "apps"]),
+        ("68-fuel", ["-screen", "home-fuel"]),
+        ("69-app-sheet", ["-screen", "workspace-app-sheet"]),
+        ("70-appearance", ["-screen", "settings-appearance"]),
+        ("71-storage", ["-screen", "settings-storage"]),
+        ("72-ai-services", ["-screen", "settings-keys"]),
+        ("73-chat-large-text", ["-screen", "workspace", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
     ]
 
     override func setUp() { continueAfterFailure = true }

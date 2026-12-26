@@ -31,6 +31,7 @@ final class LaunchShow {
         guard showing, !begun else { return }
         begun = true
         if UIAccessibility.isReduceMotionEnabled { return skip() }
+        if LaunchOptions.value("-launch-at") != nil { return }
         // Never leave anyone waiting for a launch that can't start.
         Task { try? await Task.sleep(for: .seconds(6)); if !live { skip() } }
     }

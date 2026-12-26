@@ -8,6 +8,14 @@ name: Build iOS
 # No secrets are used. Pushes with [skip ci] in the message are skipped by GitHub.
 on:
   workflow_dispatch:
+    inputs:
+      pictures:
+        description: Screens to photograph on a simulator ("all", or names such as "05 06 launch"). Empty = just build.
+        default: ""
+      tests:
+        description: Run the app's own tests on a simulator too
+        type: boolean
+        default: false
   push:
     branches: [main]
     # The app runs the build computer from the exact commit it was built from, so changes to the worker,
@@ -94,3 +102,47 @@ jobs:
             --notes "Rocket.ipa from build ${{ github.run_number }} (commit ${{ github.sha }}). It is the .ipa itself, not a zip: sign it in your signer, then install." \
             "ios/build/Rocket.ipa"
 
+  look:
+    name: Pictures of the app
+    # Only when asked for, and never for the version people install.
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && (inputs.pictures != '' || inputs.tests)
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode
+        run: bash ios/ci/select-xcode.sh
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: brew install xcodegen && xcodegen generate
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Rocket.xcodeproj -scheme Rocket -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=NO build | tee build-sim.log | grep -E "error:|\*\* BUILD" || true
+          test -d build/sim/Build/Products/Debug-iphonesimulator/Rocket.app || { grep -A6 "error:" build-sim.log | head -150; exit 1; }
+      - name: Take the pictures
+        if: inputs.pictures != ''
+        working-directory: ios
+        env:
+          PICTURES: ${{ inputs.pictures }}
+        run: bash ci/look.sh build/sim/Build/Products/Debug-iphonesimulator/Rocket.app "$PWD/build/look" "$PICTURES"
+      - name: Keep them in a draft only we can see
+        if: inputs.pictures != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          (cd ios/build && zip -qr look.zip look)
+          gh release create "look-${{ github.run_id }}" --draft --repo "$GITHUB_REPOSITORY" --target "${{ github.sha }}" --title "Pictures ${{ github.run_id }}" --notes "Pictures of a test build." ios/build/look.zip
+      - name: The app's own tests
+        if: inputs.tests
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Rocket.xcodeproj -scheme Rocket -configuration Debug \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' ARCHS=arm64 -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO \
+            -skip-testing:RocketUITests/ScreenshotTests/testPhotographEveryScreen test | tee test.log | grep -E "error:|Test Case|\*\* TEST|Executed" || { tail -40 test.log; exit 1; }
+          grep -q "\*\* TEST SUCCEEDED" test.log

@@ -76,26 +76,28 @@ ICONS = {
 def outline(d):
     p = Path(); parse_path(d, p.getPen()); p.stroke(LINE, LineCap.ROUND_CAP, LineJoin.ROUND_JOIN, 4); p.convertConicsToQuads(.02); p.simplify(fix_winding=True, keep_starting_points=False); return p
 
-def data(p, k):
-    out, f = [], lambda pts: ' '.join(f'{x * k:.3f} {-(24 - y) * k + LIFT:.3f}' for x, y in pts)
+def data(p, size):
+    k, lift = size / 24, (size - 70.459) / 2  # centered on the capital letters beside it
+    out, f = [], lambda pts: ' '.join(f'{x * k:.3f} {-(24 - y) * k + lift:.3f}' for x, y in pts)
     for verb, pts in p:
         out.append({PathVerb.MOVE: 'M', PathVerb.LINE: 'L', PathVerb.QUAD: 'Q', PathVerb.CUBIC: 'C', PathVerb.CLOSE: 'Z'}[verb] + f(pts))
     return ''.join(out)
 
-SIZE = 106.0                       # how wide the 24-point grid is at 100-point type
-LIFT = (SIZE - 70.459) / 2         # centered on the capital letters beside it
+# How wide the 24-point grid is at 100-point type, for the system's small, medium (what everything uses) and large symbols.
+SIZES = {'S': (106.0, 696), 'M': (134.2, 1126), 'L': (171.7, 1556)}
 T = lambda s, x, y, extra='': f'<text style="stroke:none;fill:black;font-family:sans-serif;font-size:13;{extra}" transform="matrix(1 0 0 1 {x} {y})">{s}</text>'
-def template(name, d):
-    x0 = 1449.84 - SIZE / 2
+def template(name, shape):
+    left = lambda size: 1449.84 - size / 2
     guides = ''.join(f'<line id="{k}-{s}" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="{y}" y2="{y}"/>' for s, b, c in (('S', 696, 625.541), ('M', 1126, 1055.54), ('L', 1556, 1485.54)) for k, y in (('Baseline', b), ('Capline', c)))
-    sides = ''.join(f'<line id="{k}-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="{x:.3f}" x2="{x:.3f}" y1="600.785" y2="720.121"/>' for k, x in (('left', x0), ('right', x0 + SIZE)))
+    sides = ''.join(f'<line id="{k}-margin-Regular-{s}" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="{x:.3f}" x2="{x:.3f}" y1="{y - 95.215}" y2="{y + 24.121}"/>' for s, (size, y) in SIZES.items() for k, x in (('left', left(size)), ('right', left(size) + size)))
+    glyphs = ''.join(f'<g id="Regular-{s}" transform="matrix(1 0 0 1 {left(size):.3f} {y})"><path class="monochrome-0 hierarchical-0:primary SFSymbolsPreview212121" d="{data(shape, size)}"/></g>' for s, (size, y) in SIZES.items())
     heads = ''.join(T(w, round(559.711 + 296.711 * i, 3) if w else 0, 322, 'text-anchor:middle;') for i, w in enumerate('Ultralight Thin Light Regular Medium Semibold Bold Heavy Black'.split()))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="3300" height="2200">\n'
             '<style>.monochrome-0 {fill:#000000}\n.hierarchical-0:primary {fill:#212121}\n.SFSymbolsPreview212121 {fill:#212121;opacity:1.0}</style>\n'
             '<g id="Notes"><rect height="2200" id="artboard" style="fill:white;opacity:1" width="3300" x="0" y="0"/>' + heads +
             '<text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.4.0</text>' + T('Requires Xcode 14 or greater', 3036, 1951, 'text-anchor:end;') +
             f'<text id="descriptive-name" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1969)">Generated from {name}</text>' + T('Typeset at 100.0 points', 3036, 1987, 'text-anchor:end;') + '</g>\n'
-            f'<g id="Guides">{guides}{sides}</g>\n<g id="Symbols"><g id="Regular-S" transform="matrix(1 0 0 1 {x0:.3f} 696)"><path class="monochrome-0 hierarchical-0:primary SFSymbolsPreview212121" d="{d}"/></g></g>\n</svg>\n')
+            f'<g id="Guides">{guides}{sides}</g>\n<g id="Symbols">{glyphs}</g>\n</svg>\n')
 
 if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__)); info = {'author': 'xcode', 'version': 1}
@@ -106,5 +108,5 @@ if __name__ == '__main__':
             if 'Widgets' in root and name not in ('done', 'alert', 'chat', 'model', 'help'): continue
             f = os.path.join(root, f'rk.{name}.symbolset'); os.makedirs(f)
             json.dump({'info': info, 'symbols': [{'filename': f'rk.{name}.svg', 'idiom': 'universal'}]}, open(os.path.join(f, 'Contents.json'), 'w'), indent=2)
-            open(os.path.join(f, f'rk.{name}.svg'), 'w').write(template(name, data(outline(d), SIZE / 24)))
+            open(os.path.join(f, f'rk.{name}.svg'), 'w').write(template(name, outline(d)))
     print(len(ICONS), 'icons')
