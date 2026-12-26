@@ -29,9 +29,10 @@ jobs:
         run: |
           set -euo pipefail
           # Every job that didn't pass was cancelled before its first step: GitHub never gave it a machine.
+          # (The pictures job is always skipped on main; that says nothing.)
           no_mac() {
             gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '[.jobs[] | {c: .conclusion, n: (.steps | length)}]' \
-              | jq -e 'map(select(.c != "success")) | length > 0 and all(.c == "cancelled" and .n == 0)' >/dev/null
+              | jq -e 'map(select(.c != "success" and .c != "skipped")) | length > 0 and all(.c == "cancelled" and .n == 0)' >/dev/null
           }
           # Only the newest commit of a branch that still exists (an old build must never replace a newer IPA).
           still_newest() { [ "$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha 2>/dev/null || echo none)" = "$SHA" ]; }
