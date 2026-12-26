@@ -38,7 +38,7 @@ struct HistorySheet: View {
         .pageHeader("History")
         .tkSheet()
         .task { await load() }
-        .confirmationDialog("Go back to this point?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
+        .alert("Go back to this point?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
             Button("Go back") {
                 if let c = confirm { Task { await restore(c) } }
                 confirm = nil

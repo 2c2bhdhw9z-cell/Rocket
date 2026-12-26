@@ -100,19 +100,19 @@ struct AppSheet: View {
             }
         }
         .sheet(item: $exported) { z in ExportSheet(zip: z) }
-        .confirmationDialog("Put it on the web?", isPresented: $confirmPublish, titleVisibility: .visible) {
+        .alert("Put it on the web?", isPresented: $confirmPublish) {
             Button("Publish") { dismiss(); goToChat(); Task { await model.publish(slug) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Rocket builds the app and puts it at \((model.user?.login.lowercased() ?? "you")).github.io/\(slug). The published app's files are public on GitHub, and your other published apps share that address.")
         }
-        .confirmationDialog("Take this app off the web?", isPresented: $confirmUnpublish, titleVisibility: .visible) {
+        .alert("Take this app off the web?", isPresented: $confirmUnpublish) {
             Button("Take it off", role: .destructive) { dismiss(); goToChat(); Task { await model.unpublish(slug) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its web address stops working. The app itself stays in your GitHub, and you can publish it again any time.")
         }
-        .confirmationDialog("Delete “\(project.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Delete “\(project.name)”?", isPresented: $confirmDelete) {
             Button("Delete app", role: .destructive) { dismiss(); model.delete(project) }
             Button("Cancel", role: .cancel) {}
         } message: { Text(DeleteWords.message(project, published: model.published[slug] != nil)) }

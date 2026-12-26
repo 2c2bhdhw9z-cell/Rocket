@@ -28,6 +28,7 @@ extension AppModel {
             connectionModels = ["openrouter": ["anthropic/claude-sonnet-5", "openai/gpt-5.5"]]
         }
         settings = s
+        flyCatalog = .demo
         spentThisMonth = 12.40
         prepaidFuel = PrepaidFuel(lastSeen: 18.40, afterTopUp: 60)
         buildComputer.models = [
@@ -269,4 +270,26 @@ enum DemoData {
         Problem(at: Date().addingTimeInterval(-7200), job: "spec", kind: "check",
                 message: "A later milestone's checks failed: saving a match is no longer kept after reopening.", slug: "club-scores"),
     ]
+}
+
+extension FlyCatalog {
+    /// A few of Fly.io's connectors, for the pictures of every screen.
+    static let demo = FlyCatalog(
+        available: [
+            FlyConnector(provider: "notion", name: "Notion", description: "Pages and databases", categories: ["productivity"]),
+            FlyConnector(provider: "slack", name: "Slack", description: "Messages and channels", categories: ["communication"]),
+            FlyConnector(provider: "google_workspace", name: "Google Workspace", description: "Mail, calendar and files", categories: ["productivity"]),
+            FlyConnector(provider: "github", name: "GitHub", description: "Code, issues and pull requests", categories: ["developer-tools"]),
+            FlyConnector(provider: "figma", name: "Figma", description: "Design files", categories: ["design"]),
+            FlyConnector(provider: "stripe", name: "Stripe", description: "Payments and customers", categories: ["finance"]),
+            FlyConnector(provider: "supabase", name: "Supabase", description: "Databases and logins", categories: ["storage-databases"]),
+            FlyConnector(provider: "sentry", name: "Sentry", description: "Errors in your apps", categories: ["developer-tools"]),
+            FlyConnector(provider: "openai", name: "OpenAI", description: "GPT models", categories: ["ai-inference"], ai: true),
+            FlyConnector(provider: "gemini", name: "Google Gemini", description: "Gemini models", categories: ["ai-inference"], ai: true),
+            FlyConnector(provider: "mistral", name: "Mistral", description: "Mistral models", categories: ["ai-inference"], ai: true),
+        ],
+        connected: [
+            FlyConnection(id: "demo-notion", provider: "notion", name: "Notion", account: "Brett", categories: ["productivity"], gatewayBaseUrl: "https://example.com"),
+            FlyConnection(id: "demo-openai", provider: "openai", name: "OpenAI", categories: ["ai-inference"], gatewayBaseUrl: "https://example.com", ai: true),
+        ])
 }

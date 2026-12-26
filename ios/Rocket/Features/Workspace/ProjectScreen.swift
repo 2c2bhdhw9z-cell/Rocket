@@ -43,6 +43,7 @@ struct ProjectScreen: View {
             if !keyboard {
                 TabBar(tab: tab, go: { go($0) })
                     .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
+                    .barFade(.bottom)
                     .launchBar(from: .bottom)
                     .transition(.opacity)
             }

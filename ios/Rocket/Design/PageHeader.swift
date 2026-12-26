@@ -45,9 +45,22 @@ extension View {
     func pageHeader(_ title: String, leading: PageHeader.Leading = .close, action: PageHeader.Action? = nil, leave: (() -> Void)? = nil) -> some View {
         self
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .safeAreaBar(edge: .top, spacing: 0) { PageHeader(title: title, leading: leading, action: action, leave: leave) }
+            .safeAreaBar(edge: .top, spacing: 0) { PageHeader(title: title, leading: leading, action: action, leave: leave).barFade(.top, into: .sheet) }
             .toolbar(.hidden, for: .navigationBar)
             .background { if leading == .back { SwipeBack().frame(width: 0, height: 0).accessibilityHidden(true) } }
+    }
+}
+
+extension View {
+    /// What scrolls under a floating bar dissolves into the page, so the clock and the bar stay easy to read.
+    func barFade(_ edge: VerticalEdge, into color: Color = .ground) -> some View {
+        background {
+            LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.92), location: 0.5), .init(color: color.opacity(0), location: 1)],
+                           startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+                .padding(edge == .top ? .bottom : .top, -14)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
     }
 }
 

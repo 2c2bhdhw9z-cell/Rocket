@@ -17,7 +17,8 @@ final class LaunchShow {
     private(set) var melting = false
     /// The app's own bars and text are coming in, or already there.
     private(set) var appIn: Bool
-    @ObservationIgnored private var begun = false
+    /// Rocket is on screen, so there's someone to play it for (it can also be started in the background).
+    private(set) var begun = false
 
     /// The launch keeps its timing whatever the phone's speed: a smooth start and a smooth end.
     private static func ease(_ seconds: Double) -> Animation { .timingCurve(1 / 3, 0, 2 / 3, 1, duration: seconds) }
@@ -30,7 +31,7 @@ final class LaunchShow {
 
     /// Rocket is on screen for the first time.
     func begin() {
-        guard showing, !begun else { return }
+        guard showing, !begun, !melting else { return }
         begun = true
         if UIAccessibility.isReduceMotionEnabled { return skip() }
         if LaunchOptions.value("-launch-at") != nil { return }
@@ -59,8 +60,9 @@ final class LaunchShow {
     }
 
     /// Rocket left the screen: nothing may be drawn there.
-    func end() {
-        guard begun else { return }
+    func leave() { if begun { end() } }
+
+    private func end() {
         showing = false
         melting = true
         appIn = true
@@ -79,7 +81,7 @@ struct LaunchOverlay: View {
         ZStack {
             GeometryReader { g in
                 if !show.alone { Image("LaunchFirst").resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
-                LaunchStage().opacity(show.live ? 1 : 0).animation(.linear(duration: 0.12), value: show.live)
+                if show.begun { LaunchStage().opacity(show.live ? 1 : 0).animation(.linear(duration: 0.12), value: show.live) }
                 Text("Lifting off").font(.system(size: 15)).foregroundStyle(.white)
                     .shadow(color: Color(red: 0.08, green: 0.2, blue: 0.37).opacity(0.7), radius: 7)
                     .opacity(show.live ? 0 : 0.7)

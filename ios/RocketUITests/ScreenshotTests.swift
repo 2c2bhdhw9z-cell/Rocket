@@ -34,7 +34,6 @@ final class ScreenshotTests: XCTestCase {
         ("24-continued-chat", ["-screen", "workspace-continued"]),
         ("25-markup", ["-screen", "workspace-markup"]),
         ("26-point-change", ["-screen", "workspace-point"]),
-        ("27-add-tool", ["-screen", "integrations-add-tool"]),
         ("28-add-skill", ["-screen", "integrations-add-skill"]),
         ("29-phone-calendar", ["-screen", "integrations-phone"]),
         ("30-key-expiring", ["-screen", "home-key-expiring"]),
@@ -64,7 +63,6 @@ final class ScreenshotTests: XCTestCase {
         ("54-problems", ["-screen", "workspace-problems"]),
         ("55-file-editor", ["-screen", "workspace-file-edit"]),
         ("56-allowances", ["-screen", "settings-allowances"]),
-        ("57-mcp-list", ["-screen", "integrations-mcp-list"]),
         ("58-quick-checklist", ["-screen", "workspace-quick-list"]),
         ("60-model-menu", ["-screen", "workspace-model-menu"]),
         ("67-apps", ["-screen", "apps"]),
@@ -73,6 +71,9 @@ final class ScreenshotTests: XCTestCase {
         ("70-appearance", ["-screen", "settings-appearance"]),
         ("71-storage", ["-screen", "settings-storage"]),
         ("72-ai-services", ["-screen", "settings-keys"]),
+        ("74-skills", ["-screen", "settings-skills"]),
+        ("75-this-iphone", ["-screen", "settings-phone"]),
+        ("76-build-computer", ["-screen", "settings-computer"]),
         ("73-chat-large-text", ["-screen", "workspace", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
     ]
 

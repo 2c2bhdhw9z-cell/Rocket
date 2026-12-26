@@ -56,7 +56,7 @@ struct LeftoversSheet: View {
         }
         .pageHeader("Old deleted apps", leading: running == nil ? .close : .none)
         .tkSheet()
-        .confirmationDialog("Erase \(picked.count) \(picked.count == 1 ? "app" : "apps") for good?", isPresented: $confirming, titleVisibility: .visible) {
+        .alert("Erase \(picked.count) \(picked.count == 1 ? "app" : "apps") for good?", isPresented: $confirming) {
             Button("Erase", role: .destructive) { erase() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Their code can't be brought back. Your other apps aren't touched.") }

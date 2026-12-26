@@ -24,6 +24,9 @@ struct SettingsSheet: View {
         case "settings-appearance": return [.appearance]
         case "settings-github", "settings-sign-in-ended": return [.github]
         case "settings-storage": return [.storage]
+        case "settings-skills", "integrations-add-skill", "integrations-skill-search": return [.skills]
+        case "settings-phone": return [.phone]
+        case "settings-computer": return [.buildComputer]
         default: return []
         }
     }
@@ -48,8 +51,9 @@ struct SettingsSheet: View {
         .sheet(isPresented: $showWipe) { DeleteAllSheet() }
         .sheet(isPresented: $showLeftovers) { LeftoversSheet() }
         .sheet(isPresented: $showFuel) { FuelSheet() }
-        .confirmationDialog("Sign out of GitHub on this phone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+        .alert("Sign out of GitHub on this phone?", isPresented: $confirmSignOut) {
             Button("Sign out", role: .destructive) { dismiss(); model.signOut() }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(BuildComputer.machineURLSet ? "Your projects stay in your GitHub account and on Rocket's computer. Your OneProvider key stays on this iPhone." : "Your projects stay in your GitHub account. Your AI and E2B keys stay on this iPhone.")
         }

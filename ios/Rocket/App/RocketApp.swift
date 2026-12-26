@@ -33,7 +33,7 @@ struct RocketApp: App {
                 .closesKeyboardEverywhere()
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { LaunchShow.shared.begin() }
-                    if phase == .background { LaunchShow.shared.end() }
+                    if phase == .background { LaunchShow.shared.leave() }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     // Leaving with a build running: ask iOS for a check-in later (it decides when).

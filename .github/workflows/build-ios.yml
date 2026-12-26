@@ -108,6 +108,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && (inputs.pictures != '' || inputs.tests)
     runs-on: macos-26
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # The screens are shared out over a few machines; the first one also runs the tests.
+      matrix:
+        part: [0, 1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select Xcode
@@ -128,12 +133,13 @@ jobs:
         working-directory: ios
         env:
           PICTURES: ${{ inputs.pictures }}
+          PART: ${{ matrix.part }}
         run: bash ci/look.sh build/sim/Build/Products/Debug-iphonesimulator/Rocket.app "$PWD/build/look" "$PICTURES"
       - name: Put them in the log
         if: inputs.pictures != ''
         run: cd ios/build && tar -cf - look | base64 -b 4000 | sed 's/^/PIC /'
       - name: The app's own tests
-        if: inputs.tests
+        if: inputs.tests && matrix.part == 0
         working-directory: ios
         run: |
           set -o pipefail

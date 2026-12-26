@@ -94,7 +94,7 @@ struct PinnedBoard: View {
             }
             Button("Cancel", role: .cancel) { question = ""; asking = nil }
         }
-        .confirmationDialog("Tidy up what's pinned?", isPresented: $confirmTidy, titleVisibility: .visible) {
+        .alert("Tidy up what's pinned?", isPresented: $confirmTidy) {
             Button("Tidy up") {
                 send("Tidy up this project's Canvas (its pinned things): give unclear items clear titles, write a one-line summary where one is missing, and put related items in groups. Don't remove anything I added; list anything that looks out of date and ask me about it.")
             }

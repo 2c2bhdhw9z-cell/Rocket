@@ -73,7 +73,7 @@ struct PlanTab: View {
             }
         }
         .sheet(item: $editing) { m in StepEditor(milestone: m, isNew: false) { save($0) } }
-        .confirmationDialog("Undo this step?", isPresented: Binding(get: { undoPlan != nil }, set: { if !$0 && undoPlan != nil { keepStep() } }), titleVisibility: .visible) {
+        .alert("Undo this step?", isPresented: Binding(get: { undoPlan != nil }, set: { if !$0 && undoPlan != nil { keepStep() } })) {
             Button("Undo it", role: .destructive) {
                 if let u = undoPlan { undoPlan = nil; Task { await model.finishMilestoneUndo(slug, u.step, branch: u.branch, approve: true) } }
             }
@@ -416,7 +416,7 @@ struct DataLayoutSection: View {
             if let result { Text(result) }
             else if model.supabaseProject == nil { Text("Connect Supabase in Settings so the app can keep things for real.") }
         }
-        .confirmationDialog("This change deletes data", isPresented: $confirmDestructive, titleVisibility: .visible) {
+        .alert("This change deletes data", isPresented: $confirmDestructive) {
             Button("Do it anyway", role: .destructive) { Task { result = await model.applyMigrations(slug, allowDestructive: true) } }
             Button("Not now", role: .cancel) {}
         } message: { Text(result ?? "") }

@@ -88,6 +88,7 @@ struct Shell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaBar(edge: .top, spacing: 0) {
             TopBar(project: project, menu: { show(true) }, about: { aboutApp = true })
+                .barFade(.top)
                 .launchBar(from: .top)
         }
     }
@@ -253,7 +254,7 @@ struct AppDrawer: View {
             Button("Save") { if let r = renaming { model.rename(r, to: newName) }; renaming = nil }
             Button("Cancel", role: .cancel) { renaming = nil }
         }
-        .confirmationDialog(deleting.map { "Delete “\($0.name)”?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+        .alert(deleting.map { "Delete “\($0.name)”?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete app", role: .destructive) { if let p = deleting { model.delete(p) }; deleting = nil }
             Button("Cancel", role: .cancel) { deleting = nil }
         } message: {

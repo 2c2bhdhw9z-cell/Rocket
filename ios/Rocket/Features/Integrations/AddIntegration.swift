@@ -28,8 +28,9 @@ struct IntegrationDetailSheet: View {
         }
         .pageHeader(item?.name ?? "Connector")
         .tkSheet()
-        .confirmationDialog("Remove \(item?.name ?? "it")?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .alert("Remove \(item?.name ?? "it")?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { Task { await model.removeIntegration(id); dismiss() } }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("Your apps stop being able to use it.") }
     }
 }

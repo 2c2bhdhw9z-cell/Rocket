@@ -74,7 +74,7 @@ struct ChatTab: View {
                 .launchBody()
         }
         .safeAreaBar(edge: .bottom, spacing: 0) { dock }
-        .confirmationDialog("Rocket is still working", isPresented: $choosingSend, titleVisibility: .visible) {
+        .alert("Rocket is still working", isPresented: $choosingSend) {
             Button("Tell it now") { send { text, _, _ in await model.steer(slug, text: text) } }
             Button("Send when it's done") { send { text, photos, files in model.queueChat(slug, text: text, images: photos, files: files) } }
             Button("Stop it and send", role: .destructive) { send { text, photos, files in await model.stopAndSend(slug, text: text, images: photos, files: files) } }
@@ -82,7 +82,7 @@ struct ChatTab: View {
         } message: {
             Text("Telling it now reaches it after the step it's on, without stopping it.")
         }
-        .confirmationDialog("Go back to this point?", isPresented: Binding(get: { goBackTo != nil }, set: { if !$0 { goBackTo = nil } }), titleVisibility: .visible) {
+        .alert("Go back to this point?", isPresented: Binding(get: { goBackTo != nil }, set: { if !$0 { goBackTo = nil } })) {
             Button("Go back") { if let m = goBackTo { Task { await model.goBack(slug, to: m) } }; goBackTo = nil }
             Button("Cancel", role: .cancel) { goBackTo = nil }
         } message: {
@@ -266,7 +266,7 @@ struct DockNote: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(ic: ic).icon(18).foregroundStyle(color)
-            Text(text).tkFont(14.5).foregroundStyle(Color.soft).lineLimit(2)
+            Text(text).tkFont(14.5).foregroundStyle(Color.soft).lineLimit(3)
             Spacer(minLength: 4)
             if let action, let run {
                 Button(action, action: run).tkFont(14.5, weight: .semibold).foregroundStyle(Color.ink).frame(minHeight: 40)
@@ -293,7 +293,7 @@ struct LiveStoppedNote: View {
         DockNote(ic: "lock", text: "The Lock Screen stopped updating. Your build is still running.", action: "Stop it", run: { confirmStop = true },
                  hide: { model.liveStopped[slug] = nil })
             .accessibilityIdentifier("keepGoing")
-            .confirmationDialog("Stop this build?", isPresented: $confirmStop, titleVisibility: .visible) {
+            .alert("Stop this build?", isPresented: $confirmStop) {
                 Button("Stop build", role: .destructive) { Task { await model.stopLiveBuild(slug) } }
                 Button("Keep going", role: .cancel) {}
             } message: { Text("What's done so far stays saved.") }
@@ -397,7 +397,7 @@ struct MessageRow: View {
                                word: failed ? "Didn’t work" : plan ? "Ready" : "Done", pulse: failed ? .failed : .done, open: steps.isEmpty ? nil : showSteps)
                         .frame(minHeight: 28).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).disabled(steps.isEmpty)
+                .buttonStyle(.plain).allowsHitTesting(!steps.isEmpty)
                 .accessibilityHint(steps.isEmpty ? "" : showSteps ? "Hides what it did" : "Shows what it did")
                 .padding(.leading, 12).padding(.trailing, 6).padding(.top, 18)
                 if showSteps {
@@ -513,7 +513,7 @@ struct MessageRow: View {
             .tkFont(14.5).foregroundStyle(Color.soft)
             .frame(maxWidth: .infinity).padding(.top, 18).padding(.bottom, 4)
         }
-        .buttonStyle(.plain).disabled(target == nil)
+        .buttonStyle(.plain).allowsHitTesting(target != nil)
     }
 
     /// The carried-over summary at the top of a continued chat.
@@ -531,7 +531,7 @@ struct MessageRow: View {
                 }
                 .tkFont(14.5).foregroundStyle(Color.soft)
             }
-            .buttonStyle(.plain).disabled(from == nil)
+            .buttonStyle(.plain).allowsHitTesting(from != nil)
             if !body.isEmpty {
                 Text(body).tkFont(15).foregroundStyle(Color.ink.opacity(0.85)).lineLimit(showSummary ? nil : 3)
                 Button(showSummary ? "Show less" : "Read it all") { withAnimation(.snappy) { showSummary.toggle() } }
@@ -581,7 +581,7 @@ struct WorkingCard: View {
                 }
                 .frame(minHeight: 28).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).disabled(items.isEmpty)
+            .buttonStyle(.plain).allowsHitTesting(!items.isEmpty)
             .accessibilityHint(folded ? "Shows what it's doing" : "Hides what it's doing")
             .padding(.leading, 12).padding(.trailing, 6).padding(.top, 14)
             if !folded, !items.isEmpty { StepBox(items: items) }

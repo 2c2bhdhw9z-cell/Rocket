@@ -84,11 +84,11 @@ final class AppModel {
     }
     var problem: FriendlyError?
     /// Settings is open (your picture, top right).
-    var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true
+    var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true || LaunchOptions.screen?.contains("-skill") == true && LaunchOptions.screen?.hasPrefix("integrations") == true
     /// Fuel, opened from the gauge at the top.
     var fuelOpen = LaunchOptions.screen == "home-fuel"
     /// Connectors, opened from the message box's + menu (Settings has them as a page too).
-    var connectorsOpen = LaunchOptions.screen?.hasPrefix("integrations") == true
+    var connectorsOpen = LaunchOptions.screen == "integrations"
     /// Fly.io's connectors as Rocket's computer sees them (what can be connected, and what is).
     var flyCatalog: FlyCatalog?
     var flyProblem: String?
