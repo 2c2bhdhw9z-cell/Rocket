@@ -102,6 +102,18 @@ final class ScreenshotTests: XCTestCase {
         app.terminate()
     }
 
+    /// Build this plan belongs to a reply that holds a plan, and "Worked for" opens only when there is something in it.
+    func testOnlyARealPlanCanBeBuilt() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "workspace-plan"]
+        app.launch()
+        XCTAssertTrue(app.buttons["implementPlan"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertEqual(app.buttons.matching(identifier: "implementPlan").count, 1)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", "Plan, Ready")).count, 1)
+        XCTAssertTrue(app.staticTexts["Your Plan tab has all five steps now."].exists)
+        app.terminate()
+    }
+
     func testPhotographEveryScreen() throws {
         let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] ?? NSTemporaryDirectory() + "rocket-shots"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

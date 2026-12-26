@@ -172,13 +172,13 @@ final class AppModel {
     var contextMeasured: [String: [Int]] = UserDefaults.standard.dictionary(forKey: "contextMeasured") as? [String: [Int]] ?? [:]
     /// What each chat's context was made of on the last reply (the build computer's split: chat, work, tools, rules).
     var contextSplits: [String: [String: Int]] = UserDefaults.standard.dictionary(forKey: "contextSplits") as? [String: [String: Int]] ?? [:]
-    /// Replies that are a failure line (they get Try again).
     /// Plan Mode per project: the AI plans, nothing changes until Build this plan.
     var planMode: [String: Bool] = UserDefaults.standard.dictionary(forKey: "planMode") as? [String: Bool] ?? (LaunchOptions.screen == "workspace-plan" ? ["club-scores": true] : [:])
     /// Replies written in Plan Mode (see `isPlan`).
-    var planReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "planReplies") ?? []).union(LaunchOptions.screen == "workspace-plan" ? ["demo-plan"] : [])
+    var planReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "planReplies") ?? []).union(LaunchOptions.screen == "workspace-plan" ? ["demo-talk", "demo-plan"] : [])
     /// Messages waiting for the running job to finish (Queue, Stop & send), per project.
     var queuedChats: [String: [QueuedChat]] = LaunchOptions.screen == "workspace-steer" ? ["club-scores": [QueuedChat(text: "Then add a dark mode")]] : [:]
+    /// Replies that are a failure line (they get Try again).
     var failedReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "failedReplies") ?? []).union(LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : [])
     /// Replies that saved a checkpoint but didn't make a new version of the app (a clone, an import, a plain answer).
     var notVersions: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "notVersions") ?? [])

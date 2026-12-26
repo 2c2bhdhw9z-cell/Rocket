@@ -83,7 +83,7 @@ struct ProjectScreen: View {
         shown = true
         switch LaunchOptions.screen ?? "" {
         case "workspace-preview", "workspace-point": tab = .preview
-        case "workspace-plan", "workspace-quick-list": tab = .plan
+        case "workspace-quick-list": tab = .plan
         case let s where s.hasPrefix("roadmap"): tab = .plan
         case "workspace-canvas", "workspace-canvas-board": tab = .canvas
         case "workspace-files", "workspace-file-edit": tab = .files
