@@ -16,8 +16,9 @@ extension AppModel {
     func loadCanvas(_ slug: String) async {
         guard !demo, let repo = dataRepo else { return }
         if canvases[slug] == nil, let kept = CanvasShelf.canvas(slug) { canvases[slug] = kept }
-        // A change on its way there wins: what comes back doesn't have it yet.
-        guard let c = try? await repo.canvas(slug), canvasSaving[slug, default: 0] == 0 else { return }
+        // A change made here meanwhile wins: what comes back doesn't have it yet.
+        let changes = canvasChanges[slug]
+        guard let c = try? await repo.canvas(slug), canvasSaving[slug, default: 0] == 0, canvasChanges[slug] == changes else { return }
         canvases[slug] = c
         CanvasShelf.keep(c, slug)
     }
@@ -28,6 +29,7 @@ extension AppModel {
         canvases[slug] = c
         guard !demo, let repo = dataRepo else { return }
         canvasSaving[slug, default: 0] += 1
+        canvasChanges[slug, default: 0] += 1
         Task {
             var failed: Error?
             do {

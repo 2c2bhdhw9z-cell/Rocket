@@ -155,6 +155,8 @@ final class AppModel {
     /// Width over height of each Canvas picture, so the wall is laid out right before the pictures are read.
     var canvasShapes = UserDefaults.standard.dictionary(forKey: "canvasShapes") as? [String: Double] ?? [:]
     @ObservationIgnored var canvasSaving: [String: Int] = [:]
+    /// How often a Canvas was changed here, so a copy fetched before a change doesn't undo it on the screen.
+    @ObservationIgnored var canvasChanges: [String: Int] = [:]
     /// Looked at once since Rocket was opened, so a thing it can't make out isn't tried over and over.
     @ObservationIgnored var canvasLooked: Set<String> = []
     var previewURLs: [String: URL] = [:]
