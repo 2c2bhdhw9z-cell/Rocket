@@ -52,7 +52,6 @@ struct RocketApp: App {
                 }
         }
     }
-
 }
 
 struct RootView: View {

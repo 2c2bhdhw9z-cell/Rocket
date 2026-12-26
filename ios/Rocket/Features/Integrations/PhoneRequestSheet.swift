@@ -83,6 +83,12 @@ struct PhoneRequestSheet: View {
         }
     }
 
+    /// The AI's reason as a sentence: "To invite them to the club app." or "For your app."
+    private var why: String {
+        let r = (request.input["reason"] ?? "your app").trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        return (r.lowercased().hasPrefix("to ") ? r.capitalizedFirst : "For \(r)") + "."
+    }
+
     private var detail: String {
         switch request.tool {
         case "phone_calendar_events":
@@ -92,9 +98,9 @@ struct PhoneRequestSheet: View {
         case "phone_reminders_list":
             return (request.inputBools["include_done"] ?? false) ? "Rocket wants to read all your reminders, including done ones." : "Rocket wants to read the reminders you haven't done yet."
         case "phone_contacts_pick":
-            return "For \(request.input["reason"] ?? "your app"). Pick up to \(request.limit)."
+            return "\(why) Pick up to \(request.limit)."
         default:
-            return "For \(request.input["reason"] ?? "your app")."
+            return why
         }
     }
 

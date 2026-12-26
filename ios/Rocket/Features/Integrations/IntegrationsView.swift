@@ -162,7 +162,7 @@ struct FlyConnectionSheet: View {
 /// Skills: what Rocket's AI knows how to do. Add one, and see yours and the built-in ones.
 struct SkillsPage: View {
     @Environment(AppModel.self) private var model
-    @State private var adding = LaunchOptions.screen == "integrations-add-skill" || LaunchOptions.screen == "integrations-skill-search"
+    @State private var adding = false
 
     var body: some View {
         let yours = model.skills.filter { $0.scope != "builtin" }
@@ -177,6 +177,12 @@ struct SkillsPage: View {
         }
         .pageHeader("Skills", leading: .back)
         .task { await model.loadSkills(nil) }
+        .task {
+            // For the pictures of every screen.
+            guard ["integrations-add-skill", "integrations-skill-search"].contains(LaunchOptions.screen ?? "") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            adding = true
+        }
         .sheet(isPresented: $adding, onDismiss: { Task { await model.loadSkills(nil) } }) {
             AddSkillSheet(demoReview: model.demo && LaunchOptions.screen == "integrations-add-skill", demoSearch: model.demo && LaunchOptions.screen == "integrations-skill-search")
         }

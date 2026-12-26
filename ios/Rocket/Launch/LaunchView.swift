@@ -80,7 +80,7 @@ struct LaunchOverlay: View {
     var body: some View {
         ZStack {
             GeometryReader { g in
-                if !show.alone { Image("LaunchFirst").resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
+                if !show.alone { still(g.size) }
                 if show.begun { LaunchStage().opacity(show.live ? 1 : 0).animation(.linear(duration: 0.12), value: show.live) }
                 Text("Lifting off").font(.system(size: 15)).foregroundStyle(.white)
                     .shadow(color: Color(red: 0.08, green: 0.2, blue: 0.37).opacity(0.7), radius: 7)
@@ -100,6 +100,14 @@ struct LaunchOverlay: View {
         .accessibilityHint("Tap to skip")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("launch")
+    }
+
+    /// The same picture in the same place as iOS's own launch screen: in the middle, at its own size (made for the largest iPhone).
+    private func still(_ size: CGSize) -> some View {
+        Image("LaunchFirst").resizable()
+            .frame(width: max(440, size.width), height: max(956, size.height))
+            .frame(width: size.width, height: size.height)
+            .clipped()
     }
 }
 

@@ -31,7 +31,7 @@ Redone from scratch on 25 December 2026 (the owner approved it that evening). Th
 6.5 seconds, drawn live with Metal, once each time Rocket opens fresh. One camera climbs from the launch site and its height decides everything: the sky goes from blue to navy to black, the clouds drop away with the Earth, the Earth rounds off. The engine eases off and stops as the ship leaves the air (3.75 to 4.5 s); after that only its nozzles glow. No smoke in space. The scene melts into the app from 5.55 s while the bars slide in.
 
 - `LaunchShot.swift`: the numbers for every moment. `Launch.metal`: the shaders. `LaunchScene.swift`: the drawing order. `LaunchView.swift`: when it plays, the tap to skip, and how the app comes in (`launchBar`, `launchBody`).
-- The still in `LaunchScreen.storyboard` is the launch's first picture, so the start has no seam.
+- iOS's own launch screen shows the launch's first picture (`LaunchFirst`), so the start has no seam.
 - Tap anywhere to skip. It doesn't play with Reduce Motion, sideways, or when Rocket was opened by a link.
 - It times itself on the phone and draws the clouds coarser if it has to.
 - The scenery in `Resources/Launch` is packed by `ios/tools/launch-pack.mjs`.

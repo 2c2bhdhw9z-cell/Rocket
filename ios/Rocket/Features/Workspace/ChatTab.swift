@@ -290,7 +290,7 @@ struct LiveStoppedNote: View {
     @State private var confirmStop = false
 
     var body: some View {
-        DockNote(ic: "lock", text: "The Lock Screen stopped updating. Your build is still running.", action: "Stop it", run: { confirmStop = true },
+        DockNote(ic: "lock", text: "The Lock Screen card stopped. The build is still going.", action: "Stop it", run: { confirmStop = true },
                  hide: { model.liveStopped[slug] = nil })
             .accessibilityIdentifier("keepGoing")
             .alert("Stop this build?", isPresented: $confirmStop) {

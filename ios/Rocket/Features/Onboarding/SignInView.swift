@@ -20,7 +20,8 @@ struct SignInView: View {
             VStack(spacing: 18) {
                 if let code = model.deviceCode { self.code(code) }
                 else if model.githubClientId != AppModel.builtInClientId || showCustomId { clientId }
-                if !model.signInProblem.isEmpty {
+                // "Sign in again" already says the sign-in has ended.
+                if !model.signInProblem.isEmpty, !(again && model.signInProblem == FriendlyError.signInEnded().message) {
                     Text(model.signInProblem).tkFont(15).foregroundStyle(Color.need).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("signInProblem")
                 }
@@ -210,7 +211,8 @@ struct SignedInProblemView: View {
         return FullPage(title: title, text: text, titleID: "problemTitle") {
             BadgeIcon(ic: missing == nil ? "offline" : "storage", needsYou: true)
         } extra: {
-            if let p = model.signedInProblem {
+            // Storage that moved is already explained above.
+            if missing == nil, let p = model.signedInProblem {
                 VStack(spacing: 6) {
                     Text(p.message).tkFont(15).foregroundStyle(Color.need)
                     if !p.detail.isEmpty, !p.message.contains(p.detail) {

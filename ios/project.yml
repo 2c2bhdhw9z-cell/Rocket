@@ -40,7 +40,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RocketCommit: $(ROCKET_COMMIT)
         # The first moment of the launch, so the live scene starts exactly where the still leaves off.
-        UILaunchStoryboardName: LaunchScreen
+        # (A launch storyboard with the same picture showed black instead.)
+        UILaunchScreen:
+          UIImageName: LaunchFirst
+          UIColorName: LaunchBackground
         UIApplicationSupportsIndirectInputEvents: true
         # Upright and both sideways ways (the owner asked on 15 Dec).
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

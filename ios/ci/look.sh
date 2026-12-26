@@ -8,7 +8,7 @@ mkdir -p "$out"
 phone=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 all = [d for r, ds in json.load(sys.stdin)["devices"].items() if "iOS-26" in r for d in ds]
-print(next((d["udid"] for n in ("iPhone 17 Pro", "iPhone 17", "iPhone 16 Pro") for d in all if d["name"] == n), all[0]["udid"]))')
+print(next((d["udid"] for n in ("iPhone 17 Pro Max", "iPhone 17 Pro", "iPhone 16 Pro Max") for d in all if d["name"] == n), all[0]["udid"]))')
 xcrun simctl boot "$phone" || true
 xcrun simctl bootstatus "$phone" -b >/dev/null
 xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
@@ -49,24 +49,6 @@ if [[ " $want " == *" launch "* && "${PART:-0}" == 0 ]]; then
   sleep 18
   kill -INT $rec; wait $rec || true
   avconvert --source /tmp/launch.mov --preset Preset960x540 --output "$out/launch.mp4" --replace >/dev/null || cp /tmp/launch.mov "$out/launch.mp4"
-  plutil -p "$app/Info.plist" | grep -i launch || true
-  ls "$app" | grep -i -E "storyboard|car$|metallib" || true
-  xcrun simctl spawn "$phone" log show --last 3m --style compact --predicate 'process == "splashboardd" OR (process == "SpringBoard" AND eventMessage CONTAINS[c] "launch" AND eventMessage CONTAINS "com.rocket.app" AND messageType >= 16)' 2>/dev/null | tail -40 | cut -c1-400 || true
-fi
-if [[ " $want " == *" still "* && "${PART:-0}" == 1 ]]; then
-  for v in storyboard color image; do
-    rm -rf /tmp/v.app; cp -R "$app" /tmp/v.app; pl=/tmp/v.app/Info.plist
-    if [[ $v != storyboard ]]; then
-      plutil -remove UILaunchStoryboardName $pl; plutil -insert UILaunchScreen -json '{"UIColorName":"LaunchBackground"}' $pl
-      [[ $v != image ]] || plutil -insert UILaunchScreen.UIImageName -string LaunchFirst $pl
-    fi
-    xcrun simctl uninstall "$phone" com.rocket.app; xcrun simctl install "$phone" /tmp/v.app; sleep 8
-    xcrun simctl io "$phone" recordVideo --codec h264 --force /tmp/v.mov & rec=$!
-    sleep 2
-    for _ in 1 2; do xcrun simctl launch --terminate-running-process "$phone" com.rocket.app -demo -launch -launch-at 1 >/dev/null; sleep 6; done
-    kill -INT $rec; wait $rec || true
-    avconvert --source /tmp/v.mov --preset Preset960x540 --output "$out/still-$v.mp4" --replace >/dev/null || true
-  done
 fi
 cd "$out" && for f in *.png; do sips -s format jpeg -s formatOptions 82 --resampleWidth 603 "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"; done
 ls | wc -l
