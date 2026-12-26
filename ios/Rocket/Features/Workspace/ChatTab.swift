@@ -8,6 +8,7 @@ struct ChatTab: View {
     var show: (WorkspaceTab) -> Void
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
     @State private var draft = ""
     @State private var attachments: [Attachment] = []
     @State private var skill: String?
@@ -73,7 +74,7 @@ struct ChatTab: View {
                 }
                 .launchBody()
         }
-        .safeAreaBar(edge: .bottom, spacing: 0) { dock }
+        .safeAreaBar(edge: .bottom, spacing: 0) { dock.environment(\.colorScheme, scheme) }
         .alert("Rocket is still working", isPresented: $choosingSend) {
             Button("Tell it now") { send { text, _, _ in await model.steer(slug, text: text) } }
             Button("Send when it's done") { send { text, photos, files in model.queueChat(slug, text: text, images: photos, files: files) } }

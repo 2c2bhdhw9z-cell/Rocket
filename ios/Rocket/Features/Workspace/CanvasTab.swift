@@ -398,6 +398,7 @@ struct WallTile: View {
             .foregroundStyle(.white)
             .padding(.leading, 8).padding(.trailing, 11).frame(minHeight: 30)
             .background(Capsule().fill(Color(white: 0.07).opacity(0.72)))
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .environment(\.colorScheme, .dark)
     }
 }

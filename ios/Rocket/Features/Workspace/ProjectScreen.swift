@@ -14,6 +14,7 @@ struct ProjectScreen: View {
     @Binding var aboutApp: Bool
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
+    @Environment(\.colorScheme) private var scheme
     @State private var openMilestoneId: String?
     @State private var keyboard = false
     @State private var shown = false
@@ -38,6 +39,7 @@ struct ProjectScreen: View {
                 TabBar(tab: tab, go: { go($0) })
                     .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
                     .barFade(.bottom)
+                    .environment(\.colorScheme, scheme)  // as in the top bar (Shell)
                     .launchBar(from: .bottom)
                     .transition(.opacity)
             }

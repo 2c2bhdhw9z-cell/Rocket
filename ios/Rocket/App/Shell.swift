@@ -7,6 +7,7 @@ struct Shell: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.colorScheme) private var scheme
     /// The app that was open last ("" = a new app), so Rocket opens where you left it.
     @AppStorage("lastApp") private var lastApp = "?"
     @State private var slug: String?
@@ -89,6 +90,8 @@ struct Shell: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             TopBar(project: project, menu: { show(true) }, about: { aboutApp = true })
                 .barFade(.top)
+                // iOS turns a bar dark over a dark picture, also in a light app.
+                .environment(\.colorScheme, scheme)
                 .launchBar(from: .top)
         }
     }
