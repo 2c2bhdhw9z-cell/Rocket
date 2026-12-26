@@ -995,7 +995,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     return { checked, broken }
   }
   const retestLine = (r: { checked: number; broken: string[]; skipped?: string }) => r.skipped ?? (r.broken.length
-    ? `A later change broke ${r.broken.length === 1 ? `“${r.broken[0]}”` : `${r.broken.length} finished milestones (${r.broken.map((x) => `“${x}”`).join(', ')})`}. They're marked on the Roadmap.`
+    ? `A later change broke ${r.broken.length === 1 ? `“${r.broken[0]}”` : `${r.broken.length} finished milestones (${r.broken.map((x) => `“${x}”`).join(', ')})`}. They're marked in your Plan tab.`
     : 'Finished milestones still pass their checks.')
 
   /** A Quick Build turn with the full context, as one commit (rules 23-24 for milestones). */
@@ -1645,7 +1645,7 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
           }
           const all = box.current.milestones
           const finished = all.length > 0 && all.every((x) => x.status === 'done')
-          await recordMessage(threadId, { parentId: ownerId, job: c.job, role: 'assistant', provenance: 'agent', text: r.text || 'Roadmap updated.' })
+          await recordMessage(threadId, { parentId: ownerId, job: c.job, role: 'assistant', provenance: 'agent', text: r.text || 'Your Plan tab is up to date.' })
           // Chat rows are UI events, never part of the transcript (rule 26).
           return { status: r.status, text: r.text, costUsd: r.costUsd, roadmap: box.counts, roadmapFinished: finished, threadId }
         })

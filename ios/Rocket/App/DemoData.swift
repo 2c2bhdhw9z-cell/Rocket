@@ -144,7 +144,7 @@ extension AppModel {
                 ChatMessage(id: "demo-failed", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                             text: "The app stopped building after the last change."),
                 ChatMessage(id: "demo-finished", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
-                            text: "Step 3 passed. Every milestone on the Roadmap is green."),
+                            text: "Step 3 passed. Every milestone in the plan is green."),
             ]
             failedReplies.insert("demo-failed")
             finishedReplies.insert("demo-finished")
