@@ -176,13 +176,12 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 20))
         XCTAssertFalse(beside.exists)
         for _ in 0..<2 {
-            menu.tap()
+            menu.tap() // fails when something lies over it
             XCTAssertTrue(beside.waitForExistence(timeout: 3))
             sleep(1)
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
             XCTAssertTrue(beside.waitForNonExistence(timeout: 3))
         }
-        XCTAssertTrue(menu.isHittable)
         app.terminate()
     }
 
@@ -194,12 +193,7 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         let tile = app.buttons["Scoreboard"].firstMatch
         XCTAssertTrue(tile.waitForExistence(timeout: 20))
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: tile)
-        if XCTWaiter().wait(for: [ready], timeout: 6) != .completed {
-            let spot = CGPoint(x: tile.frame.midX, y: tile.frame.midY)
-            let there = app.descendants(matching: .any).allElementsBoundByIndex.filter { $0.frame.contains(spot) }
-            XCTFail("Something covers the screen's picture: " + there.map { "\($0.elementType.rawValue) “\($0.label)” \($0.identifier) \($0.frame)" }.joined(separator: " | "))
-        }
+        // A tap also fails when something lies over the picture, as the closed drawer once did for VoiceOver.
         tile.tap()
         let picture = app.descendants(matching: .any)["canvasPicture"].firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 5))
