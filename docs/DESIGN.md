@@ -39,4 +39,4 @@ Redone from scratch on 25 December 2026 (the owner approved it that evening). Th
 
 ## Pictures of every screen
 
-`Build iOS` › Run workflow on a branch, with `pictures` set to `all` or to names from `ios/RocketUITests/ScreenshotTests.swift`. They land in a draft release.
+`Build iOS` › Run workflow on a branch, with `pictures` set to `all` or to names from `ios/RocketUITests/ScreenshotTests.swift`. They land in the job's log as a tar in base64 (lines starting with `PIC`).

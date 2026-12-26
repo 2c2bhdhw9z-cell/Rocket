@@ -41,7 +41,8 @@ struct ChatTab: View {
                 .scrollDismissesKeyboard(.interactively)
                 .onScrollPhaseChange { _, phase in userScrolling = phase == .interacting || phase == .decelerating || phase == .tracking }
                 .onScrollGeometryChange(for: CGFloat.self) { g in
-                    max(0, g.contentSize.height + g.contentInsets.bottom - g.containerSize.height - g.contentOffset.y)
+                    // The visible part leaves out what the bars cover, so this is 0 with the last message just above the message box.
+                    max(0, g.contentSize.height - g.visibleRect.maxY)
                 } action: { _, distance in
                     // Hysteresis: the arrow shows only when clearly scrolled up, and hides only when back near the bottom.
                     var t = Transaction(); t.disablesAnimations = true

@@ -17,7 +17,7 @@ shoot() { # name, seconds to wait, arguments
   xcrun simctl launch --terminate-running-process "$phone" com.rocket.app "$@" >/dev/null || { echo "$name did not open"; return; }
   sleep "$wait"
   xcrun simctl io "$phone" screenshot --type=png "$out/$name.png" >/dev/null 2>&1 || echo "$name: no picture"
-  xcrun simctl spawn "$phone" launchctl list | grep -q com.rocket.app || echo "$name: Rocket closed by itself"
+  xcrun simctl spawn "$phone" launchctl list | grep com.rocket.app >/dev/null || echo "$name: Rocket closed by itself"
 }
 # The first opening is slow; don't let it spoil a picture.
 shoot warm-up 12 -demo && rm -f "$out/warm-up.png"
@@ -35,11 +35,15 @@ done 3< /tmp/screens.txt
 if [[ " $want " == *" launch "* ]]; then
   for t in 0 0.6 1.2 2.0 2.7 3.4 4.2 4.6 5.4; do shoot "launch-$t" 14 -demo -launch -launch-at "$t"; done
   xcrun simctl terminate "$phone" com.rocket.app || true
-  xcrun simctl io "$phone" recordVideo --codec h264 --force "$out/launch.mp4" & rec=$!
+  xcrun simctl io "$phone" recordVideo --codec h264 --force /tmp/launch.mov & rec=$!
   sleep 3
   xcrun simctl launch "$phone" com.rocket.app -demo -launch -appearance dark -screen workspace-continued >/dev/null
   sleep 18
   kill -INT $rec; wait $rec || true
+  avconvert --source /tmp/launch.mov --preset Preset960x540 --output "$out/launch.mp4" --replace >/dev/null || cp /tmp/launch.mov "$out/launch.mp4"
+  plutil -p "$app/Info.plist" | grep -i launch || true
+  ls "$app" | grep -i -E "storyboard|car$|metallib" || true
+  xcrun simctl spawn "$phone" log show --last 3m --style compact --predicate 'process == "splashboardd" OR (process == "SpringBoard" AND eventMessage CONTAINS[c] "launch" AND eventMessage CONTAINS "com.rocket.app" AND messageType >= 16)' 2>/dev/null | tail -40 | cut -c1-400 || true
 fi
 cd "$out" && for f in *.png; do sips -s format jpeg -s formatOptions 82 --resampleWidth 603 "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"; done
 ls | wc -l

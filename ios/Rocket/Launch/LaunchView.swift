@@ -11,6 +11,8 @@ final class LaunchShow {
     private(set) var showing: Bool
     /// Its picture is moving (before that, a still of its first moment stands in).
     private(set) var live = false
+    /// The picture has taken over from the still, which would show through when it melts.
+    private(set) var alone = false
     /// It has started melting into the app.
     private(set) var melting = false
     /// The app's own bars and text are coming in, or already there.
@@ -36,7 +38,10 @@ final class LaunchShow {
         Task { try? await Task.sleep(for: .seconds(6)); if !live { skip() } }
     }
 
-    func started() { live = true }
+    func started() {
+        live = true
+        Task { try? await Task.sleep(for: .seconds(0.3)); if !melting { alone = true } }
+    }
 
     /// The last second: the scene melts while the app slides in.
     func arrive() {
@@ -72,9 +77,8 @@ struct LaunchOverlay: View {
 
     var body: some View {
         ZStack {
-            Color("LaunchBackground")
             GeometryReader { g in
-                Image("LaunchFirst").resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped()
+                if !show.alone { Image("LaunchFirst").resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
                 LaunchStage().opacity(show.live ? 1 : 0).animation(.linear(duration: 0.12), value: show.live)
                 Text("Lifting off").font(.system(size: 15)).foregroundStyle(.white)
                     .shadow(color: Color(red: 0.08, green: 0.2, blue: 0.37).opacity(0.7), radius: 7)

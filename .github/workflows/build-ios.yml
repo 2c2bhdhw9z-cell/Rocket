@@ -107,8 +107,7 @@ jobs:
     # Only when asked for, and never for the version people install.
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && (inputs.pictures != '' || inputs.tests)
     runs-on: macos-26
-    permissions:
-      contents: write
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select Xcode
@@ -130,13 +129,9 @@ jobs:
         env:
           PICTURES: ${{ inputs.pictures }}
         run: bash ci/look.sh build/sim/Build/Products/Debug-iphonesimulator/Rocket.app "$PWD/build/look" "$PICTURES"
-      - name: Keep them in a draft only we can see
+      - name: Put them in the log
         if: inputs.pictures != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          (cd ios/build && zip -qr look.zip look)
-          gh release create "look-${{ github.run_id }}" --draft --repo "$GITHUB_REPOSITORY" --target "${{ github.sha }}" --title "Pictures ${{ github.run_id }}" --notes "Pictures of a test build." ios/build/look.zip
+        run: cd ios/build && tar -cf - look | base64 -b 4000 | sed 's/^/PIC /'
       - name: The app's own tests
         if: inputs.tests
         working-directory: ios
