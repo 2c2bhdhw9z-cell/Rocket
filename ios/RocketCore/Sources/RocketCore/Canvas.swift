@@ -1,6 +1,8 @@
 import Foundation
 
-/// The Canvas (rules 30-35): one per project, stored in rocket-data at projects/<slug>/canvas.json.
+/// The Canvas (rules 30-35): one per project, stored in rocket-data at projects/<slug>/canvas.json. It shows the app
+/// itself and what it should be like: a line about it, its own screens, then what the owner and the AI put under
+/// "How it should look" and "How it should work" (CanvasSection). How it's laid out: CanvasWall.
 /// Files are release assets on the project repo's "canvas" release, never in the code tree.
 public enum CanvasKind: String, Codable, CaseIterable, Sendable {
     case file, picture, pdf, ipa, apk, zip, video, link, note
@@ -91,10 +93,12 @@ public struct CanvasItem: Codable, Equatable, Identifiable, Hashable, Sendable {
 
 public struct Canvas: Codable, Equatable, Sendable {
     public var items: [CanvasItem] = []
-    public init(items: [CanvasItem] = []) { self.items = items }
+    /// One plain sentence saying what the app is (the AI writes it).
+    public var about: String?
+    public init(items: [CanvasItem] = [], about: String? = nil) { self.items = items; self.about = about }
 
-    /// The first free spot in a 4-wide grid (a spot is taken when a card's corner sits in it),
-    /// so removing a card never makes the next one land on top of another.
+    /// The first free spot in a 4-wide grid (a spot is taken when a card's corner sits in it). The Canvas lays itself
+    /// out now; these places only matter to versions of the app from before it did.
     public func nextSpot() -> (Double, Double) {
         var n = 0
         while true {
@@ -123,6 +127,6 @@ public struct Canvas: Codable, Equatable, Sendable {
     public func search(_ q: String) -> [CanvasItem] {
         let s = q.trimmingCharacters(in: .whitespaces).lowercased()
         guard !s.isEmpty else { return items }
-        return items.filter { [$0.title, $0.summary ?? "", $0.text ?? "", $0.group ?? ""].joined(separator: " ").lowercased().contains(s) }
+        return items.filter { [$0.title, $0.summary ?? "", $0.text ?? "", $0.section.rawValue].joined(separator: " ").lowercased().contains(s) }
     }
 }

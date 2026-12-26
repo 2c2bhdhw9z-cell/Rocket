@@ -30,6 +30,7 @@ public enum StepLines {
         case "canvas_add": return ("Added to the Canvas", "plus.square.on.square")
         case "canvas_remove": return ("Removed from the Canvas", "minus.square")
         case "canvas_update": return ("Changed on the Canvas", "square.on.square")
+        case "canvas_about": return ("Wrote what the app is", "square.on.square")
         case "canvas_tidy": return ("Tidied the Canvas", "square.grid.2x2")
         case "canvas_copy_to_project": return ("Copied from the Canvas", "square.and.arrow.down")
         case "view_image": return ("Looked at", "photo")
@@ -70,7 +71,7 @@ public enum StepLines {
 
     /// Tool steps whose target is better left out (it repeats the verb, or is an id nobody reads).
     public static func showsTarget(tool: String) -> Bool {
-        !tool.hasPrefix("milestone_") && !["canvas_list", "canvas_search", "canvas_tidy"].contains(tool) && tool != "checklist_write"
+        !tool.hasPrefix("milestone_") && !["canvas_list", "canvas_search", "canvas_about", "canvas_tidy"].contains(tool) && tool != "checklist_write"
     }
 
     /// "Thought 4 times, ran 3 commands, read 4 files": what the run did, counted.

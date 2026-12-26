@@ -24,6 +24,14 @@ export function pictureSize(b: Buffer): { w: number; h: number } | undefined {
   return undefined
 }
 
+/** What kind of picture it really is, by its first bytes: AI services refuse one whose name says something else. */
+function pictureMime(b: Buffer): string {
+  if (b.length > 4 && b.readUInt32BE(0) === 0x89504e47) return 'image/png'
+  if (b.subarray(0, 3).toString('latin1') === 'GIF') return 'image/gif'
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp'
+  return 'image/jpeg'
+}
+
 export interface InspectImage { mime: string; b64: string }
 export interface InspectResult { text: string; images?: InspectImage[] }
 
@@ -60,7 +68,7 @@ export async function inspectFile(title: string, b: Buffer): Promise<InspectResu
     const size = pictureSize(b)
     if (size || /\.(png|jpe?g|gif|webp|heic|heif|bmp|tiff?)$/.test(lower)) {
       const dim = size ? `${size.w}×${size.h} px, ` : ''
-      const mime = lower.endsWith('.png') ? 'image/png' : lower.endsWith('.gif') ? 'image/gif' : lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg'
+      const mime = pictureMime(b)
       const images = b.length <= 2_000_000 ? [{ mime, b64: b.toString('base64') }] : undefined
       const look = images ? 'The attached picture is this file, so you can look at it.' : 'This picture is too large to attach; copy it into the project with canvas_copy_to_project.'
       return { text: `Picture, ${dim}${kb(b.length)}. ${look}`, images }
