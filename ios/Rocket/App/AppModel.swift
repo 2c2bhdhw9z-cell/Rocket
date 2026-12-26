@@ -263,9 +263,9 @@ final class AppModel {
     private func findRepoOwners(_ api: GitHubAPI) async {
         repoOwners = [:]
         guard let storage = storage?.owner, let login = user?.login, storage.lowercased() != login.lowercased() else { return }
+        // They were made in the signed-in account. For one that moved, GitHub answers with where it is now.
         for p in projects.projects where !p.isBranchProject {
-            if (try? await api.repo(owner: storage, name: p.repo)) == nil,
-               let r = try? await api.repo(owner: login, name: p.repo) { repoOwners[p.slug] = r.owner }
+            if let r = try? await api.repo(owner: login, name: p.repo) { repoOwners[p.slug] = r.owner }
         }
     }
 

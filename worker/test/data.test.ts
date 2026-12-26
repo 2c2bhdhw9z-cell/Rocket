@@ -76,6 +76,7 @@ describe('rocket-data (rule 43)', () => {
     await new Promise((r) => setTimeout(r, 15))
     await a.apply({ kind: 'add_message', threadId: 't1', message: { text: 'second' } })
     await saving
+    expect(await a.refresh()).toBeUndefined()   // starts from GitHub's copy: nothing lost, nothing twice
     await a.save('second', { force: true })
     const c = await DataRepo.clone(bare, path.join(root, 'c'), { allowFileProtocol: true })
     expect((await c.readLines('threads/t1')).map((l) => l.text)).toEqual(['first', 'second'])

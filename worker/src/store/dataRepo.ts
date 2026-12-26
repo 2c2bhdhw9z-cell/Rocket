@@ -46,9 +46,19 @@ export class DataRepo {
     return new DataRepo(dir, new WriteQueue(), opts)
   }
 
-  async apply(op: Op) {
-    this.pending.push(op)
-    await this.applyToDisk(op)
+  /** One at a time with the files here, so what's committed and what still waits (`pending`) always match. */
+  private files: Promise<unknown> = Promise.resolve()
+  private withFiles<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.files.then(fn)
+    this.files = next.catch(() => undefined)
+    return next
+  }
+
+  apply(op: Op): Promise<void> {
+    return this.withFiles(async () => {
+      this.pending.push(op)
+      await this.applyToDisk(op)
+    })
   }
 
   /** deleted.json (written by the phone): projects and chats that are gone. Nothing here brings them back. */
@@ -181,14 +191,19 @@ export class DataRepo {
     await fs.writeFile(full, JSON.stringify(value, null, 2) + '\n')
   }
 
+  /** GitHub's copy, with what isn't saved yet on top. */
+  private async startFromOrigin() {
+    const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
+    await this.g(['reset', '-q', '--hard', `origin/${branch}`])
+    for (const op of this.pending) await this.applyToDisk(op)
+  }
+
   /** Take the latest copy from GitHub (the phone also writes here). Re-applies anything not yet saved. Returns why it couldn't. */
   async refresh(): Promise<Error | undefined> {
     return this.queue.run(async () => {
       try {
         await this.g(['fetch', '-q', '--depth=1', 'origin'])
-        const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
-        await this.g(['reset', '-q', '--hard', `origin/${branch}`])
-        for (const op of this.pending) await this.applyToDisk(op)
+        await this.withFiles(() => this.startFromOrigin())
         return undefined
       } catch (e) { return e as Error /* offline: keep the local copy */ }
     })
@@ -216,10 +231,12 @@ export class DataRepo {
     if (!this.pending.length) return false
     return this.queue.run(async () => {
       for (let attempt = 0; attempt < 5; attempt++) {
-        const saving = new Set(this.pending)
-        await this.g(['add', '-A'])
-        const status = await this.g(['status', '--porcelain'])
-        if (status) await this.g(['commit', '-q', '-m', message])
+        const saving = await this.withFiles(async () => {
+          await this.g(['add', '-A'])
+          const status = await this.g(['status', '--porcelain'])
+          if (status) await this.g(['commit', '-q', '-m', message])
+          return new Set(this.pending)
+        })
         try {
           await this.g(['push', '-q', 'origin', 'HEAD'])
           // Anything that came in while this was being sent waits for the next save.
@@ -229,9 +246,7 @@ export class DataRepo {
         } catch {
           // Someone else saved first: take theirs, then re-apply our operations on top.
           await this.g(['fetch', '-q', '--depth=1', 'origin'])
-          const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
-          await this.g(['reset', '-q', '--hard', `origin/${branch}`])
-          for (const op of this.pending) await this.applyToDisk(op)
+          await this.withFiles(() => this.startFromOrigin())
         }
       }
       throw new Error('could not save to rocket-data after 5 tries')
