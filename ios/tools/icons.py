@@ -101,11 +101,12 @@ def template(name, shape):
 
 if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__)); info = {'author': 'xcode', 'version': 1}
-    for root in ('../Rocket/Resources/Assets.xcassets/Icons', '../RocketWidgets/Assets.xcassets/Icons'):
+    few = ('done', 'alert', 'chat', 'model', 'help')   # what the Lock Screen card shows
+    for root, names in (('../Rocket/Resources/Assets.xcassets/Icons', ICONS), ('../RocketWidgets/Assets.xcassets/Icons', few)):
         root = os.path.join(here, root); shutil.rmtree(root, ignore_errors=True); os.makedirs(root)
         json.dump({'info': info}, open(os.path.join(root, 'Contents.json'), 'w'), indent=2)
         for name, d in ICONS.items():
-            if 'Widgets' in root and name not in ('done', 'alert', 'chat', 'model', 'help'): continue
+            if name not in names: continue
             f = os.path.join(root, f'rk.{name}.symbolset'); os.makedirs(f)
             json.dump({'info': info, 'symbols': [{'filename': f'rk.{name}.svg', 'idiom': 'universal'}]}, open(os.path.join(f, 'Contents.json'), 'w'), indent=2)
             open(os.path.join(f, f'rk.{name}.svg'), 'w').write(template(name, outline(d)))

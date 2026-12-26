@@ -44,6 +44,24 @@ describe('storage that moved to another account', () => {
     t.close()
   })
 
+  it('never publishes to the site of the account that was signed in before', async () => {
+    const previews = {
+      ensure: async () => ({ url: 'https://p.example', created: false }), sync: async () => {}, run: async () => '', pause: async () => {}, url: () => 'https://p.example',
+      exportSite: async () => ({ built: true, files: [{ path: 'index.html', b64: Buffer.from('<h1>Live</h1>').toString('base64') }] }),
+    }
+    const t = await startApp({ model: () => scripted([]), previews })
+    const before = bareRepo(t.root, 'me', 'me.github.io', { 'README.md': 'mine\n' })
+    const now = bareRepo(t.root, 'you', 'you.github.io', { 'README.md': 'yours\n' })
+    const publish = async () => t.waitFor((await t.call('POST', '/projects/demo/publish', {})).body.jobId)
+    await publish()
+    const sha = show(before, 'HEAD')
+    await t.call('POST', '/data/open', { owner: 'me', login: 'you' })
+    expect((await publish()).url).toBe('https://you.github.io/demo/')
+    expect(show(now, 'HEAD:demo/index.html')).toContain('Live')
+    expect(show(before, 'HEAD')).toBe(sha)
+    t.close()
+  })
+
   it('refuses a login that is not a GitHub name', async () => {
     const t = await startApp({ model: () => scripted([]) })
     expect((await t.call('POST', '/data/open', { owner: 'me', login: '../x' })).status).toBe(400)

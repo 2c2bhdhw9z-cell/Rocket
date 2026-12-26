@@ -62,9 +62,10 @@ struct MockupImage: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .task(id: path) {
             if model.demo { image = Self.demoPicture(); return }
-            guard let api = model.api, let owner = model.storageOwner else { return }
+            guard let api = model.api else { return }
             // Card pictures the AI drew live in rocket-data; older ones in the project itself.
             let inData = path.hasPrefix("projects/")
+            guard let owner = inData ? model.storageOwner : model.repoOwner(project) else { return }
             if let d = try? await api.getRaw(owner: owner, repo: inData ? RocketDataRepo.name : project.repo, path: path,
                                              ref: inData ? nil : project.branch) { image = UIImage(data: d) }
         }

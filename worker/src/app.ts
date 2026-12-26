@@ -283,6 +283,20 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
     return dir
   }
 
+  /** The published site's files. A copy of another account's site (someone else signed in) is replaced, never pushed to. */
+  async function openSite(address: string, site: string) {
+    const dir = path.join(d.root, 'pages')
+    try {
+      await fs.access(path.join(dir, '.git'))
+      if (await git(dir, ['remote', 'get-url', 'origin'], opt) !== address) throw new Error('another site')
+      await git(dir, ['pull', '-q', '--ff-only'], opt)
+    } catch {
+      await fs.rm(dir, { recursive: true, force: true })
+      await cloneWithRetry(d.root, ['-q', address, dir], site, opt)
+    }
+    return dir
+  }
+
   function projectArgs(b: any): { owner: string; repo: string; slug: string; branch?: string } | null {
     const { owner, repo, slug, branch } = b ?? {}
     if (!OWNER.test(owner ?? '') || !REPO.test(repo ?? '') || !SLUG.test(slug ?? '')) return null
@@ -1273,11 +1287,10 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         if (!OWNER.test(siteLogin)) return { status: 409, body: { error: 'Open rocket-data first.' } }
         if (!owners.get(slug)) return { status: 409, body: { error: 'Open the project first.' } }
         const site = `${siteLogin.toLowerCase()}.github.io`
+        const address = remote(siteLogin, site)
         const id = startJob(slug, 'publish', undefined, async (c) => {
           const say = (text: string) => c.emit({ type: 'progress', event: { type: 'text', text } })
-          const dir = path.join(d.root, 'pages')
-          try { await fs.access(path.join(dir, '.git')); await git(dir, ['pull', '-q', '--ff-only'], opt) }
-          catch { await fs.rm(dir, { recursive: true, force: true }); await cloneWithRetry(d.root, ['-q', remote(siteLogin, site), dir], site, opt) }
+          const dir = await openSite(address, site)
           // Rule 48: each deploy replaces the whole site, so every published app is rebuilt with base './' and hash routing.
           const known = [...owners.keys()]
           const slugs = new Set(await listedPublished(data ?? undefined, known))
@@ -1342,10 +1355,9 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const slug = m[1]
         if (!OWNER.test(siteLogin)) return { status: 409, body: { error: 'Open rocket-data first.' } }
         const site = `${siteLogin.toLowerCase()}.github.io`
+        const address = remote(siteLogin, site)
         const id = startJob(slug, 'unpublish', undefined, async () => {
-          const dir = path.join(d.root, 'pages')
-          try { await fs.access(path.join(dir, '.git')); await git(dir, ['pull', '-q', '--ff-only'], opt) }
-          catch { await fs.rm(dir, { recursive: true, force: true }); await cloneWithRetry(d.root, ['-q', remote(siteLogin, site), dir], site, opt) }
+          const dir = await openSite(address, site)
           await fs.rm(path.join(dir, slug), { recursive: true, force: true })
           await git(dir, ['add', '-A'], opt)
           if (await git(dir, ['status', '--porcelain'], opt)) {
@@ -1452,6 +1464,8 @@ export function createApp(d: AppDeps): Handlers & { jobs: Map<string, RunningJob
         const taken = Array.isArray(b.taken) ? b.taken.filter((x: unknown): x is string => typeof x === 'string') : []
         const r = await askForName(b, await budgetFor(b), NAME_SYSTEM, namingText(said, taken, typeof b.app === 'string' ? b.app : undefined), AbortSignal.timeout(30_000))
         if (!r) return { status: 502, body: { error: "The AI couldn't name this just now." } }
+        // What it cost is saved without keeping the phone waiting for the name.
+        void data?.save('rocket: names', { force: true }).catch(() => undefined)
         const n = parseNames(r.text)
         if (!n.app && !n.chat) return { status: 502, body: { error: "The AI couldn't name this just now." } }
         return { status: 200, body: { ...n, costUsd: r.usd } }

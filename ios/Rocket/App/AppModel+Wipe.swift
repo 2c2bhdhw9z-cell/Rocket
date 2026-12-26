@@ -58,7 +58,7 @@ extension AppModel {
             // rocket-data goes last, so a stop halfway still leaves the list of what's left.
             for r in plan.allRepos.filter({ $0 != RocketDataRepo.name }) + [RocketDataRepo.name] {
                 progress("Deleting \(r)…")
-                let owner = plan.owner(of: r, login: login, storage: storageOwner ?? login)
+                let owner = plan.owner(of: r, login: login, storage: projects.projects.first { $0.repo == r }.flatMap { repoOwner($0) } ?? storageOwner ?? login)
                 do { try await api.deleteRepo(owner: owner, name: r); o.done.append("Repository \(r)") }
                 catch { o.left.append(.init(what: "Repository \(r)", why: (error as? FriendlyError)?.message ?? "\(error)", link: URL(string: "https://github.com/\(owner)/\(r)/settings"))) }
             }

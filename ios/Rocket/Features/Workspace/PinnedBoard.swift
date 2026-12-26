@@ -31,7 +31,7 @@ struct PinnedBoard: View {
         let canvas = model.canvases[project.slug] ?? RocketCore.Canvas()
         let items = canvas.search(search)
         VStack(alignment: .leading, spacing: 14) {
-            if canvas.items.count > 6 { RKSearch(prompt: "Find something", text: $search) }
+            if canvas.items.count > 6 || !search.isEmpty { RKSearch(prompt: "Find something", text: $search) }
             if canvas.items.isEmpty { RKFootnote("Add pictures, PDFs, links and notes about this app. Rocket can look at them while it builds.") }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
                 ForEach(items) { item in

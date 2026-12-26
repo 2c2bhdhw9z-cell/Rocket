@@ -181,6 +181,9 @@ final class StorageTests: XCTestCase {
         gh.add("me", id: 5, projects: [], deleted: ["scores"])
         let r = try await open(gh, .init(projects: [mine]))
         XCTAssertEqual(r.place.id, 5)
+        gh.add("friend", id: 7, projects: [])
+        let again = try await open(gh, .init(projects: [mine]))
+        XCTAssertEqual(again.place.id, 5, "someone else's doesn't get in the way")
     }
 
     func testStartingOverIsTheOwnersChoice() async throws {

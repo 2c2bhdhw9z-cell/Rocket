@@ -201,8 +201,8 @@ extension AppModel {
     /// The build computer has git only (rule 50), so the phone reads and uploads Canvas release files for it,
     /// and only for a project you opened (its own repo and the "canvas" release).
     private func canvasFileForBuildComputer(_ r: PhoneRequest) async {
-        guard let api, let owner = storageOwner, r.input["owner"] == owner,
-              let repo = r.input["repo"], projects.projects.contains(where: { $0.repo == repo }) else {
+        guard let api, let repo = r.input["repo"], let p = projects.projects.first(where: { $0.repo == repo }),
+              let owner = repoOwner(p), r.input["owner"] == owner else {
             answerPhone(r, ok: false, result: nil, error: "That isn't one of your Rocket projects.", files: nil); return
         }
         do {

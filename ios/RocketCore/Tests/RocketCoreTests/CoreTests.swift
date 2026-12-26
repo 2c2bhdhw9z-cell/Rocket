@@ -206,6 +206,8 @@ final class RocketDataTests: XCTestCase {
         XCTAssertEqual(idx.projects.first { $0.slug == "scoreboard" }?.branch, "project/scoreboard")
         let second = try await data.createProject(name: "Scoreboard")
         XCTAssertEqual(second.slug, "scoreboard-2", "slugs stay unique even without repos")
+        let third = try await data.createProject(name: "Old Club", chats: ["old-club"])
+        XCTAssertEqual(third.slug, "old-club-2", "a chat from an earlier storage is never picked up by a new app")
     }
 
     func testCreationRefusedShowsGitHubsWordsThenHandMadeRepoWorks() async throws {

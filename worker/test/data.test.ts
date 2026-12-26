@@ -68,6 +68,19 @@ describe('rocket-data (rule 43)', () => {
     expect(await fresh.readJson('projects/shop/chats.json', {})).toEqual({ chats: [{ id: 'shop-2', title: 'x' }] })
   })
 
+  it('something that comes in while a save is on its way goes with the next one', async () => {
+    const { root, bare } = bareRemote()
+    const a = await DataRepo.clone(bare, path.join(root, 'a'), { allowFileProtocol: true })
+    await a.apply({ kind: 'add_message', threadId: 't1', message: { text: 'first' } })
+    const saving = a.save('first', { force: true })
+    await new Promise((r) => setTimeout(r, 15))
+    await a.apply({ kind: 'add_message', threadId: 't1', message: { text: 'second' } })
+    await saving
+    await a.save('second', { force: true })
+    const c = await DataRepo.clone(bare, path.join(root, 'c'), { allowFileProtocol: true })
+    expect((await c.readLines('threads/t1')).map((l) => l.text)).toEqual(['first', 'second'])
+  })
+
   it('rolls to a new file at 512 KB', async () => {
     const { root, bare } = bareRemote()
     const a = await DataRepo.clone(bare, path.join(root, 'a'), { allowFileProtocol: true })

@@ -212,7 +212,7 @@ struct AppDrawer: View {
         let list = query.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(query) }
         VStack(alignment: .leading, spacing: 0) {
             BigTitle("Your apps").padding(.top, 14).padding(.bottom, 12)
-            if all.count > 7 { RKSearch(prompt: "Find an app", text: $query).padding(.bottom, 10) }
+            if all.count > 7 || !query.isEmpty { RKSearch(prompt: "Find an app", text: $query).padding(.bottom, 10) }
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(list) { p in

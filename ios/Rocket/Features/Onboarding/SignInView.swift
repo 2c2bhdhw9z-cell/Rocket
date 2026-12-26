@@ -48,7 +48,8 @@ struct SignInView: View {
                 .disabled(!idValid || model.busy)
                 if again {
                     Button("Not now") { model.putOffSignIn() }.buttonStyle(TextButtonStyle()).accessibilityIdentifier("notNow")
-                } else {
+                }
+                if !again || model.token?.isGitHubApp == false {
                     Button("Use a token instead") { showToken = true }.buttonStyle(TextButtonStyle())
                 }
             }

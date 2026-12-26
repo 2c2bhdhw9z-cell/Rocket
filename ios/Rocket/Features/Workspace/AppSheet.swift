@@ -74,7 +74,7 @@ struct AppSheet: View {
                         }
                     } label: { RKRow(icon: "zip", title: "Download as ZIP", value: exporting ? "Packing…" : nil, accessory: .plain) }
                     .disabled(exporting)
-                    if let owner = model.storageOwner, let u = URL(string: "https://github.com/\(owner)/\(project.repo)\(project.branch.map { "/tree/\($0)" } ?? "")") {
+                    if let owner = model.repoOwner(project), let u = URL(string: "https://github.com/\(owner)/\(project.repo)\(project.branch.map { "/tree/\($0)" } ?? "")") {
                         RKDivider()
                         Link(destination: u) { RKRow(icon: "code", title: "Open on GitHub", accessory: .external) }
                     }

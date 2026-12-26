@@ -80,8 +80,8 @@ public struct RocketDataRepo: Sendable {
     /// rocket-data (project/<slug>), so starting a chat never makes a rocket-p-* repo.
     /// A deleted project's name is never reused (its tombstone would hide the new one).
     /// The slug is for good (its branch, chats and web address hang on it); the name can change any time.
-    public func createProject(name: String, mode: BuildMode = .guided, nameSource: NameSource? = nil) async throws -> Project {
-        let taken = Set(try await projects().projects.map(\.slug) + (try await deleted().projects))
+    public func createProject(name: String, mode: BuildMode = .guided, nameSource: NameSource? = nil, chats: Set<String> = []) async throws -> Project {
+        let taken = Set(try await projects().projects.map(\.slug) + (try await deleted().projects)).union(chats)
         var slug = Slug.make(name)
         if taken.contains(slug) {
             var n = 2

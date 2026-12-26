@@ -90,6 +90,8 @@ extension RocketDataRepo {
         if own != nil, !stranger, !memory.projects.isEmpty {
             let gone = Set(try await RocketDataRepo(api: api, owner: login).deleted().projects)
             stranger = memory.projects.contains { !gone.contains($0.slug) }
+            // Every app this phone knows was deleted there, so it is the one, whatever else shares its name.
+            if let own, !stranger { return StoragePlace(own) }
         }
         // Not there, or it may not be the one: look in the other accounts this sign-in reaches.
         var elsewhere: [String] = []

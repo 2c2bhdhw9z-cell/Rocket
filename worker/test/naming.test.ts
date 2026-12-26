@@ -26,6 +26,7 @@ describe('names (25 Dec: a pelican on a bike was called "Single Self Contained")
     expect(r.body).toMatchObject({ app: 'Pelican Riding a Bike', chat: 'Build a pelican riding a bike', idea: true })
     expect(r.body.costUsd).toBeGreaterThan(0)
     expect(sent).toContain('Tip Calculator')
+    await expect.poll(() => show(t.dataBare, 'HEAD')).toContain('"job":"names"')
     t.close()
   })
 

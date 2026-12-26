@@ -216,12 +216,14 @@ export class DataRepo {
     if (!this.pending.length) return false
     return this.queue.run(async () => {
       for (let attempt = 0; attempt < 5; attempt++) {
+        const saving = new Set(this.pending)
         await this.g(['add', '-A'])
         const status = await this.g(['status', '--porcelain'])
         if (status) await this.g(['commit', '-q', '-m', message])
         try {
           await this.g(['push', '-q', 'origin', 'HEAD'])
-          this.pending = []
+          // Anything that came in while this was being sent waits for the next save.
+          this.pending = this.pending.filter((op) => !saving.has(op))
           this.lastPush = now
           return true
         } catch {

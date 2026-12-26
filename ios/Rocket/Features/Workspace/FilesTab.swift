@@ -79,7 +79,7 @@ struct FilesTab: View {
         if e.isFolder { path.append(e.name); return }
         Task {
             if model.demo { open = OpenFile(path: e.path, text: DemoData.fileText(e.path), sha: "demo"); return }
-            guard let api = model.api, let owner = model.storageOwner else { return }
+            guard let api = model.api, let owner = model.repoOwner(project) else { return }
             do {
                 let f = try await api.getFile(owner: owner, repo: project.repo, path: e.path, ref: project.branch)
                 if let f, let text = String(data: f.content, encoding: .utf8) {
@@ -95,7 +95,7 @@ struct FilesTab: View {
         problem = nil
         let dir = path.joined(separator: "/")
         if model.demo { entries = DemoData.files(dir); return }
-        guard let api = model.api, let owner = model.storageOwner else { problem = "Sign in to GitHub to see files."; return }
+        guard let api = model.api, let owner = model.repoOwner(project) else { problem = "Sign in to GitHub to see files."; return }
         loading = true
         defer { loading = false }
         do { entries = try await api.listDirectory(owner: owner, repo: project.repo, path: dir, ref: project.branch) }

@@ -60,6 +60,7 @@ extension AppModel {
     /// Names the app and this chat if they still have stand-ins. Called with each message, so an app that began with
     /// a question gets its name once the owner says what to make.
     func nameThings(_ slug: String, chat key: String) async {
+        saveNamesAgain()
         guard !demo, buildComputer.isReady, let p = project(slug), !namingNow.contains(key),
               p.needsName || chats(slug).first(where: { $0.id == key })?.needsName == true else { return }
         let messages = Naming.messages(threads[key] ?? [])
@@ -77,6 +78,7 @@ extension AppModel {
     /// Runs when Rocket's computer connects. Only the name changes.
     func nameOldApps() async {
         guard !demo else { return }
+        saveNamesAgain()
         for p in projects.visible where p.needsName || (p.nameSource == nil && !namesChecked.contains(p.slug)) {
             if threads[p.slug]?.contains(where: { $0.role == .owner }) != true { await loadThread(p.slug, chat: p.slug) }
             guard let first = threads[p.slug]?.first(where: { $0.role == .owner }) else { continue }
@@ -96,10 +98,17 @@ extension AppModel {
         let first = (namesAsked[key] ?? 0) == 0
         namesAsked[key] = asked
         // Until it's clear what the app is, its first name stays rather than changing with every question.
-        if let name = n.app, let p = project(slug), p.needsName, name != p.name, n.idea || first { giveName(slug, name, instead: p.name, settled: n.idea) }
+        if let name = n.app, let p = project(slug), p.needsName, n.idea || (first && name != p.name) { giveName(slug, name, instead: p.name, settled: n.idea) }
         if let title = n.chat, let c = chats(slug).first(where: { $0.id == key }), c.needsName {
             giveTitle(slug, key, title, instead: c.title, settled: n.idea || asked >= 2)
         }
+    }
+
+    /// Names GitHub didn't take the last time: once more, with the next message or when Rocket's computer connects.
+    private func saveNamesAgain() {
+        let again = namesUnsaved.values
+        namesUnsaved = [:]
+        for save in again { save() }
     }
 
     private func giveName(_ slug: String, _ name: String, instead was: String, settled: Bool) {
@@ -107,7 +116,11 @@ extension AppModel {
               projects.projects[i].takeName(name, instead: was, settled: settled) else { return }
         saveCache()
         buildComputer.live.rename(slug, to: name)
-        guard let repo = dataRepo else { return }
+        saveName(slug, name, instead: was, settled: settled)
+    }
+
+    private func saveName(_ slug: String, _ name: String, instead was: String, settled: Bool) {
+        guard let repo = dataRepo, project(slug) != nil else { return }
         Task {
             do {
                 // Checked again on the newest list: a rename from anywhere else wins.
@@ -116,7 +129,10 @@ extension AppModel {
                 }
                 hidePending()
                 saveCache()
-            } catch { namesAsked[slug] = nil }   // not saved: named again at the next message or launch
+            } catch {
+                namesAsked[slug] = nil   // after a restart it's still unnamed on GitHub, and asked for again
+                namesUnsaved["app " + slug] = { [weak self] in self?.saveName(slug, name, instead: was, settled: settled) }
+            }
         }
     }
 
@@ -125,15 +141,22 @@ extension AppModel {
         guard !deletedChatIds.contains(key), let i = list.firstIndex(where: { $0.id == key }),
               list[i].takeName(title, instead: was, settled: settled) else { return }
         chatLists[slug] = list
-        let mine = list[i]
-        guard let repo = dataRepo else { return }
+        saveTitle(slug, list[i], title, instead: was, settled: settled)
+    }
+
+    private func saveTitle(_ slug: String, _ mine: ChatThread, _ title: String, instead was: String, settled: Bool) {
+        let key = mine.id
+        guard let repo = dataRepo, project(slug) != nil, !deletedChatIds.contains(key) else { return }
         Task {
             do {
                 try await repo.updateChats(slug, "rocket: name chat \(key)") { f in
                     if let j = f.chats.firstIndex(where: { $0.id == key }) { f.chats[j].takeName(title, instead: was, settled: settled) }
                     else { f.chats.insert(mine, at: key == slug ? 0 : f.chats.endIndex) }
                 }
-            } catch { namesAsked[key] = nil }
+            } catch {
+                namesAsked[key] = nil
+                namesUnsaved["chat " + key] = { [weak self] in self?.saveTitle(slug, mine, title, instead: was, settled: settled) }
+            }
         }
     }
 }

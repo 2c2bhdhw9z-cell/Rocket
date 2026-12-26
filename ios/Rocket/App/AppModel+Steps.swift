@@ -92,7 +92,7 @@ extension AppModel {
     /// Opens the project on the build computer once per session.
     func ensureOpen(_ slug: String) async throws {
         guard !openedProjects.contains(slug), let p = project(slug) else { return }
-        var open: [String: Any] = ["owner": storageOwner ?? "", "repo": p.repo, "slug": slug]
+        var open: [String: Any] = ["owner": repoOwner(p) ?? "", "repo": p.repo, "slug": slug]
         if let b = p.branch { open["branch"] = b }
         try await buildComputer.call("POST", "/projects/open", open)
         openedProjects.insert(slug)
@@ -382,7 +382,7 @@ extension AppModel {
     /// Files go to the project's "canvas" release as assets, never into the code (rule 31).
     func addFile(_ slug: String, name: String, data: Data) async {
         if demo { updateCanvas(slug, "") { _ = $0.addFile(title: name, assetRef: "demo", size: data.count) }; return }
-        guard let api, let owner = storageOwner, let p = project(slug) else { return }
+        guard let api, let p = project(slug), let owner = repoOwner(p) else { return }
         do {
             let rel = try await api.canvasRelease(owner: owner, repo: p.repo)
             let safe = name.replacingOccurrences(of: " ", with: "_")
@@ -427,7 +427,7 @@ extension AppModel {
             try FileManager.default.moveItem(at: got, to: url)
             return url
         }
-        guard let api, let owner = storageOwner, let p = project(slug) else { throw FriendlyError("Sign in to GitHub first.", action: "OK") }
+        guard let api, let p = project(slug), let owner = repoOwner(p) else { throw FriendlyError("Sign in to GitHub first.", action: "OK") }
         let data = try await api.downloadAsset(owner: owner, repo: p.repo, id: ref)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: url)
@@ -491,7 +491,7 @@ extension AppModel {
         if demo { return p }
         do {
             try await ensureOpen(p.slug)
-            var body: [String: Any] = ["owner": storageOwner ?? "", "repo": p.repo, "slug": p.slug, "name": name]
+            var body: [String: Any] = ["owner": repoOwner(p) ?? "", "repo": p.repo, "slug": p.slug, "name": name]
             if let b = p.branch { body["branch"] = b }
             if let zip { body["zipB64"] = zip.base64EncodedString() }
             if let githubURL { body["githubUrl"] = githubURL }

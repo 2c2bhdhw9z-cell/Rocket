@@ -50,6 +50,8 @@ final class AppModel {
     @ObservationIgnored var namesAsked: [String: Int] = UserDefaults.standard.dictionary(forKey: "namesAsked") as? [String: Int] ?? [:] {
         didSet { if !demo { UserDefaults.standard.set(namesAsked, forKey: "namesAsked") } }
     }
+    /// Names that couldn't be saved to GitHub yet (see `saveNamesAgain`).
+    @ObservationIgnored var namesUnsaved: [String: @MainActor () -> Void] = [:]
     /// Apps from before build 209 whose name isn't the first words of their request (looked at once).
     @ObservationIgnored var namesChecked: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "namesChecked") ?? []) {
         didSet { if !demo { UserDefaults.standard.set(Array(namesChecked), forKey: "namesChecked") } }
@@ -253,6 +255,20 @@ final class AppModel {
     var storage: StoragePlace?
     /// The account rocket-data and the projects' repositories are in. (The published site is always `user.login`'s.)
     var storageOwner: String? { storage?.owner ?? user?.login }
+    /// Older projects with a repository of their own that stayed behind when the storage moved: slug to account.
+    @ObservationIgnored private var repoOwners: [String: String] = [:]
+    /// The account this project's code is in.
+    func repoOwner(_ p: Project) -> String? { (p.isBranchProject ? nil : repoOwners[p.slug]) ?? storageOwner }
+
+    private func findRepoOwners(_ api: GitHubAPI) async {
+        repoOwners = [:]
+        guard let storage = storage?.owner, let login = user?.login, storage.lowercased() != login.lowercased() else { return }
+        for p in projects.projects where !p.isBranchProject {
+            if (try? await api.repo(owner: storage, name: p.repo)) == nil,
+               let r = try? await api.repo(owner: login, name: p.repo) { repoOwners[p.slug] = r.owner }
+        }
+    }
+
     /// rocket-data wasn't where it should be; the owner picks what to do (`useStorage`, `startWithEmptyStorage`, Try again).
     var storageMissing: RocketDataRepo.NotFound?
 
@@ -469,6 +485,7 @@ final class AppModel {
             self.welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
             self.settings = try await repo.settings()
             self.projects = try await repo.projects()
+            await self.findRepoOwners(api)
             self.hidePending()
             await self.runPendingDeletes(all: true)
             self.applySettingsAppearance()
@@ -526,7 +543,10 @@ final class AppModel {
     }
 
     /// The owner chose to go on with an empty storage in their own account. The old one, wherever it is, isn't touched.
-    func startWithEmptyStorage() async { await afterSignIn(startOver: true) }
+    func startWithEmptyStorage() async {
+        namesUnsaved = [:]
+        await afterSignIn(startOver: true)
+    }
 
     /// After the owner fixed the GitHub App or made the repo by hand.
     func retryAfterRepoHelp() async {
@@ -571,6 +591,8 @@ final class AppModel {
     private func leaveAccount() {
         projects = ProjectsIndex()
         storage = nil
+        repoOwners = [:]
+        namesUnsaved = [:]
         githubRepos = nil
         githubReposProblem = nil
         tokenPermissions = nil
@@ -646,7 +668,7 @@ final class AppModel {
         }
         guard let repo = dataRepo else { return nil }
         do {
-            let p = try await repo.createProject(name: clean, mode: mode, nameSource: nameSource)
+            let p = try await repo.createProject(name: clean, mode: mode, nameSource: nameSource, chats: Set(threads.keys).union(chatLists.keys))
             projects = try await repo.projects()
             hidePending()
             if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
@@ -742,7 +764,7 @@ final class AppModel {
             pendingDeletes.removeAll { p in due.contains { $0.id == p.id } }
             return
         }
-        guard let repo = dataRepo, let api, let owner = storageOwner else {
+        guard let repo = dataRepo, let api, storageOwner != nil else {
             problem = FriendlyError("Rocket couldn't delete “\(due[0].name)” yet: it isn't connected to GitHub.",
                                     action: "OK")
             return
@@ -751,6 +773,7 @@ final class AppModel {
         pendingDeletes.removeAll { p in due.contains { $0.id == p.id } && !result.left.contains { $0.id == p.id } }
         for d in due where !result.left.contains(where: { $0.id == d.id }) {
             if d.kind == "project" {
+                let owner = repoOwners[d.slug] ?? storageOwner ?? ""
                 pendingDeletes.append(PendingDeletes.computerCopy(of: d))
                 projects.projects.removeAll { $0.slug == d.slug }
                 for id in Set(d.chatIds + [d.slug] + (chatLists[d.slug] ?? []).map(\.id)) { threads[id] = nil }
@@ -966,7 +989,7 @@ final class AppModel {
         }
         do {
             if !openedProjects.contains(slug) {
-                var open: [String: Any] = ["owner": storageOwner ?? "", "repo": p.repo, "slug": slug]
+                var open: [String: Any] = ["owner": repoOwner(p) ?? "", "repo": p.repo, "slug": slug]
                 if let b = p.branch { open["branch"] = b }
                 try await bc.call("POST", "/projects/open", open)
                 openedProjects.insert(slug)
