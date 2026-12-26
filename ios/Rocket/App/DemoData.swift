@@ -17,7 +17,7 @@ enum LaunchOptions {
 
 extension AppModel {
     func loadDemo() {
-        user = GitHubUser(login: "2c2bhdhw9z-cell", id: 1, name: "Brett", avatarUrl: nil)
+        user = GitHubUser(login: "2c2bhdhw9z-cell", id: 1, name: "Ben", avatarUrl: nil)
         token = GitHubToken(accessToken: "demo", kind: "app")
         var s = Settings()
         s.builderModel = "claude-sonnet-5"
@@ -289,7 +289,7 @@ extension FlyCatalog {
             FlyConnector(provider: "mistral", name: "Mistral", description: "Mistral models", categories: ["ai-inference"], ai: true),
         ],
         connected: [
-            FlyConnection(id: "demo-notion", provider: "notion", name: "Notion", account: "Brett", categories: ["productivity"], gatewayBaseUrl: "https://example.com"),
+            FlyConnection(id: "demo-notion", provider: "notion", name: "Notion", account: "Riverside FC", categories: ["productivity"], gatewayBaseUrl: "https://example.com"),
             FlyConnection(id: "demo-openai", provider: "openai", name: "OpenAI", categories: ["ai-inference"], gatewayBaseUrl: "https://example.com", ai: true),
         ])
 }
