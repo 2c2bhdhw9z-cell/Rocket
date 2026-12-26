@@ -11,6 +11,10 @@ enum LaunchOptions {
         return args[i + 1]
     }
     static var screen: String? { value("-screen") }
+    /// Whether the app was started to show this screen, true only the first time it's asked: what opens a sheet by itself
+    /// mustn't open it again when the page under it comes back.
+    @MainActor static func first(_ name: String) -> Bool { screen == name && shown.insert(name).inserted }
+    @MainActor private static var shown: Set<String> = []
     static var appearance: String? { value("-appearance") }
     static var phase: String? { value("-phase") }
 }
