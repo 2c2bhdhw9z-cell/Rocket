@@ -163,6 +163,7 @@ struct CanvasTab: View {
                             ScreenTile(name: item.name) { CanvasPicture(slug: slug, item: item) }.contentShape(Rectangle())
                         }
                         .buttonStyle(Press(scale: 0.97))
+                        .accessibilityElement(children: .combine)
                         .contextMenu { ThingMenu(slug: slug, item: item) }
                         .canvasPlaceOfScreen(item.id, stage)
                         .id(item.id)
