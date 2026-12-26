@@ -63,7 +63,7 @@ struct PlanTab: View {
         .onAppear {
             opened = opened ?? openMilestoneId
             guard model.demo else { return }
-            if LaunchOptions.screen == "roadmap-new" { adding = true }
+            if LaunchOptions.first("roadmap-new") { adding = true }
             if LaunchOptions.screen == "roadmap-broken" { opened = steps.first { $0.brokenSinceDone }?.id }
             else if LaunchOptions.screen == "roadmap" { opened = current?.id }
         }

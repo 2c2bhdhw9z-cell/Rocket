@@ -79,7 +79,7 @@ struct AIProvidersPage: View {
         .task {
             await model.loadKeyBalance()
             if model.flyCatalog == nil { await model.loadFly() }
-            if model.demo, LaunchOptions.screen == "settings-ai-service" { opened = FlyCatalog.demoVilao }
+            if model.demo, LaunchOptions.first("settings-ai-service") { opened = FlyCatalog.demoVilao }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, awaitingReturn else { return }

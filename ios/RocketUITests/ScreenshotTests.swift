@@ -114,21 +114,35 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertLessThanOrEqual(card.frame.minX, screen.minX + 0.5)
         XCTAssertGreaterThanOrEqual(card.frame.maxX, screen.maxX - 0.5)
         XCTAssertGreaterThanOrEqual(card.frame.maxY, screen.maxY - 40) // the card's own frame ends above the home bar; its colour goes on
-        let gone = { XCTAssertTrue(card.waitForNonExistence(timeout: 5)) }
+        let gone = { (how: String) in XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(how) left the sheet at \(card.exists ? "\(card.frame)" : "nowhere")") }
         let again = {
             app.buttons.matching(NSPredicate(format: "label CONTAINS 'Vilao AI'")).firstMatch.tap()
             XCTAssertTrue(card.waitForExistence(timeout: 5))
             sleep(1)
         }
-        card.buttons["Close"].firstMatch.tap(); gone(); again()
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap(); gone(); again()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap(); gone("A tap above"); again()
         // A small pull springs back, also one that starts on a button, and doesn't press it.
         let button = card.buttons["Close"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         button.press(forDuration: 0.05, thenDragTo: button.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: .slow, thenHoldForDuration: 0.3)
         sleep(1)
         XCTAssertTrue(card.exists)
         let top = card.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 40))
-        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 330))); gone(); again()
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 330))); gone("A pull down"); again()
+        card.buttons["Close"].firstMatch.tap(); gone("The X"); again()
+        card.buttons["Close"].firstMatch.tap(); gone("The X, once more")
+        app.terminate()
+
+        // One with the keyboard up, that closes itself after saving.
+        app.launchArguments = ["-demo", "-appearance", "light", "-screen", "roadmap-new"]
+        app.launch()
+        let name = card.textFields["What to build"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 20))
+        let tip = app.buttons["Continue"].firstMatch // the keyboard's own first-time tip
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        name.tap()
+        name.typeText("Season table")
+        card.buttons["Save"].firstMatch.tap(); gone("Save")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Season table'")).firstMatch.waitForExistence(timeout: 5))
         app.terminate()
     }
 
