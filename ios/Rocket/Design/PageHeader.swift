@@ -43,11 +43,23 @@ struct PageHeader: View {
 extension View {
     /// Pins the header above a scroll view; what scrolls under it fades out softly.
     func pageHeader(_ title: String, leading: PageHeader.Leading = .close, action: PageHeader.Action? = nil, leave: (() -> Void)? = nil) -> some View {
-        self
+        modifier(PinnedHeader(header: PageHeader(title: title, leading: leading, action: action, leave: leave)))
+    }
+}
+
+private struct PinnedHeader: ViewModifier {
+    var header: PageHeader
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .safeAreaBar(edge: .top, spacing: 0) { PageHeader(title: title, leading: leading, action: action, leave: leave).barFade(.top, into: .sheet) }
+            .safeAreaBar(edge: .top, spacing: 0) {
+                // iOS turns a bar light when something white (a picture, a logo) comes near it, also in a dark app.
+                header.barFade(.top, into: .sheet).environment(\.colorScheme, scheme)
+            }
             .toolbar(.hidden, for: .navigationBar)
-            .background { if leading == .back { SwipeBack().frame(width: 0, height: 0).accessibilityHidden(true) } }
+            .background { if header.leading == .back { SwipeBack().frame(width: 0, height: 0).accessibilityHidden(true) } }
     }
 }
 
