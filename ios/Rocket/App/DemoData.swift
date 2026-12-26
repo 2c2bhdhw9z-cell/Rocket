@@ -117,7 +117,11 @@ extension AppModel {
             ]
         }
         if LaunchOptions.screen == "workspace-plan" {
-            threads["club-scores"]! += [
+            // Both replies were written in Plan Mode: the first only talks (no button, and nothing to open), the second is a plan.
+            threads["club-scores"] = [
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Put the milestones in the plan"),
+                ChatMessage(id: "demo-talk", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Your Plan tab has all five steps now.", steps: [ChatStep(kind: "thought", text: "<!-- -->")], workedMs: 10_000),
                 ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Add a page for each player"),
                 ChatMessage(id: "demo-plan", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                             text: "Here's the plan:\n1. Add a Players list linked from the scoreboard.\n2. Give each player a page with goals, assists and games played.\n3. Work the numbers out from the saved matches, so nothing is typed twice.\nTap Build this plan to build it."),
