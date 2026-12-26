@@ -53,7 +53,7 @@ extension AppModel {
         addBuilder(slug, to: &body)
         guard let r = try? await buildComputer.call("POST", "/names", body) else { return nil }
         let n = Named(app: r["app"] as? String, chat: r["chat"] as? String, idea: r["idea"] as? Bool ?? false, costUsd: r["costUsd"] as? Double ?? 0)
-        spentThisMonth += n.costUsd
+        spent(n.costUsd)
         return n
     }
 

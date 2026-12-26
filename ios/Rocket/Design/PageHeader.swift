@@ -13,6 +13,8 @@ struct PageHeader: View {
     var title: String
     var leading: Leading = .close
     var action: Action? = nil
+    /// What the round button does, when it isn't closing this page.
+    var leave: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -22,8 +24,8 @@ struct PageHeader: View {
                 .accessibilityAddTraits(.isHeader)
             HStack {
                 switch leading {
-                case .back: GlassCircle(ic: "back", label: "Back") { dismiss() }
-                case .close: GlassCircle(ic: "close", label: "Close") { dismiss() }
+                case .back: GlassCircle(ic: "back", label: "Back") { if let leave { leave() } else { dismiss() } }
+                case .close: GlassCircle(ic: "close", label: "Close") { if let leave { leave() } else { dismiss() } }
                 case .none: EmptyView()
                 }
                 Spacer()
@@ -40,10 +42,26 @@ struct PageHeader: View {
 
 extension View {
     /// Pins the header above a scroll view; what scrolls under it fades out softly.
-    func pageHeader(_ title: String, leading: PageHeader.Leading = .close, action: PageHeader.Action? = nil) -> some View {
+    func pageHeader(_ title: String, leading: PageHeader.Leading = .close, action: PageHeader.Action? = nil, leave: (() -> Void)? = nil) -> some View {
         self
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .safeAreaBar(edge: .top, spacing: 0) { PageHeader(title: title, leading: leading, action: action) }
+            .safeAreaBar(edge: .top, spacing: 0) { PageHeader(title: title, leading: leading, action: action, leave: leave) }
             .toolbar(.hidden, for: .navigationBar)
     }
+}
+
+/// A sheet as tall as what's in it (a page that scrolls, with its header), never more than the screen.
+private struct FitSheet: ViewModifier {
+    @State private var height: CGFloat = 440
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { ($0.contentSize.height + $0.contentInsets.top).rounded(.up) } action: { _, h in
+                if h > 120 { height = h }
+            }
+            .presentationDetents([.height(height)])
+    }
+}
+
+extension View {
+    func fitSheet() -> some View { modifier(FitSheet()) }
 }

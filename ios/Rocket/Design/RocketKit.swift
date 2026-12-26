@@ -485,3 +485,8 @@ func shortAgo(_ d: Date) -> String {
     if s < 7 * 86400 { return "\(Int(s / 86400))d ago" }
     return "\(Int(s / (7 * 86400)))w ago"
 }
+
+extension String {
+    /// "sentence case" -> "Sentence case".
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}

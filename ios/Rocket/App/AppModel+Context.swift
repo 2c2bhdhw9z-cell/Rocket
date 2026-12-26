@@ -75,7 +75,7 @@ extension AppModel {
             let r = try await buildComputer.call("POST", "/chats/compact", body)
             guard let summary = r["summary"] as? String else { return }
             setChat(slug, key) { $0.compactSummary = summary; $0.compactedThrough = part.throughId }
-            if let c = r["costUsd"] as? Double { spentThisMonth += c }
+            if let c = r["costUsd"] as? Double { spent(c) }
             contextMeasured[key] = nil
             UserDefaults.standard.set(contextMeasured, forKey: "contextMeasured")
             // Compacting sums up the chat and its work: the next reply measures again.

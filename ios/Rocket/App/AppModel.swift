@@ -64,6 +64,20 @@ final class AppModel {
         let c = Calendar.current.dateComponents([.year, .month], from: d)
         return String(format: "%04d-%02d", c.year ?? 0, c.month ?? 0)
     }
+    /// What Rocket recorded spending today, on this phone.
+    private(set) var todaySpend: (day: Date, usd: Double) = {
+        let d = UserDefaults.standard.dictionary(forKey: "spentToday")
+        return (d?["day"] as? Date ?? .distantPast, d?["usd"] as? Double ?? 0)
+    }()
+    var spentToday: Double { demo ? 1.2 : Calendar.current.isDateInToday(todaySpend.day) ? todaySpend.usd : 0 }
+
+    /// One AI call's cost, as it's reported.
+    func spent(_ usd: Double) {
+        guard usd > 0 else { return }
+        todaySpend = (Date(), spentToday + usd)
+        spentThisMonth += usd
+        if !demo { UserDefaults.standard.set(["day": todaySpend.day, "usd": todaySpend.usd], forKey: "spentToday") }
+    }
     static func savedSpend() -> Double {
         guard let d = UserDefaults.standard.dictionary(forKey: "spentThisMonth"), d["month"] as? String == monthKey() else { return 0 }
         return d["usd"] as? Double ?? 0
@@ -1036,7 +1050,7 @@ final class AppModel {
             UserDefaults.standard.set(Array(finishedReplies.suffix(200)), forKey: "finishedReplies")
         }
         if event.status == "paused_cap" { limitPaused[slug] = lastJobs[slug] ?? PausedRun(path: "/quick-build", extra: [:]) }
-        if let c = event.costUsd { spentThisMonth += c }
+        if let c = event.costUsd { spent(c) }
         jobTick[slug, default: 0] += 1
         Task { await self.afterJob(slug) }
         saveCache()
