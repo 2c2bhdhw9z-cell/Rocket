@@ -668,7 +668,7 @@ final class AppModel {
         }
         guard let repo = dataRepo else { return nil }
         do {
-            let p = try await repo.createProject(name: clean, mode: mode, nameSource: nameSource, chats: Set(threads.keys).union(chatLists.keys))
+            let p = try await repo.createProject(name: clean, mode: mode, nameSource: nameSource, chats: Set(threads.keys).union(chatLists.keys).union(activeChat.keys))
             projects = try await repo.projects()
             hidePending()
             if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
