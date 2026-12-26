@@ -89,6 +89,8 @@ extension AppModel {
                 }
             }
             await nameThings(p.slug, chat: p.slug)
+            // The saved list replaces the one here, and the next app's mark is only here.
+            await namesSaving["app " + p.slug]?.value
         }
     }
 
