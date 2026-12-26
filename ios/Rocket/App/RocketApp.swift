@@ -93,13 +93,13 @@ struct RootView: View {
                 Text(SecretScrubber.scrub(String(d.prefix(300))))
             }
         }
-        .sheet(item: Binding(get: { launch.showing ? nil : model.phoneRequest }, set: { if $0 == nil, let r = model.phoneRequest { model.answerPhone(r, ok: false, result: nil, error: "The owner closed the request on the phone.", files: nil) } })) { r in
+        .shortSheet(item: Binding(get: { launch.showing ? nil : model.phoneRequest }, set: { if $0 == nil, let r = model.phoneRequest { model.answerPhone(r, ok: false, result: nil, error: "The owner closed the request on the phone.", files: nil) } })) { r in
             PhoneRequestSheet(request: r) { ok, result, error, files in model.answerPhone(r, ok: ok, result: result, error: error, files: files) }
         }
         .sheet(item: Binding(get: { model.phase == .ready && !launch.showing ? model.incomingFile : nil }, set: { if $0 == nil { model.incomingFile = nil } })) { f in
             CopyToRocketSheet(file: f)
         }
-        .sheet(item: Binding(get: { launch.showing ? nil : model.repoBlocked.map { RepoHelpItem(error: $0) } }, set: { if $0 == nil { model.repoBlocked = nil } })) { item in
+        .shortSheet(item: Binding(get: { launch.showing ? nil : model.repoBlocked.map { RepoHelpItem(error: $0) } }, set: { if $0 == nil { model.repoBlocked = nil } })) { item in
             RepoHelpSheet(error: item.error)
         }
         .task {

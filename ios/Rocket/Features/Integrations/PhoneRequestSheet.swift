@@ -42,8 +42,7 @@ struct PhoneRequestSheet: View {
             }
         }
         .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 8)
-        .fitSheet(scrolls: false)
-        .interactiveDismissDisabled(busy)
+        .fitSheet(scrolls: false, locked: busy)
         .filePicker(isPresented: $pickingFiles, multiple: request.limit > 1) { f in files = Array(f.prefix(request.limit)) }
     }
 

@@ -55,7 +55,7 @@ struct SignInView: View {
             }
         }
         .sheet(isPresented: $showSetup) { GitHubAppSetupSheet() }
-        .sheet(isPresented: $showToken) { TokenSheet(showCustomId: $showCustomId) }
+        .shortSheet(isPresented: $showToken) { TokenSheet(showCustomId: $showCustomId) }
     }
 
     private var idValid: Bool {

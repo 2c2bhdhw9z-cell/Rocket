@@ -34,7 +34,7 @@ struct PreviewTab: View {
             }
         }
         .onChange(of: model.jobTick[project.slug]) { _, _ in reload += 1 }
-        .sheet(item: $pointed) { p in
+        .shortSheet(item: $pointed) { p in
             PointChangeSheet(part: p) { instruction in
                 let jpeg = p.snapshot.jpegData(compressionQuality: 0.8)
                 Task { await model.sendChat(p.message(instruction), slug: project.slug, milestoneId: nil, images: jpeg.map { [$0] } ?? []) }

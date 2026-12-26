@@ -50,7 +50,7 @@ struct SettingsSheet: View {
         }
         .sheet(isPresented: $showWipe) { DeleteAllSheet() }
         .sheet(isPresented: $showLeftovers) { LeftoversSheet() }
-        .sheet(isPresented: $showFuel) { FuelSheet() }
+        .shortSheet(isPresented: $showFuel) { FuelSheet() }
         .alert("Sign out of GitHub on this phone?", isPresented: $confirmSignOut) {
             Button("Sign out", role: .destructive) { dismiss(); model.signOut() }
             Button("Cancel", role: .cancel) {}

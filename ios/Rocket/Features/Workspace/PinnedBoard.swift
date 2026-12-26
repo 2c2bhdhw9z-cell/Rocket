@@ -73,7 +73,7 @@ struct PinnedBoard: View {
             Button("Add") { model.addLink(project.slug, url: linkText); linkText = "" }
             Button("Cancel", role: .cancel) { linkText = "" }
         }
-        .sheet(item: $open) { item in CanvasItemSheet(slug: project.slug, item: item) }
+        .shortSheet(item: $open) { item in CanvasItemSheet(slug: project.slug, item: item) }
         .alert("Rename", isPresented: Binding(get: { renamingItem != nil }, set: { if !$0 { renamingItem = nil } })) {
             TextField("Name", text: $renameText)
             Button("Save") { if let i = renamingItem { model.renameCanvasItem(project.slug, i, to: renameText) }; renamingItem = nil }

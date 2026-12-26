@@ -99,7 +99,7 @@ struct AppSheet: View {
             case .newSkill: AddSkillSheet(draftFrom: slug)
             }
         }
-        .sheet(item: $exported) { z in ExportSheet(zip: z) }
+        .shortSheet(item: $exported) { z in ExportSheet(zip: z) }
         .alert("Put it on the web?", isPresented: $confirmPublish) {
             Button("Publish") { dismiss(); goToChat(); Task { await model.publish(slug) } }
             Button("Cancel", role: .cancel) {}

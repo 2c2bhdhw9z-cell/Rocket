@@ -44,7 +44,7 @@ struct HelpersSheet: View {
         .pageHeader("Checks", action: helpers == original && !busy ? nil : .init(title: "Save", busy: busy) { Task { await save() } })
         .tkSheet()
         .sheet(isPresented: $adding) { AddHelperSheet { helpers.append($0) } }
-        .sheet(item: $shown) { r in
+        .shortSheet(item: $shown) { r in
             RKForm { Text(r.output.isEmpty ? "It didn't say anything." : r.output).tkFont(14, design: .monospaced).foregroundStyle(Color.soft).textSelection(.enabled).card() }
                 .pageHeader(r.name)
                 .fitSheet()

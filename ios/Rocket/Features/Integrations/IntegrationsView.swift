@@ -79,7 +79,7 @@ struct IntegrationsView: View {
             awaitingReturn = false
             Task { await model.loadFly() }
         }
-        .sheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
+        .shortSheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
         .sheet(item: Binding(get: { openedOld.map(OpenedID.init) }, set: { openedOld = $0?.id })) { o in IntegrationDetailSheet(id: o.id) }
     }
 

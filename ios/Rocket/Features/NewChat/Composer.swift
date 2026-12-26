@@ -91,7 +91,7 @@ struct Composer: View {
         .fullScreenCover(isPresented: $camera) {
             CameraPicker { img in if let d = img.jpegData(compressionQuality: 0.85) { add(d) } }.ignoresSafeArea()
         }
-        .sheet(isPresented: $choosingModel) { ModelSheet(slug: slug) }
+        .shortSheet(isPresented: $choosingModel) { ModelSheet(slug: slug) }
         .quickLookPreview($previewing)
         .alert("That's too much to send at once", isPresented: $tooBig) { Button("OK", role: .cancel) {} } message: {
             Text("Send up to 10 files, 40 MB in all, in one message.")

@@ -86,7 +86,7 @@ struct AIProvidersPage: View {
             awaitingReturn = false
             Task { await model.loadFly() }
         }
-        .sheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
+        .shortSheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
         .sheet(item: $addingCustom, onDismiss: { Task { await model.loadFly() } }) { choice in
             CustomProviderSheet(provider: choice.provider, setupUrl: model.flyCatalog?.customSetupUrl) { awaitingReturn = true }
         }
