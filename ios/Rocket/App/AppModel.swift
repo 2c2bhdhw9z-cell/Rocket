@@ -50,8 +50,10 @@ final class AppModel {
     @ObservationIgnored var namesAsked: [String: Int] = UserDefaults.standard.dictionary(forKey: "namesAsked") as? [String: Int] ?? [:] {
         didSet { if !demo { UserDefaults.standard.set(namesAsked, forKey: "namesAsked") } }
     }
-    /// Names that couldn't be saved to GitHub yet (see `saveNamesAgain`).
+    /// Names on their way to GitHub, those that didn't get there yet, and what GitHub still calls them (see `saving`).
+    @ObservationIgnored var namesSaving: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var namesUnsaved: [String: @MainActor () -> Void] = [:]
+    @ObservationIgnored var namesBehind: [String: String] = [:]
     /// Apps from before build 209 whose name isn't the first words of their request (looked at once).
     @ObservationIgnored var namesChecked: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "namesChecked") ?? []) {
         didSet { if !demo { UserDefaults.standard.set(Array(namesChecked), forKey: "namesChecked") } }
@@ -544,7 +546,7 @@ final class AppModel {
 
     /// The owner chose to go on with an empty storage in their own account. The old one, wherever it is, isn't touched.
     func startWithEmptyStorage() async {
-        namesUnsaved = [:]
+        namesUnsaved = [:]; namesBehind = [:]
         await afterSignIn(startOver: true)
     }
 
@@ -592,7 +594,7 @@ final class AppModel {
         projects = ProjectsIndex()
         storage = nil
         repoOwners = [:]
-        namesUnsaved = [:]
+        namesUnsaved = [:]; namesBehind = [:]
         githubRepos = nil
         githubReposProblem = nil
         tokenPermissions = nil

@@ -111,28 +111,39 @@ extension AppModel {
         for save in again { save() }
     }
 
+    /// One save at a time for each name. One that fails is kept for later, with what GitHub still calls it (`was`),
+    /// so the next name isn't mistaken for one that would overwrite a rename.
+    private func saving(_ key: String, _ id: String, was: String, _ save: @escaping @MainActor (String) async throws -> Void) {
+        let before = namesSaving[key]
+        namesSaving[key] = Task {
+            await before?.value
+            let was = namesBehind[key] ?? was
+            do {
+                try await save(was)
+                namesBehind[key] = nil
+                namesUnsaved[key] = nil
+            } catch {
+                namesAsked[id] = nil   // after a restart it's still unnamed on GitHub, and asked for again
+                namesBehind[key] = was
+                namesUnsaved[key] = { [weak self] in self?.saving(key, id, was: was, save) }
+            }
+        }
+    }
+
     private func giveName(_ slug: String, _ name: String, instead was: String, settled: Bool) {
         guard let i = projects.projects.firstIndex(where: { $0.slug == slug }),
               projects.projects[i].takeName(name, instead: was, settled: settled) else { return }
         saveCache()
         buildComputer.live.rename(slug, to: name)
-        saveName(slug, name, instead: was, settled: settled)
-    }
-
-    private func saveName(_ slug: String, _ name: String, instead was: String, settled: Bool) {
-        guard let repo = dataRepo, project(slug) != nil else { return }
-        Task {
-            do {
-                // Checked again on the newest list: a rename from anywhere else wins.
-                projects = try await repo.updateProjects("rocket: name \(slug)") { idx in
-                    if let j = idx.projects.firstIndex(where: { $0.slug == slug }) { idx.projects[j].takeName(name, instead: was, settled: settled) }
-                }
-                hidePending()
-                saveCache()
-            } catch {
-                namesAsked[slug] = nil   // after a restart it's still unnamed on GitHub, and asked for again
-                namesUnsaved["app " + slug] = { [weak self] in self?.saveName(slug, name, instead: was, settled: settled) }
+        guard let repo = dataRepo else { return }
+        saving("app " + slug, slug, was: was) { [weak self] was in
+            guard let self, self.project(slug) != nil else { return }
+            // Checked again on the newest list: a rename from anywhere else wins.
+            self.projects = try await repo.updateProjects("rocket: name \(slug)") { idx in
+                if let j = idx.projects.firstIndex(where: { $0.slug == slug }) { idx.projects[j].takeName(name, instead: was, settled: settled) }
             }
+            self.hidePending()
+            self.saveCache()
         }
     }
 
@@ -141,21 +152,13 @@ extension AppModel {
         guard !deletedChatIds.contains(key), let i = list.firstIndex(where: { $0.id == key }),
               list[i].takeName(title, instead: was, settled: settled) else { return }
         chatLists[slug] = list
-        saveTitle(slug, list[i], title, instead: was, settled: settled)
-    }
-
-    private func saveTitle(_ slug: String, _ mine: ChatThread, _ title: String, instead was: String, settled: Bool) {
-        let key = mine.id
-        guard let repo = dataRepo, project(slug) != nil, !deletedChatIds.contains(key) else { return }
-        Task {
-            do {
-                try await repo.updateChats(slug, "rocket: name chat \(key)") { f in
-                    if let j = f.chats.firstIndex(where: { $0.id == key }) { f.chats[j].takeName(title, instead: was, settled: settled) }
-                    else { f.chats.insert(mine, at: key == slug ? 0 : f.chats.endIndex) }
-                }
-            } catch {
-                namesAsked[key] = nil
-                namesUnsaved["chat " + key] = { [weak self] in self?.saveTitle(slug, mine, title, instead: was, settled: settled) }
+        let mine = list[i]
+        guard let repo = dataRepo else { return }
+        saving("chat " + key, key, was: was) { [weak self] was in
+            guard let self, self.project(slug) != nil, !self.deletedChatIds.contains(key) else { return }
+            try await repo.updateChats(slug, "rocket: name chat \(key)") { f in
+                if let j = f.chats.firstIndex(where: { $0.id == key }) { f.chats[j].takeName(title, instead: was, settled: settled) }
+                else { f.chats.insert(mine, at: key == slug ? 0 : f.chats.endIndex) }
             }
         }
     }
