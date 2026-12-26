@@ -16,59 +16,51 @@ struct LeftoversSheet: View {
     private var picked: [Leftover] { (list ?? []).filter { chosen.contains($0.slug) } }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let problem {
-                    Section {
-                        Label(problem, ic: "warn").foregroundStyle(Color.need)
-                        if model.signInEnded {
-                            Button("Sign in again") { dismiss(); model.signInAgain() }
-                        } else {
-                            Button("Try again") { self.problem = nil; Task { await load() } }
-                        }
-                    }
-                } else if let list {
-                    if erased > 0 { Section { Label("Erased \(erased) \(erased == 1 ? "phone" : "apps").", ic: "done") } }
-                    if !failures.isEmpty {
-                        Section("Still there") { ForEach(failures, id: \.self) { Text($0).font(.subheadline) } }
-                    }
-                    if list.isEmpty {
-                        if erased == 0 { Section { Text("Nothing is left from apps you deleted.").foregroundStyle(Color.soft) } }
-                    } else {
-                        Section {
-                            ForEach(list) { l in
-                                Toggle(l.name, isOn: Binding(get: { chosen.contains(l.slug) },
-                                                             set: { if $0 { chosen.insert(l.slug) } else { chosen.remove(l.slug) } }))
-                            }
-                        } footer: { Text("You deleted these apps, but their code is still in your storage. Turn on the ones to erase.") }
-                        .disabled(running != nil)
-                        Section {
-                            Button(chosen.count == list.count ? "Turn all off" : "Turn all on") {
-                                chosen = chosen.count == list.count ? [] : Set(list.map(\.slug))
-                            }
-                            .disabled(running != nil)
-                            Button(role: .destructive) { confirming = true } label: {
-                                if let running { HStack { ProgressView(); Text(running) } } else { Text("Erase \(picked.count) \(picked.count == 1 ? "app" : "apps")") }
-                            }
-                            .disabled(picked.isEmpty || running != nil)
-                            .accessibilityIdentifier("eraseLeftovers")
-                        }
-                    }
+        RKForm {
+            if let problem {
+                QuietNote(text: problem).padding(.horizontal, 6)
+                if model.signInEnded {
+                    Button("Sign in again") { dismiss(); model.signInAgain() }.buttonStyle(AccentButtonStyle())
                 } else {
-                    Section { HStack { ProgressView(); Text("Looking for old apps…").foregroundStyle(Color.soft) } }
+                    Button("Try again") { self.problem = nil; Task { await load() } }.buttonStyle(SecondaryButtonStyle())
                 }
+            } else if let list {
+                if erased > 0 { QuietNote(text: "Erased \(erased) \(erased == 1 ? "app" : "apps").", ic: "done", color: .good).padding(.horizontal, 6) }
+                if !failures.isEmpty { RKSection("Still there") { ForEach(failures, id: \.self) { Text($0) } } }
+                if list.isEmpty {
+                    if erased == 0 { EmptyStateCard(icon: "trash", title: "Nothing left", text: "Nothing is left from apps you deleted.") }
+                } else {
+                    RKFootnote("You deleted these apps, but their code is still in your storage. Turn on the ones to erase.")
+                    RKSection {
+                        ForEach(list) { l in
+                            Toggle(l.name, isOn: Binding(get: { chosen.contains(l.slug) },
+                                                         set: { if $0 { chosen.insert(l.slug) } else { chosen.remove(l.slug) } }))
+                        }
+                    }
+                    .disabled(running != nil)
+                    Button { confirming = true } label: {
+                        if let running { HStack(spacing: 10) { ProgressView(); Text(running) } } else { Text(picked.isEmpty ? "Erase" : "Erase \(picked.count) \(picked.count == 1 ? "app" : "apps")") }
+                    }
+                    .buttonStyle(SecondaryButtonStyle(tint: .bad))
+                    .disabled(picked.isEmpty || running != nil)
+                    .accessibilityIdentifier("eraseLeftovers")
+                    Button(chosen.count == list.count ? "Turn all off" : "Turn all on") {
+                        chosen = chosen.count == list.count ? [] : Set(list.map(\.slug))
+                    }
+                    .buttonStyle(TextButtonStyle())
+                    .disabled(running != nil)
+                }
+            } else {
+                PageNote()
             }
-            .navigationTitle("Old deleted apps")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() }.disabled(running != nil) }
-            }
-            .confirmationDialog("Erase \(picked.count) \(picked.count == 1 ? "app" : "apps") for good?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Erase", role: .destructive) { erase() }
-                Button("Cancel", role: .cancel) {}
-            } message: { Text("Their code can't be brought back. Your other apps aren't touched.") }
-            .task { await load() }
         }
+        .pageHeader("Old deleted apps", leading: running == nil ? .close : .none)
+        .tkSheet()
+        .confirmationDialog("Erase \(picked.count) \(picked.count == 1 ? "app" : "apps") for good?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Erase", role: .destructive) { erase() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Their code can't be brought back. Your other apps aren't touched.") }
+        .task { await load() }
         .interactiveDismissDisabled(running != nil)
     }
 

@@ -4,67 +4,59 @@ import RocketCore
 /// Delete all my data: shows exactly what goes, needs DELETE typed, then reports what's gone and anything left.
 struct DeleteAllSheet: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @State private var plan: WipePlan?
     @State private var typed = ""
     @State private var running: String?
     @State private var outcome: WipeOutcome?
     @State private var problem: String?
+    @FocusState private var focused: Bool
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let outcome {
-                    Section { Text(outcome.summary) } footer: { Text("When you close this, Rocket clears this iPhone and goes back to sign-in.") }
-                    if !outcome.left.isEmpty {
-                        Section("Still there") {
-                            ForEach(outcome.left, id: \.what) { l in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(l.what)
-                                    Text(l.why).font(.footnote).foregroundStyle(Color.soft)
-                                    if let u = l.link { Link("Open it", destination: u).font(.footnote) }
-                                }
+        RKForm {
+            if let outcome {
+                RKSection { Text(outcome.summary) } footer: { Text("When you close this, Rocket clears this iPhone and goes back to sign-in.") }
+                if !outcome.left.isEmpty {
+                    RKSection("Still there") {
+                        ForEach(outcome.left, id: \.what) { l in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(l.what)
+                                Text(l.why).tkFont(14.5).foregroundStyle(Color.soft)
+                                if let u = l.link { Link("Open it", destination: u).tkFont(15, weight: .semibold).foregroundStyle(Color.ink) }
                             }
                         }
                     }
-                } else if let plan {
-                    Section {
-                        ForEach(plan.lines, id: \.self) { Label($0, ic: "trash").font(.subheadline) }
-                    } header: { Text("This deletes") } footer: {
-                        Text("It can't be undone. Your GitHub, \(BuildComputer.machineURLSet ? "Fly.io" : "E2B"), OneProvider and Supabase accounts stay; only what Rocket made in them goes. Keys you made at those services stay valid until you remove them there.")
-                    }
-                    Section {
-                        TextField("Type \(WipePlan.confirmWord) to confirm", text: $typed)
-                            .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                            .accessibilityIdentifier("wipeConfirm")
-                        Button(role: .destructive) { run(plan) } label: {
-                            if let running { HStack { ProgressView(); Text(running) } } else { Text("Delete everything") }
-                        }
-                        .disabled(!WipePlan.confirmed(typed) || running != nil)
-                    }
-                } else if let problem {
-                    Section { Label(problem, ic: "warn").foregroundStyle(Color.need) }
-                } else {
-                    Section { HStack { ProgressView(); Text("Finding everything Rocket made…").foregroundStyle(Color.soft) } }
                 }
-            }
-            .navigationTitle("Delete all my data")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(outcome == nil ? "Cancel" : "Done") { dismiss() }.disabled(running != nil)
+            } else if let plan {
+                RKSection {
+                    ForEach(plan.lines, id: \.self) { Label($0, ic: "trash") }
+                } header: { Text("This goes") } footer: {
+                    Text("It can't be undone. Your GitHub, \(BuildComputer.machineURLSet ? "Fly.io" : "E2B"), OneProvider and Supabase accounts stay; only what Rocket made in them goes. Keys you made there keep working until you remove them there.")
                 }
+                TextField("Type \(WipePlan.confirmWord) to confirm", text: $typed)
+                    .tkFont(17).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .focused($focused).fieldWell(focused: focused)
+                    .accessibilityIdentifier("wipeConfirm")
+                Button { run(plan) } label: {
+                    if let running { HStack(spacing: 10) { ProgressView(); Text(running) } } else { Text("Delete everything") }
+                }
+                .buttonStyle(SecondaryButtonStyle(tint: .bad))
+                .disabled(!WipePlan.confirmed(typed) || running != nil)
+            } else {
+                PageNote(text: problem, problem: true)
             }
-            .task {
-                do { plan = try await model.wipePlan() }
-                catch { problem = (error as? FriendlyError)?.message ?? error.localizedDescription }
-            }
+        }
+        .pageHeader("Delete all my data", leading: running == nil ? .close : .none)
+        .tkSheet()
+        .task {
+            do { plan = try await model.wipePlan() }
+            catch { problem = (error as? FriendlyError)?.message ?? error.localizedDescription }
         }
         .interactiveDismissDisabled(running != nil)
         .onDisappear { if outcome != nil, !model.demo { model.wipePhone() } }
     }
 
     private func run(_ plan: WipePlan) {
+        focused = false
         running = "Starting…"
         Task {
             let o = await model.deleteAllMyData(plan) { running = $0 }

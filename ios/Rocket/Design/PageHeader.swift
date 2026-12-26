@@ -47,6 +47,7 @@ extension View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .safeAreaBar(edge: .top, spacing: 0) { PageHeader(title: title, leading: leading, action: action, leave: leave) }
             .toolbar(.hidden, for: .navigationBar)
+            .background { if leading == .back { SwipeBack().frame(width: 0, height: 0).accessibilityHidden(true) } }
     }
 }
 
@@ -64,4 +65,20 @@ private struct FitSheet: ViewModifier {
 
 extension View {
     func fitSheet() -> some View { modifier(FitSheet()) }
+}
+
+/// Keeps the swipe from the left edge working on pushed pages, which iOS turns off when its own bar is hidden.
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Finder { Finder() }
+    func updateUIViewController(_ c: Finder, context: Context) {}
+
+    final class Finder: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let swipe = navigationController?.interactivePopGestureRecognizer else { return }
+            swipe.delegate = self
+            swipe.isEnabled = true
+        }
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { (navigationController?.viewControllers.count ?? 0) > 1 }
+    }
 }

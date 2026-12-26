@@ -1,15 +1,10 @@
 import SwiftUI
 import RocketCore
 
-/// First launch, step 1: sign in with GitHub (GitHub App device flow, rule 42/50).
-/// The welcome picture and the promise in the middle, Continue with GitHub pinned at the bottom.
+/// Sign in with GitHub (GitHub App device flow): the first time, and again when a sign-in has ended.
 struct SignInView: View {
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
     @Environment(\.openURL) private var openURL
-    /// Sideways the screen is short, so the welcome picture steps aside.
-    @Environment(\.verticalSizeClass) private var verticalSize
-
     @State private var showSetup = false
     @State private var showToken = false
     @State private var copied = false
@@ -17,89 +12,48 @@ struct SignInView: View {
     @State private var showCustomId = false
 
     var body: some View {
-        @Bindable var model = model
-        NavigationStack {
-            WithTK { t in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if model.deviceCode == nil && verticalSize != .compact {
-                            WelcomeFan().padding(.bottom, 34)
-                        }
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 4) {
-                                RocketMark(size: 34)
-                                Text("Rocket").tkFont(20, weight: .bold).foregroundStyle(t.text)
-                            }
-                            Text("Say the app.\nGet the app.")
-                                .font(.system(size: 44, weight: .heavy)).kerning(-1)
-                                .foregroundStyle(t.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(model.canPutOffSignIn ? "Sign in to GitHub again to carry on. Your apps and chats stay on this iPhone."
-                                 : "Describe it in a chat. Rocket builds it and keeps it in your own GitHub.")
-                                .tkFont(17).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-
-                        if let code = model.deviceCode {
-                            codeCard(t, code).padding(.top, 26)
-                        } else if model.githubClientId != AppModel.builtInClientId || showCustomId {
-                            clientIdCard(t).padding(.top, 22)
-                        }
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            if !model.signInProblem.isEmpty {
-                                Label(model.signInProblem, ic: "warn")
-                                    .tkFont(14).foregroundStyle(Color.need).fixedSize(horizontal: false, vertical: true)
-                                    .accessibilityIdentifier("signInProblem")
-                            }
-                            if model.finishingSignIn && !model.busy {
-                                HStack(spacing: 10) { ProgressView(); Text("Signed in. Finishing up…").tkFont(15) }
-                            }
-                            if model.busy {
-                                HStack(spacing: 10) { ProgressView(); Text("Opening your private rocket-data…").tkFont(15) }
-                            }
-                        }
-                        .padding(.top, 18)
-                    }
-                    .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12)
+        let again = model.canPutOffSignIn
+        FullPage(title: model.deviceCode != nil ? "Enter this code on GitHub" : again ? "Sign in again" : "Say it. Rocket builds it.",
+                 text: model.deviceCode != nil ? "Come back after you approve. Rocket finishes by itself." : again ? "Your chats and apps are still here." : "Your apps are kept in your own GitHub.") {
+            RocketBadge()
+        } extra: {
+            VStack(spacing: 18) {
+                if let code = model.deviceCode { self.code(code) }
+                else if model.githubClientId != AppModel.builtInClientId || showCustomId { clientId }
+                if !model.signInProblem.isEmpty {
+                    Text(model.signInProblem).tkFont(15).foregroundStyle(Color.need).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("signInProblem")
                 }
-                .defaultScrollAnchor(.center, for: .alignment)
-                .scrollIndicators(.hidden)
-                .scrollDismissesKeyboard(.interactively)
-                .safeAreaBar(edge: .bottom) {
-                    if model.deviceCode == nil {
-                        VStack(spacing: 2) {
-                            Button { Task { await model.beginSignIn() } } label: {
-                                HStack(spacing: 10) {
-                                    Image("logo-github").renderingMode(.template).resizable().scaledToFit().frame(width: 20, height: 20)
-                                    Text("Continue with GitHub")
-                                }
-                            }
-                            .buttonStyle(AccentButtonStyle(enabled: idValid && !model.busy))
-                            .disabled(!idValid || model.busy)
-                            Button { showToken = true } label: {
-                                Text("Use a token instead").tkFont(15, weight: .medium).foregroundStyle(t.secondary)
-                                    .frame(maxWidth: .infinity, minHeight: 46)
-                            }
-                            .buttonStyle(.plain)
-                            if model.canPutOffSignIn {
-                                Button { model.putOffSignIn() } label: {
-                                    Text("Not now").tkFont(15, weight: .medium).foregroundStyle(t.secondary)
-                                        .frame(maxWidth: .infinity, minHeight: 46)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("notNow")
-                            }
-                        }
-                        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 4)
-                    }
-                }
-                .tkPage()
+                if model.busy { BusyLine("Opening your apps…") }
+                else if model.finishingSignIn { BusyLine("Signed in. Finishing up…") }
             }
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showSetup) { GitHubAppSetupSheet() }
-            .sheet(isPresented: $showToken) { TokenSheet(showCustomId: $showCustomId) }
+        } actions: {
+            if let code = model.deviceCode {
+                Button("Copy code and open GitHub") {
+                    copy(code)
+                    if let u = URL(string: code.verificationUri) { openURL(u) }
+                }
+                .buttonStyle(AccentButtonStyle())
+                Button("I've approved it") { model.checkSignInNow() }.buttonStyle(SecondaryButtonStyle()).accessibilityIdentifier("checkNow")
+                Button("Cancel") { model.cancelSignIn() }.buttonStyle(TextButtonStyle())
+            } else {
+                Button { Task { await model.beginSignIn() } } label: {
+                    HStack(spacing: 10) {
+                        Image("logo-github").renderingMode(.template).resizable().scaledToFit().frame(width: 20, height: 20)
+                        Text("Continue with GitHub")
+                    }
+                }
+                .buttonStyle(AccentButtonStyle())
+                .disabled(!idValid || model.busy)
+                if again {
+                    Button("Not now") { model.putOffSignIn() }.buttonStyle(TextButtonStyle()).accessibilityIdentifier("notNow")
+                } else {
+                    Button("Use a token instead") { showToken = true }.buttonStyle(TextButtonStyle())
+                }
+            }
         }
+        .sheet(isPresented: $showSetup) { GitHubAppSetupSheet() }
+        .sheet(isPresented: $showToken) { TokenSheet(showCustomId: $showCustomId) }
     }
 
     private var idValid: Bool {
@@ -107,82 +61,45 @@ struct SignInView: View {
         return false
     }
 
-    /// Only when you use your own GitHub App: its Client ID, with the tap-by-tap help.
-    private func clientIdCard(_ t: TK) -> some View {
-        @Bindable var model = model
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Your GitHub App's Client ID").tkFont(15, weight: .semibold).foregroundStyle(t.text)
-            TextField("Iv23li…", text: $model.githubClientId)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .font(.body.monospaced())
-                .focused($idFocused)
-                .padding(.horizontal, 14).frame(minHeight: 50)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.text.opacity(t.dark ? 0.07 : 0.045)))
-                .accessibilityIdentifier("clientId")
-            if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Label(e.message, ic: "warn").tkFont(13).foregroundStyle(Color.need)
-            }
-            Button { showSetup = true } label: {
-                Label("How do I get this? 2 minutes, tap by tap", ic: "help")
-                    .tkFont(14, weight: .semibold).foregroundStyle(t.text)
-            }
-            .buttonStyle(.plain)
-            .frame(minHeight: 40)
-        }
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(t.surface))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+    private func copy(_ code: DeviceCode) {
+        UIPasteboard.general.string = code.userCode
+        withAnimation(.snappy) { copied = true }
     }
 
-    private func codeCard(_ t: TK, _ code: DeviceCode) -> some View {
-        VStack(spacing: 16) {
-            Text("Enter this code on GitHub").tkFont(17, weight: .semibold).foregroundStyle(t.text)
-            Text(code.userCode)
-                .font(.system(size: 40, weight: .bold, design: .monospaced))
-                .kerning(4)
-                .foregroundStyle(t.text)
-                .textSelection(.enabled)
-                .minimumScaleFactor(0.6).lineLimit(1)
-                .padding(.vertical, 16)
-                .frame(maxWidth: .infinity)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(t.text.opacity(t.dark ? 0.08 : 0.05)))
-            Button {
-                UIPasteboard.general.string = code.userCode
-                copied = true
-                if let u = URL(string: code.verificationUri) { openURL(u) }
-            } label: { Label("Copy code and open GitHub", ic: "globe") }
-                .buttonStyle(AccentButtonStyle())
-            Button {
-                UIPasteboard.general.string = code.userCode
-                copied = true
-            } label: { Label(copied ? "Copied" : "Copy code", ic: copied ? "check" : "copy") }
-                .buttonStyle(SecondaryButtonStyle())
-            HStack(alignment: .top, spacing: 10) {
-                ProgressView().controlSize(.small)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Come back after you approve. Rocket finishes by itself.").tkFont(14).foregroundStyle(t.secondary)
-                    if !model.signInLine.isEmpty {
-                        Text(model.signInLine).tkFont(13).foregroundStyle(model.signInTrouble ? Color.need : t.tertiary)
-                            .accessibilityIdentifier("signInLine")
-                    }
+    /// GitHub's one-time code. Tap it to copy it.
+    private func code(_ code: DeviceCode) -> some View {
+        VStack(spacing: 12) {
+            Button { copy(code) } label: {
+                VStack(spacing: 6) {
+                    Text(code.userCode).font(.system(size: 38, weight: .semibold, design: .monospaced)).kerning(3)
+                        .foregroundStyle(Color.ink).minimumScaleFactor(0.6).lineLimit(1)
+                    Text(copied ? "Copied" : "Tap to copy").tkFont(14).foregroundStyle(Color.soft).contentTransition(.opacity)
                 }
-                Spacer(minLength: 0)
+                .padding(.vertical, 20).padding(.horizontal, 16).frame(maxWidth: .infinity)
+                .cardSurface()
             }
-            HStack {
-                Button("I've approved it: check now") { model.checkSignInNow() }
-                    .tkFont(15, weight: .semibold).foregroundStyle(t.text)
-                    .accessibilityIdentifier("checkNow")
-                Spacer()
-                Button("Cancel") { model.cancelSignIn() }
-                    .tkFont(15).foregroundStyle(t.secondary)
+            .buttonStyle(Press(scale: 0.98))
+            .accessibilityLabel("Code \(code.userCode). Tap to copy")
+            if !model.signInLine.isEmpty {
+                Text(model.signInLine).tkFont(14).foregroundStyle(model.signInTrouble ? Color.need : Color.faint)
+                    .accessibilityIdentifier("signInLine")
             }
-            .buttonStyle(.plain)
-            .frame(minHeight: 44)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(t.surface))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+    }
+
+    /// Only when you use your own GitHub App: its Client ID, with the tap-by-tap help.
+    private var clientId: some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 10) {
+            TextField("Your GitHub App's Client ID", text: $model.githubClientId)
+                .tkFont(17, design: .monospaced).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .focused($idFocused).fieldWell(focused: idFocused)
+                .accessibilityIdentifier("clientId")
+            if case .failure(let e) = GitHubClientID.validate(model.githubClientId), !model.githubClientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                QuietNote(text: e.message).multilineTextAlignment(.leading)
+            }
+            Button("How do I get this?") { showSetup = true }.buttonStyle(TextButtonStyle())
+        }
     }
 }
 
@@ -190,118 +107,38 @@ struct SignInView: View {
 struct TokenSheet: View {
     @Binding var showCustomId: Bool
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @State private var pastedToken = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
         let token = pastedToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("If you'd rather not use the GitHub App yet, paste a GitHub token. It stays on this iPhone, and it's never given to your build computer if it can administer repositories.")
-                        .tkFont(15).foregroundStyle(t.secondary).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 8) {
-                        SecureField("ghp_… or github_pat_…", text: $pastedToken)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button {
-                            pastedToken = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        } label: { Label("Paste", ic: "paste") }
-                            .buttonStyle(PillButtonStyle())
-                    }
-                    .padding(.leading, 14).padding(.trailing, 6).frame(minHeight: 52)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(t.text.opacity(t.dark ? 0.07 : 0.045)))
-                    Button {
-                        Task { await model.signedIn(with: GitHubToken(accessToken: token, kind: "pat")) }
-                        dismiss()
-                    } label: { Text("Use this token") }
-                        .buttonStyle(AccentButtonStyle(enabled: token.count >= 20 && !model.busy))
-                        .disabled(token.count < 20 || model.busy)
-                    if model.githubClientId == AppModel.builtInClientId && !showCustomId {
-                        Button { showCustomId = true; dismiss() } label: {
-                            Text("Use my own GitHub App instead").tkFont(15, weight: .medium).foregroundStyle(t.secondary)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 20)
+        RKForm {
+            HStack(spacing: 8) {
+                SecureField("ghp_… or github_pat_…", text: $pastedToken).tkFont(17)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused)
+                Button("Paste") { pastedToken = (UIPasteboard.general.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }.buttonStyle(PillButtonStyle())
             }
-            .scrollIndicators(.hidden)
-            .pageHeader("Use a token", leading: .close, inline: true)
-            .tkPage()
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-/// The welcome picture: three app screens fanned out, each in its own colour, with its name where it can be seen.
-struct WelcomeFan: View {
-    var body: some View {
-        ZStack {
-            AppMock(name: "Pantry Pal", icon: "cart.fill", hex: "#D9532B", width: 132, trailing: false)
-                .rotationEffect(.degrees(-9)).offset(x: -116, y: 26)
-            AppMock(name: "Split It", icon: "card", hex: "#2457D6", width: 132, trailing: true)
-                .rotationEffect(.degrees(9)).offset(x: 116, y: 26)
-            AppMock(name: "Trail Notes", icon: "plan", hex: "#2F6B4F", width: 170, trailing: false)
-        }
-        .frame(maxWidth: .infinity).frame(height: 340)
-        .accessibilityHidden(true)
-    }
-}
-
-/// One app screen in the welcome picture: an icon, the app's name and a few list rows.
-/// The side screens line their content up on their outer edge, so the middle screen never covers a name.
-private struct AppMock: View {
-    var name: String
-    var icon: String
-    var hex: String
-    var width: CGFloat
-    var trailing: Bool
-    private static let bars: [CGFloat] = [0.46, 0.34, 0.42, 0.28]
-
-    var body: some View {
-        let color = Color(RGB(hex: hex)!)
-        let align: HorizontalAlignment = trailing ? .trailing : .leading
-        let edge: Alignment = trailing ? .trailing : .leading
-        VStack(alignment: align, spacing: width * 0.07) {
-            Image(ic: icon)
-                .font(.system(size: width * 0.13, weight: .bold))
-                .foregroundStyle(color)
-                .frame(width: width * 0.26, height: width * 0.26)
-                .background(Circle().fill(Color.white))
-            Text(name)
-                .font(.system(size: width * 0.115, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            VStack(spacing: width * 0.045) {
-                ForEach(0..<4, id: \.self) { i in
-                    HStack(spacing: width * 0.05) {
-                        Circle().fill(Color.white.opacity(0.55)).frame(width: width * 0.07, height: width * 0.07)
-                        Capsule().fill(Color.white.opacity(0.38)).frame(width: width * Self.bars[i], height: width * 0.05)
-                    }
-                    .padding(.horizontal, width * 0.06)
-                    .frame(maxWidth: .infinity, minHeight: width * 0.17, alignment: edge)
-                    .background(RoundedRectangle(cornerRadius: width * 0.06, style: .continuous).fill(Color.white.opacity(0.14)))
-                }
+            .fieldWell(focused: focused)
+            RKFootnote("It stays on this iPhone. Your build computer never gets it if it can manage repositories.")
+            Button("Use this token") {
+                Task { await model.signedIn(with: GitHubToken(accessToken: token, kind: "pat")) }
+                dismiss()
             }
-            .padding(.top, width * 0.02)
-            Spacer(minLength: 0)
+            .buttonStyle(AccentButtonStyle())
+            .disabled(token.count < 20 || model.busy)
+            if model.githubClientId == AppModel.builtInClientId && !showCustomId {
+                Button("Use my own GitHub App instead") { showCustomId = true; dismiss() }.buttonStyle(TextButtonStyle())
+            }
         }
-        .padding(width * 0.1)
-        .frame(width: width, height: width * 1.9, alignment: trailing ? .topTrailing : .topLeading)
-        .background(RoundedRectangle(cornerRadius: width * 0.17, style: .continuous).fill(color))
-        .overlay(RoundedRectangle(cornerRadius: width * 0.17, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.35), radius: 22, y: 12)
+        .pageHeader("Use a token")
+        .tkSheet()
+        .fitSheet()
     }
 }
 
-/// Tap-by-tap steps to register Rocket's GitHub App (rule 50).
+/// Tap-by-tap steps to register your own GitHub App.
 struct GitHubAppSetupSheet: View {
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     private let steps: [String] = [
@@ -328,43 +165,16 @@ struct GitHubAppSetupSheet: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                        HStack(alignment: .top, spacing: 12) {
-                            Text("\(i + 1)").font(.subheadline.bold()).foregroundStyle(appearance.onAccent).frame(width: 26, height: 26)
-                                .background(appearance.accentGradient, in: Circle())
-                            Text(s).font(.subheadline)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                } footer: {
-                    Text("The client ID isn't secret. Rocket never asks for a client secret.")
-                }
-                Section {
-                    Button("Open GitHub") { openURL(URL(string: "https://github.com/settings/apps/new")!) }
-                        .fontWeight(.semibold)
-                }
-                Section {
-                    ForEach(Array(fixSteps.enumerated()), id: \.offset) { i, s in
-                        HStack(alignment: .top, spacing: 12) {
-                            Text("\(i + 1)").font(.subheadline.bold()).foregroundStyle(appearance.onAccent).frame(width: 26, height: 26)
-                                .background(appearance.accentGradient, in: Circle())
-                            Text(s).font(.subheadline)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    Button("Open my GitHub Apps") { openURL(URL(string: "https://github.com/settings/apps")!) }
-                } header: {
-                    Text("Already made the app? Fix “couldn't create”")
-                }
-            }
-            .navigationTitle("Set up the GitHub App")
-            .tkSheet()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        RKForm {
+            NumberedSteps(steps: steps).card()
+            Button("Open GitHub") { openURL(URL(string: "https://github.com/settings/apps/new")!) }.buttonStyle(AccentButtonStyle())
+            RKFootnote("The client ID isn't secret. Rocket never asks for a client secret.")
+            TKCaps("Already made it? Fix “couldn't create”")
+            NumberedSteps(steps: fixSteps).card()
+            Button("Open my GitHub Apps") { openURL(URL(string: "https://github.com/settings/apps")!) }.buttonStyle(SecondaryButtonStyle())
         }
+        .pageHeader("Set up the GitHub App")
+        .tkSheet()
     }
 }
 
@@ -372,97 +182,90 @@ struct GitHubAppSetupSheet: View {
 /// Says why and what you can do. Nothing on this iPhone is erased, and nothing new is made unless you ask for it.
 struct SignedInProblemView: View {
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var confirmEmpty = false
 
     var body: some View {
-        let missing = model.storageMissing
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Image(ic: missing == nil ? "warn" : "storage")
-                            .font(.system(size: 28, weight: .semibold)).foregroundStyle(Color.need)
-                            .frame(width: 64, height: 64)
-                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.need.opacity(0.14)))
-                        Text(missing == nil ? "Rocket couldn't open your apps" : missing?.elsewhere == nil ? "Your storage isn't there" : "Your storage has moved")
-                            .tkFont(34, weight: .bold).fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("problemTitle")
-                        Text("Nothing on this iPhone is erased.")
-                            .tkFont(17).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.top, 24)
-
-                    if let p = model.signedInProblem {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(p.message, ic: "warn")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.need)
-                            if !p.detail.isEmpty, !p.message.contains(p.detail) {
-                                Text(SecretScrubber.scrub(String(p.detail.prefix(300)))).font(.footnote).foregroundStyle(Color.soft)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .card()
-                        .accessibilityIdentifier("signedInProblem")
-                    }
-
-                    VStack(spacing: 10) {
-                        if let owner = missing?.elsewhere {
-                            Button { Task { await model.useStorage(in: owner) } } label: { working(Text("Use the one in \(owner)")) }
-                                .buttonStyle(AccentButtonStyle(enabled: !model.busy))
-                                .accessibilityIdentifier("useStorage")
-                            Button { Task { await model.afterSignIn() } } label: { Label("Try again", ic: "reload") }
-                                .buttonStyle(SecondaryButtonStyle())
-                                .accessibilityIdentifier("tryAgain")
-                        } else {
-                            Button { Task { await model.afterSignIn() } } label: { working(Label("Try again", ic: "reload")) }
-                                .buttonStyle(AccentButtonStyle(enabled: !model.busy))
-                                .accessibilityIdentifier("tryAgain")
-                        }
-                        if missing != nil {
-                            Button { openURL(model.giveAccessURL) } label: { Label("Give Rocket access on GitHub", ic: "out") }
-                                .buttonStyle(SecondaryButtonStyle())
-                                .accessibilityIdentifier("giveAccess")
-                        }
-                    }
-                    .disabled(model.busy)
-
-                    VStack(spacing: 0) {
-                        if let missing {
-                            Button { confirmEmpty = true } label: {
-                                Text(missing.hasOther ? "Use the one in \(missing.login) instead" : "Start with an empty one")
-                                    .tkFont(15, weight: .medium).foregroundStyle(Color.soft)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .accessibilityIdentifier("startEmpty")
-                        }
-                        Button { model.signInAgain() } label: {
-                            Text("Sign in with a different account").tkFont(15, weight: .medium).foregroundStyle(Color.soft)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .accessibilityIdentifier("differentAccount")
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(model.busy)
-                }
-                .padding(20)
-            }
-            .scrollIndicators(.hidden)
-            .tkPage()
-            .toolbar(.hidden, for: .navigationBar)
-            .confirmationDialog(missing?.hasOther == true ? "Use the storage in \(missing?.login ?? "this account")?" : "Start with an empty storage?",
-                                isPresented: $confirmEmpty, titleVisibility: .visible) {
-                Button(missing?.hasOther == true ? "Use it" : "Start empty") { Task { await model.startWithEmptyStorage() } }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Your earlier apps won't show in Rocket. They aren't deleted: they stay wherever your old storage is on GitHub.")
-            }
+        ZStack {
+            if confirmEmpty, let missing = model.storageMissing { startEmpty(missing).transition(.opacity) } else { problem.transition(.opacity) }
         }
     }
 
-    @ViewBuilder private func working(_ label: some View) -> some View {
-        if model.busy { ProgressView() } else { label }
+    private var problem: some View {
+        let missing = model.storageMissing
+        let title: String, text: String
+        if let missing {
+            if let owner = missing.elsewhere {
+                title = "Rocket's storage is now in \(owner)"
+                text = "Your apps and chats moved with it. Use it from here on?"
+            } else {
+                title = "Rocket can't find your storage"
+                text = "It may have moved to an account Rocket isn't allowed to see. Nothing has been replaced."
+            }
+        } else {
+            title = "Rocket couldn't open your apps"
+            text = "Nothing on this iPhone is erased."
+        }
+        return FullPage(title: title, text: text, titleID: "problemTitle") {
+            BadgeIcon(ic: missing == nil ? "offline" : "storage", needsYou: true)
+        } extra: {
+            if let p = model.signedInProblem {
+                VStack(spacing: 6) {
+                    Text(p.message).tkFont(15).foregroundStyle(Color.need)
+                    if !p.detail.isEmpty, !p.message.contains(p.detail) {
+                        Text(SecretScrubber.scrub(String(p.detail.prefix(300)))).tkFont(14).foregroundStyle(Color.faint)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 320)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("signedInProblem")
+            }
+        } actions: {
+            if let owner = missing?.elsewhere {
+                Button { Task { await model.useStorage(in: owner) } } label: { working("Use this storage") }.buttonStyle(AccentButtonStyle()).accessibilityIdentifier("useStorage")
+                again(SecondaryButtonStyle(), main: false)
+            } else if missing != nil {
+                Button("Give Rocket access") { openURL(model.giveAccessURL) }.buttonStyle(AccentButtonStyle()).accessibilityIdentifier("giveAccess")
+                again(SecondaryButtonStyle(), main: true)
+            } else {
+                again(AccentButtonStyle(), main: true)
+            }
+            VStack(spacing: 0) {
+                if let missing {
+                    Button(missing.hasOther ? "Use the one in \(missing.login) instead" : "Start with an empty one") { show(true) }
+                        .buttonStyle(TextButtonStyle()).accessibilityIdentifier("startEmpty")
+                }
+                Button("Sign in with a different account") { model.signInAgain() }.buttonStyle(TextButtonStyle()).accessibilityIdentifier("differentAccount")
+            }
+            .disabled(model.busy)
+        }
+        .disabled(model.busy)
+    }
+
+    /// Nothing gets replaced without this second question.
+    private func startEmpty(_ missing: RocketDataRepo.NotFound) -> some View {
+        FullPage(title: missing.hasOther ? "Use the storage in \(missing.login)?" : "Start with nothing in it?",
+                 text: "Your old apps and chats won't show in Rocket. They aren't deleted.") {
+            BadgeIcon(ic: "storage", needsYou: true)
+        } extra: {
+            EmptyView()
+        } actions: {
+            Button("Go back") { show(false) }.buttonStyle(AccentButtonStyle())
+            Button(missing.hasOther ? "Use it" : "Start empty") { show(false); Task { await model.startWithEmptyStorage() } }
+                .buttonStyle(SecondaryButtonStyle(tint: .bad))
+        }
+    }
+
+    private func show(_ on: Bool) { withAnimation(calm ? nil : .smooth(duration: 0.3)) { confirmEmpty = on } }
+
+    private func again<S: ButtonStyle>(_ style: S, main: Bool) -> some View {
+        Button { Task { await model.afterSignIn() } } label: { if main { working("Try again") } else { Text("Try again") } }
+            .buttonStyle(style).accessibilityIdentifier("tryAgain")
+    }
+
+    @ViewBuilder private func working(_ title: String) -> some View {
+        if model.busy { ProgressView() } else { Text(title) }
     }
 }

@@ -54,7 +54,7 @@ struct AppSheet: View {
                 RKGroup {
                     open("Rules", "note", .rules); RKDivider()
                     open("Skills", "skill", .skills); RKDivider()
-                    open("Helpers", "shield", .helpers); RKDivider()
+                    open("Checks", "shield", .helpers); RKDivider()
                     open("Watch sites", "eye", .watch)
                 }
                 RKGroup {

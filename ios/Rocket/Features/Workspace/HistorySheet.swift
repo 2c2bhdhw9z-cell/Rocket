@@ -7,8 +7,6 @@ struct HistorySheet: View {
     let slug: String
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
     @State private var items: [Checkpoint] = []
     @State private var loading = true
     @State private var problem: String?
@@ -16,51 +14,38 @@ struct HistorySheet: View {
     @State private var confirm: Checkpoint?
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        NavigationStack {
-            Group {
-                if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                else if let problem { Text(problem).tkFont(15).foregroundStyle(Color.need).padding(24) }
-                else if items.isEmpty {
-                    Text("No checkpoints yet. Saves from Chat, Quick Build and the file editor show up here.")
-                        .tkFont(15).foregroundStyle(Color.soft).padding(24)
-                } else {
-                    List {
-                        ForEach(items) { c in
-                            Button { confirm = c } label: {
-                                HStack(alignment: .top, spacing: 12) {
-                                    Image(ic: "history").foregroundStyle(appearance.accentColor)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(c.subject).tkFont(15, weight: .medium).foregroundStyle(t.text)
-                                            .multilineTextAlignment(.leading)
-                                        Text("\(Self.when(c.at)) · \(c.sha.prefix(7))")
-                                            .tkFont(12).foregroundStyle(t.secondary).monospacedDigit()
-                                    }
-                                    Spacer()
-                                    if restoring == c.sha { ProgressView().controlSize(.small) }
-                                }
-                                .padding(.vertical, 4)
+        RKForm {
+            if loading || problem != nil || items.isEmpty {
+                PageNote(text: loading ? nil : problem ?? "Nothing saved yet. Every change Rocket makes to this app shows up here.", problem: problem != nil)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, c in
+                        if i > 0 { RKDivider() }
+                        Button { confirm = c } label: {
+                            HStack(spacing: 8) {
+                                RKRow(icon: "history", title: c.subject, subtitle: Self.when(c.at), accessory: .plain)
+                                if restoring == c.sha { ProgressView().padding(.trailing, 16) }
                             }
-                            .disabled(restoring != nil)
                         }
+                        .disabled(restoring != nil)
                     }
-                    .listStyle(.plain)
                 }
+                .buttonStyle(.plain)
+                .cardSurface()
+                RKFootnote("Tap one to go back to it.")
             }
-            .navigationTitle("History")
-            .navigationBarTitleDisplayMode(.large)
-            .tkSheet()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task { await load() }
-            .confirmationDialog("Go back to this point?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
-                Button("Go back") {
-                    if let c = confirm { Task { await restore(c) } }
-                    confirm = nil
-                }
-                Button("Cancel", role: .cancel) { confirm = nil }
-            } message: {
-                Text("The app's files go back to how they were after this save. It's saved as a new checkpoint, so later work isn't lost and you can go forward again.")
+        }
+        .pageHeader("History")
+        .tkSheet()
+        .task { await load() }
+        .confirmationDialog("Go back to this point?", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
+            Button("Go back") {
+                if let c = confirm { Task { await restore(c) } }
+                confirm = nil
             }
+            Button("Cancel", role: .cancel) { confirm = nil }
+        } message: {
+            Text("The app goes back to how it was then. What you have now stays in History, so you can go forward again.")
         }
     }
 
@@ -92,54 +77,41 @@ struct HistorySheet: View {
     static func when(_ d: Date) -> String { fmt.string(from: d) }
 }
 
-/// Problems recorded in rocket-data, so they can be read and explained without opening logs.
+/// What went wrong in builds and checks, in plain words.
 struct ProblemsSheet: View {
     var slug: String?
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
     @State private var items: [Problem] = []
     @State private var loading = true
     @State private var problem: String?
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        NavigationStack {
-            Group {
-                if loading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                else if let problem { Text(problem).tkFont(15).foregroundStyle(Color.need).padding(24) }
-                else if items.isEmpty {
-                    Text("No problems recorded yet. When a build or a check fails, it shows up here in plain words.")
-                        .tkFont(15).foregroundStyle(Color.soft).padding(24)
-                } else {
-                    List {
-                        ForEach(items) { p in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(p.message).tkFont(15).foregroundStyle(t.text)
-                                HStack(spacing: 8) {
-                                    if let k = p.kind, !k.isEmpty { Text(k).tkFont(12).foregroundStyle(t.secondary) }
-                                    if let s = p.slug, !s.isEmpty { Text(model.project(s)?.name ?? s).tkFont(12).foregroundStyle(t.secondary) }
-                                    Text(HistorySheet.when(p.at)).tkFont(12).foregroundStyle(t.tertiary)
-                                }
-                            }
-                            .padding(.vertical, 4)
+        RKForm {
+            if loading || problem != nil || items.isEmpty {
+                PageNote(text: loading ? nil : problem ?? "No problems. When a build or a check fails, it shows up here in plain words.", problem: problem != nil)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, p in
+                        if i > 0 { RKDivider() }
+                        VStack(alignment: .leading, spacing: 0) {
+                            RKRow(icon: "alert", title: p.message, subtitle: about(p), accessory: .plain)
                         }
                     }
-                    .listStyle(.plain)
                 }
-            }
-            .navigationTitle("Problems")
-            .navigationBarTitleDisplayMode(.large)
-            .tkSheet()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task {
-                loading = true
-                defer { loading = false }
-                do { items = try await model.problems(slug: slug) }
-                catch let e as FriendlyError { problem = e.message }
-                catch { problem = "Rocket couldn't load the problems list." }
+                .cardSurface()
             }
         }
+        .pageHeader("Problems")
+        .tkSheet()
+        .task {
+            defer { loading = false }
+            do { items = try await model.problems(slug: slug) }
+            catch let e as FriendlyError { problem = e.message }
+            catch { problem = "Rocket couldn't load the problems." }
+        }
+    }
+
+    private func about(_ p: Problem) -> String {
+        [slug == nil ? p.slug.flatMap { $0.isEmpty ? nil : model.project($0)?.name ?? $0 } : nil, HistorySheet.when(p.at)].compactMap { $0 }.joined(separator: ", ")
     }
 }

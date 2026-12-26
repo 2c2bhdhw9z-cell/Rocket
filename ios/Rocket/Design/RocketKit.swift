@@ -490,3 +490,101 @@ extension String {
     /// "sentence case" -> "Sentence case".
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
+
+// MARK: Choosing and facts
+
+/// Pick one of a few, each its own row with a tick (inside an RKSection).
+struct RKChoices<Value: Hashable>: View {
+    var options: [(Value, String)]
+    @Binding var selection: Value
+
+    var body: some View {
+        ForEach(options, id: \.0) { value, title in
+            Button { withAnimation(.snappy) { selection = value } } label: {
+                HStack {
+                    Text(title).multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    if value == selection { Image(ic: "check").icon(20) }
+                }
+            }
+            .accessibilityAddTraits(value == selection ? .isSelected : [])
+        }
+    }
+}
+
+/// A name and its value, for reading only.
+struct RKFacts: View {
+    var facts: [(String, String)]
+    init(_ facts: [(String, String?)]) { self.facts = facts.compactMap { f in f.1.map { (f.0, $0) } } }
+
+    var body: some View {
+        RKGroup {
+            ForEach(Array(facts.enumerated()), id: \.offset) { i, f in
+                if i > 0 { RKDivider(inset: 16) }
+                RKRow(title: f.0, value: f.1, accessory: .plain).accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// Working on something, with what it is.
+struct BusyLine: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        HStack(spacing: 12) { ProgressView(); Text(text).tkFont(16).foregroundStyle(Color.soft) }
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// Loading, a problem or nothing yet, in the middle of an empty sheet.
+struct PageNote: View {
+    var text: String?
+    var problem = false
+    var body: some View {
+        Group {
+            if let text {
+                Text(text).tkFont(16).foregroundStyle(problem ? Color.need : Color.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            } else { ProgressView() }
+        }
+        .padding(24).frame(maxWidth: .infinity, minHeight: 260)
+    }
+}
+
+/// A full page with one thing on it: a picture, a title and a line in the middle, and the choices at the bottom.
+struct FullPage<Art: View, Extra: View, Actions: View>: View {
+    var title: String
+    var text: String
+    /// Names the title for tests.
+    var titleID = ""
+    @ViewBuilder var art: () -> Art
+    @ViewBuilder var extra: () -> Extra
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                art().padding(.bottom, 26)
+                Text(title).tkFont(28, weight: .bold).kerning(-0.5).foregroundStyle(Color.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader).accessibilityIdentifier(titleID)
+                Text(text).tkFont(17).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 310).padding(.top, 10)
+                extra().padding(.top, 22)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)
+            .padding(.horizontal, 24).padding(.vertical, 24)
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaBar(edge: .bottom) {
+            VStack(spacing: 10) { actions() }
+                .frame(maxWidth: 560)
+                .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 6)
+        }
+        .tkPage()
+    }
+}

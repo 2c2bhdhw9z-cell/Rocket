@@ -24,62 +24,35 @@ struct SkillSearchView: View {
     }
 
     var body: some View {
-        WithTK { t in
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    if let problem {
-                        Label(problem, ic: "warn").tkFont(14).foregroundStyle(Color.need)
-                            .frame(maxWidth: .infinity, alignment: .leading).card(padding: 14, radius: 18)
-                    } else if searching && hits.isEmpty {
-                        ProgressView().padding(.top, 40)
-                    } else if hits.isEmpty {
-                        Text(searched.isEmpty ? "Type at least two letters to search the skills.sh directory." : "No skills match “\(searched)”.")
-                            .tkFont(15).foregroundStyle(t.secondary).multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity).padding(.top, 40).padding(.horizontal, 24)
-                    } else {
-                        Text(hits.count == 1 ? "1 skill" : "\(hits.count) skills")
-                            .tkFont(13, weight: .medium).foregroundStyle(t.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
-                        ForEach(hits) { h in row(h, t) }
+        RKForm {
+            RKSearch(prompt: "Skill name or topic", text: $query)
+            if let problem {
+                QuietNote(text: problem).padding(.horizontal, 6)
+            } else if hits.isEmpty {
+                PageNote(text: searching ? nil : searched.isEmpty ? "Type at least two letters." : "No skills match “\(searched)”.").frame(height: 200)
+            } else {
+                TKCaps(hits.count == 1 ? "1 skill" : "\(hits.count) skills")
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(hits.enumerated()), id: \.element.id) { i, h in
+                        if i > 0 { RKDivider(inset: 16) }
+                        Button {
+                            dismiss()
+                            Task { await onPick(h) }
+                        } label: { RKRow(title: h.name, subtitle: h.source, value: SkillsDirectory.installsLabel(h.installs)) }
+                            .accessibilityHint("Reads this skill before anything is added")
                     }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 12)
+                .buttonStyle(.plain)
+                .cardSurface()
             }
-            .scrollDismissesKeyboard(.immediately)
-            .tkPage()
         }
-        .navigationTitle("Search skills.sh")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Skill name or topic")
-        .textInputAutocapitalization(.never).autocorrectionDisabled()
+        .pageHeader("Search skills.sh", leading: .back)
         .task(id: query) {
             guard !demo else { return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             await search(query)
         }
-    }
-
-    private func row(_ h: SkillsDirectory.Hit, _ t: TK) -> some View {
-        Button {
-            dismiss()
-            Task { await onPick(h) }
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(h.name).tkFont(16, weight: .semibold).foregroundStyle(t.text).lineLimit(1)
-                    Text(h.source).tkFont(13).foregroundStyle(t.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text(SkillsDirectory.installsLabel(h.installs)).tkFont(13).foregroundStyle(t.secondary).lineLimit(1).fixedSize()
-                Image(ic: "go").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
-            }
-            .contentShape(Rectangle())
-            .card(padding: 14, radius: 18)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Reads this skill before anything is added")
     }
 
     private func search(_ q: String) async {

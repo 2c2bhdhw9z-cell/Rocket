@@ -9,6 +9,8 @@ import RocketCore
 struct ModelSheet: View {
     /// The app this is for, so its thinking level is remembered with it.
     var slug: String?
+    /// A page in Settings (with the AI services under it) instead of a sheet of its own.
+    var inSettings = false
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var showingAll = LaunchOptions.screen == "workspace-models"
@@ -25,14 +27,16 @@ struct ModelSheet: View {
     var body: some View {
         let current = model.settings.builderModel.map(Thinking.base)
         let short = rows(current)
-        RKForm {
+        let page = RKForm {
             if allModels.isEmpty { nothingYet }
             else if showingAll { everything(current: current, short: short) }
             else { mine(current: current, short: short) }
+            if inSettings, !showingAll { services }
         }
-        .pageHeader(showingAll ? "All models" : "AI model", leading: showingAll ? .back : .close, leave: showingAll ? { turn(false) } : nil)
-        .tkSheet()
-        .modifier(SheetSize(tall: showingAll))
+        .pageHeader(showingAll ? "All models" : "AI model", leading: showingAll || inSettings ? .back : .close, leave: showingAll ? { turn(false) } : nil)
+        Group {
+            if inSettings { page } else { page.tkSheet().modifier(SheetSize(tall: showingAll)) }
+        }
         .onAppear(perform: freeze)
         .task {
             if model.buildComputer.models.isEmpty, !model.demo { await model.buildComputer.loadModels(model) }
@@ -93,6 +97,20 @@ struct ModelSheet: View {
                     .accessibilityIdentifier("thinkingPicker")
                 RKFootnote("More thinking takes longer and costs more.")
             }
+        }
+    }
+
+    /// Where the models come from: your key, and any other AI company you've connected.
+    private var services: some View {
+        let more = model.flyCatalog?.yourAIProviders.count ?? 0
+        let ended = model.keyBalance?.warning() != nil
+        let missing = !model.demo && !Keychain.has(.oneproviderKey)
+        return RKGroup {
+            NavigationLink(value: SettingsRoute.aiProviders) {
+                RKRow(icon: "key", title: "AI services", value: missing ? "Needs a key" : ended ? "Needs you" : more > 0 ? "OneProvider and \(more) more" : "OneProvider", valueColor: missing || ended ? .need : nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("aiProvidersRow")
         }
     }
 

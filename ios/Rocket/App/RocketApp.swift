@@ -28,7 +28,7 @@ struct RocketApp: App {
                 .modelContainer(container)
                 .tint(Color.ink)
                 .onAppear { WindowTint.apply(appearance) }
-                .preferredColorScheme(forcedScheme ?? appearance.palette.scheme)
+                .preferredColorScheme(forcedScheme ?? appearance.scheme)
                 .onOpenURL { model.handle(url: $0) }
                 .closesKeyboardEverywhere()
                 .onChange(of: scenePhase) { _, phase in
@@ -71,13 +71,13 @@ struct RootView: View {
                 case .signedInProblem: SignedInProblemView()
                 case .keys: KeysOnboardingView()
                 case .limits: SourceLimitsView()
-                case .ready: MainTabs()
+                case .ready: Shell()
                 }
             }
             .animation(.smooth, value: model.phase)
 
             if let undo = model.pendingUndo {
-                UndoToast(text: undo.text, undo: undo.undo).padding(.bottom, 90)
+                UndoToast(text: undo.text, undo: undo.undo).padding(.bottom, 150)
             }
         }
         .alert(model.problem?.message ?? "", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
@@ -109,62 +109,6 @@ struct RootView: View {
     }
 }
 
-/// The three main places, in the tab bar at the bottom.
-enum MainTab: Hashable { case home, apps }
-
-/// The app once you're signed in: a Liquid Glass tab bar with Home (describe a new app) and Apps (everything
-/// you've made). Connectors open from the message box's + menu and from Settings, whenever you need them.
-/// A project opens on top of its tab, and the tab bar steps aside for it.
-struct MainTabs: View {
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @State private var tab: MainTab = Self.firstTab
-    @State private var homePath = NavigationPath()
-    @State private var appsPath = NavigationPath()
-
-    static var firstTab: MainTab {
-        let s = LaunchOptions.screen ?? ""
-        if s.hasPrefix("apps") { return .apps }
-        return .home
-    }
-
-    var body: some View {
-        @Bindable var model = model
-        TabView(selection: $tab) {
-            Tab("Home", ic: "house", value: MainTab.home) {
-                NavigationStack(path: $homePath) {
-                    HomeView(path: $homePath)
-                        .tkPage()
-                        .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
-                }
-            }
-            Tab("Apps", ic: "grid", value: MainTab.apps) {
-                NavigationStack(path: $appsPath) {
-                    AppsView(path: $appsPath, newApp: { tab = .home })
-                        .tkPage()
-                        .navigationDestination(for: Project.self) { WorkspaceView(project: $0) }
-                }
-            }
-        }
-        .sheet(isPresented: $model.settingsOpen) { SettingsSheet().preferredColorScheme(appearance.palette.scheme) }
-        .sheet(isPresented: $model.connectorsOpen) { ConnectorsSheet().preferredColorScheme(appearance.palette.scheme) }
-        .onChange(of: model.openRequest) { _, slug in
-            // A notification or "Copy to Rocket" asked for a project: open it from Apps.
-            guard let slug, let p = model.projects.projects.first(where: { $0.slug == slug }) else { return }
-            model.openRequest = nil
-            model.settingsOpen = false
-            tab = .apps
-            appsPath = NavigationPath()
-            appsPath.append(p)
-        }
-        .task {
-            await model.loadKeyBalance()
-            await model.dailySpendCheck()
-            await model.refreshE2BCredit()
-        }
-    }
-}
-
 /// UIKit-presented screens (Files picker, share sheet, alerts, menus) follow the window's tint, not
 /// SwiftUI's, so the window gets the primary label colour too; otherwise they fall back to system blue.
 @MainActor
@@ -175,19 +119,4 @@ enum WindowTint {
             for w in scene.windows { w.tintColor = c }
         }
     }
-}
-
-/// How much space at the bottom of a tab's scroll content keeps the last row above the floating bar.
-private struct FloatingBarClearanceKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
-extension EnvironmentValues {
-    var floatingBarClearance: CGFloat {
-        get { self[FloatingBarClearanceKey.self] }
-        set { self[FloatingBarClearanceKey.self] = newValue }
-    }
-}
-
-/// Put at the end of a tab's scroll content.
-struct FloatingBarClearance: View {
-    @Environment(\.floatingBarClearance) private var clearance
-    var body: some View { Color.clear.frame(height: clearance).accessibilityHidden(true) }
 }

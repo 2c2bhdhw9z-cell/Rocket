@@ -6,71 +6,33 @@ struct RepoHelpItem: Identifiable {
     var id: String { error.name + "\(error.status)" }
 }
 
-/// GitHub wouldn't create a repo. Shows GitHub's own words, the one-time fix, and a do-it-yourself fallback.
+/// GitHub wouldn't create a place for an app. Says the one-time fix, with GitHub's own words underneath.
 struct RepoHelpSheet: View {
     let error: GitHubAPI.RepoCreationError
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(ic: "lock")
-                            .font(.system(size: 28)).foregroundStyle(Color.need)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("GitHub said no").font(.title2.bold())
-                            Text("HTTP \(error.status): \(error.githubMessage)")
-                                .font(.footnote.monospaced()).foregroundStyle(Color.soft).textSelection(.enabled)
-                        }
-                    }
-
-                    StepCard(number: 1, title: "Let Rocket see \(error.name)",
-                             text: "On GitHub, open Installed GitHub Apps, tap Configure next to Rocket, make sure \(error.name) is ticked under “Only select repositories”, and tap Save. If GitHub shows “Review request”, accept it too.")
-                    Button { openURL(URL(string: "https://github.com/settings/installations")!) } label: {
-                        Label("Open Installed GitHub Apps", ic: "out")
-                    }.buttonStyle(SecondaryButtonStyle())
-
-                    Button {
-                        dismiss()
-                        Task { await model.retryAfterRepoHelp() }
-                    } label: { Label("Try again", ic: "reload") }
-                        .buttonStyle(AccentButtonStyle())
-                        .padding(.top, 6)
-                }
-                .padding(20)
+        RKForm {
+            Text("GitHub said no to \(error.name). Rocket needs to be let in once.").tkFont(17).foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6)
+            NumberedSteps(steps: [
+                "Open GitHub with the button below and tap Configure next to Rocket.",
+                "Make sure \(error.name) is ticked under “Only select repositories”, then tap Save. If it says “Review request”, accept it too.",
+                "Come back here and tap Try again.",
+            ])
+            .card()
+            Button("Open GitHub") { openURL(URL(string: "https://github.com/settings/installations")!) }.buttonStyle(SecondaryButtonStyle())
+            Button("Try again") {
+                dismiss()
+                Task { await model.retryAfterRepoHelp() }
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Can't create \(error.name)")
-            .tkSheet()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .buttonStyle(AccentButtonStyle())
+            RKFootnote("GitHub's answer: \(error.githubMessage) (\(error.status))").textSelection(.enabled)
         }
-    }
-}
-
-struct StepCard: View {
-    var number: Int
-    var title: String
-    var text: String
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(number)")
-                .font(.subheadline.bold()).foregroundStyle(appearance.onAccent)
-                .frame(width: 28, height: 28)
-                .background(appearance.accentGradient, in: Circle())
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(text).font(.subheadline).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .pageHeader("Let Rocket in")
+        .tkSheet()
+        .fitSheet()
     }
 }
