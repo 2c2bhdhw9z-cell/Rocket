@@ -488,6 +488,7 @@ final class AppModel {
             self.welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
             self.settings = try await repo.settings()
             self.projects = try await repo.projects()
+            self.forgetChatsOfOthers(memory.projects)
             await self.findRepoOwners(api)
             self.hidePending()
             await self.runPendingDeletes(all: true)
@@ -1192,6 +1193,17 @@ final class AppModel {
         put("projects", try? JSONCoding.encoder.encode(projects))
         put("user", user.flatMap { try? JSONCoding.encoder.encode($0) } ?? Data())
         try? ctx.save()
+    }
+
+    /// Another storage can have an app under the same short name: the chats here belong to the one from before, so they go.
+    /// Told apart by when they were made, like the storage itself (RocketDataRepo.find). Every other chat stays.
+    private func forgetChatsOfOthers(_ before: [Project]) {
+        for old in before {
+            guard let now = project(old.slug), abs(now.createdAt.timeIntervalSince(old.createdAt)) >= 1 else { continue }
+            for id in Set([old.slug] + (chatLists[old.slug] ?? []).map(\.id) + [activeChat[old.slug]].compactMap { $0 }) { threads[id] = nil }
+            chatLists[old.slug] = nil
+            activeChat[old.slug] = nil
+        }
     }
 
     /// Chats and running jobs leave this phone: memory first, because changing them schedules a save.
