@@ -217,6 +217,7 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
         XCTAssertTrue(card.isHittable)
+    }
 
     /// The colour at a place in the picture, from 0 to 1 across and down.
     private func colour(_ picture: UIImage, _ u: Double, _ v: Double) -> [UInt8] {
