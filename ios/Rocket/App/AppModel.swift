@@ -473,7 +473,7 @@ final class AppModel {
             let before = self.user ?? self.accountBefore
             self.accountBefore = nil
             // Signed in as someone else: nothing of the account before stays on screen.
-            if let before, before.id != me.id { self.leaveAccount(); self.pendingDeletes = []; self.settings = Settings() }
+            if let before, before.id != me.id { self.leaveAccount(); self.forgetUnsaved(); self.settings = Settings() }
             let same = before?.id == me.id
             let memory = RocketDataRepo.Memory(place: StoragePlace.load(me.login), projects: same ? self.projects.projects : [],
                                                hadOne: same && self.settings.sourceLimitsConfirmed)
@@ -482,6 +482,7 @@ final class AppModel {
             self.saveCache()
             self.tokenPermissions = try? await api.permissions(kind: self.token?.resolvedKind ?? "app")
             let (repo, place, result) = try await RocketDataRepo.open(api: api, login: me.login, memory: memory, startOver: startOver)
+            if let was = memory.place, was.id != place.id { self.forgetUnsaved() }
             place.save(me.login)
             self.storage = place
             self.welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
@@ -536,6 +537,7 @@ final class AppModel {
             guard let r = try await api.repo(owner: owner, name: RocketDataRepo.name) else {
                 throw FriendlyError("Rocket can't open the storage in “\(owner)” any more.")
             }
+            if (storage ?? StoragePlace.load(login))?.id != r.id { forgetUnsaved() }
             StoragePlace(id: r.id, owner: r.owner).save(login)
         } catch {
             signedInProblem = SignInFinish.friendly(error)
@@ -546,8 +548,14 @@ final class AppModel {
 
     /// The owner chose to go on with an empty storage in their own account. The old one, wherever it is, isn't touched.
     func startWithEmptyStorage() async {
-        namesUnsaved = [:]; namesBehind = [:]
+        forgetUnsaved()
         await afterSignIn(startOver: true)
+    }
+
+    /// Deletions and names still waiting to be saved were for the storage before: they never touch an app of the same name in another one.
+    private func forgetUnsaved() {
+        pendingDeletes = []
+        namesUnsaved = [:]; namesBehind = [:]
     }
 
     /// After the owner fixed the GitHub App or made the repo by hand.
@@ -694,16 +702,22 @@ final class AppModel {
         guard !demo, let repo = dataRepo else { return }
         Task {
             do {
-                projects = try await repo.updateProjects(message) { idx in
+                take(try await repo.updateProjects(message) { idx in
                     if let i = idx.projects.firstIndex(where: { $0.slug == slug }) {
                         change(&idx.projects[i])
                         idx.projects[i].updatedAt = Date()
                     }
-                }
-                hidePending()
-                saveCache()
+                }, from: repo)
             } catch { show(error) }
         }
+    }
+
+    /// The list as GitHub has it after a change, unless someone else signed in or the storage changed meanwhile.
+    func take(_ saved: ProjectsIndex, from repo: RocketDataRepo) {
+        guard repo.owner == storageOwner else { return }
+        projects = saved
+        hidePending()
+        saveCache()
     }
 
     func togglePin(_ p: Project) { mutateProject(p.slug, "rocket: pin \(p.slug)") { $0.pinned.toggle() } }

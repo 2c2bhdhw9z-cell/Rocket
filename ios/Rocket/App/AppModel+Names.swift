@@ -139,11 +139,9 @@ extension AppModel {
         saving("app " + slug, slug, was: was) { [weak self] was in
             guard let self, self.project(slug) != nil else { return }
             // Checked again on the newest list: a rename from anywhere else wins.
-            self.projects = try await repo.updateProjects("rocket: name \(slug)") { idx in
+            self.take(try await repo.updateProjects("rocket: name \(slug)") { idx in
                 if let j = idx.projects.firstIndex(where: { $0.slug == slug }) { idx.projects[j].takeName(name, instead: was, settled: settled) }
-            }
-            self.hidePending()
-            self.saveCache()
+            }, from: repo)
         }
     }
 
