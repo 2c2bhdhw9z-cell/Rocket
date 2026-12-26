@@ -19,7 +19,7 @@ struct StepRows: View {
             if hidden > 0 {
                 Button { withAnimation(.snappy) { showAll = true } } label: {
                     HStack(spacing: 10) {
-                        StepIcon(name: "ellipsis", t: t)
+                        StepIcon(name: "more", t: t)
                         Text("\(hidden) earlier \(hidden == 1 ? "step" : "steps")").tkFont(14, weight: .medium).foregroundStyle(t.secondary)
                         Spacer(minLength: 0)
                     }
@@ -44,7 +44,7 @@ struct StepBox: View {
         let t = TK(scheme: scheme, appearance: appearance)
         ScrollView {
             StepRows(items: items)
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
@@ -52,8 +52,8 @@ struct StepBox: View {
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollBounceBehavior(.basedOnSize)
         .frame(height: min(max(height, 1), maxHeight))
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(t.text.opacity(t.dark ? 0.05 : 0.035)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
     }
 }
 
@@ -68,7 +68,7 @@ struct StepRow: View {
         let t = TK(scheme: scheme, appearance: appearance)
         switch step.kind {
         case "thought":
-            Text(MessageRow.rich(step.text ?? "")).italic().tkFont(14).lineSpacing(2).foregroundStyle(t.secondary)
+            Text(MessageRow.rich(step.text ?? "")).tkFont(15).lineSpacing(2).foregroundStyle(t.secondary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Thought: \(step.text ?? "")")
@@ -79,16 +79,16 @@ struct StepRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     HStack(spacing: 10) {
-                        StepIcon(name: step.ok == false ? "exclamationmark.triangle" : v.icon, t: t)
+                        StepIcon(name: step.ok == false ? "warn" : v.icon, t: t)
                         Text(v.verb).tkFont(15, weight: .medium).foregroundStyle(t.text.opacity(0.85)).layoutPriority(1)
                         if let target = step.target, !target.isEmpty, StepLines.showsTarget(tool: name) {
-                            Text(target).tkFont(13, design: .monospaced).foregroundStyle(t.secondary)
+                            Text(target).tkFont(14).foregroundStyle(t.secondary)
                                 .lineLimit(1).truncationMode(.middle)
                         }
                         if step.ok == false { Text("didn't work").tkFont(13).foregroundStyle(t.secondary).layoutPriority(1) }
                         Spacer(minLength: 0)
                         if opens {
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
+                            Image(ic: "go").icon(14).foregroundStyle(t.tertiary)
                                 .rotationEffect(.degrees(open ? 90 : 0))
                         }
                     }
@@ -129,14 +129,13 @@ struct StepDetail: View {
 
     private func block(_ text: String, title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).tkFont(11, weight: .semibold).foregroundStyle(t.tertiary)
+            Text(title).tkFont(13).foregroundStyle(t.tertiary)
             // Wrapped, all of it: the step list itself scrolls.
             Text(text).font(.system(size: 12, design: .monospaced)).foregroundStyle(t.text.opacity(0.85))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(t.dark ? 0.35 : 0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.ink.opacity(0.06)))
         }
     }
 }
@@ -145,45 +144,7 @@ struct StepIcon: View {
     let name: String
     let t: TK
     var body: some View {
-        Image(systemName: name).font(.system(size: 13, weight: .medium)).foregroundStyle(t.secondary)
+        Image(ic: name).icon(18).foregroundStyle(t.secondary)
             .frame(width: 22, height: 22)
-    }
-}
-
-/// Above a finished reply: "Worked for 1m 12s ›", which opens what it thought and did.
-struct WorkedRow: View {
-    let steps: [ChatStep]
-    let workedMs: Int?
-    @State private var open = false
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        let title = workedMs.map { "Worked for \(StepLines.duration(Int(($0 + 500) / 1000)))" } ?? "Steps"
-        VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation(.snappy) { open.toggle() } } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(title).tkFont(14, weight: .medium).foregroundStyle(t.secondary)
-                        if !steps.isEmpty {
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
-                                .rotationEffect(.degrees(open ? 90 : 0))
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    if let s = StepLines.summary(steps) { Text(s).tkFont(12).foregroundStyle(t.tertiary).lineLimit(1) }
-                }
-                .frame(minHeight: 30)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(steps.isEmpty)
-            .accessibilityLabel(steps.isEmpty ? title : open ? "\(title). Hide the steps" : "\(title). Show the steps")
-            if open {
-                StepBox(items: steps.enumerated().map { StepRows.Item(id: "\($0.offset)", step: $0.element) }, maxHeight: 440)
-                    .transition(.opacity)
-            }
-        }
     }
 }

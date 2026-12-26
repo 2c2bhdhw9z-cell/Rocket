@@ -95,7 +95,7 @@ extension AppModel {
             f.items.append(final)
         }
         try await buildComputer.applyIntegrations(integrations)
-        if bcReady, let login = user?.login { _ = try? await buildComputer.call("POST", "/data/open", ["owner": login]) }
+        if bcReady { try? await buildComputer.openStorage(self) }
     }
 
     func setIntegration(_ id: String, project slug: String, on: Bool) async {
@@ -110,7 +110,7 @@ extension AppModel {
                 if let j = f.items.firstIndex(where: { $0.id == id }) { f.items[j].projects = projects }
             }
             try await buildComputer.applyIntegrations(integrations)
-            if bcReady, let login = user?.login { _ = try? await buildComputer.call("POST", "/data/open", ["owner": login]) }
+            if bcReady { try? await buildComputer.openStorage(self) }
         } catch { show(error) }
     }
 
@@ -121,7 +121,7 @@ extension AppModel {
         do {
             integrations = try await repo.updateIntegrations("rocket: remove \(name)") { $0.items.removeAll { $0.id == id } }
             try await buildComputer.applyIntegrations(integrations)
-            if bcReady, let login = user?.login { _ = try? await buildComputer.call("POST", "/data/open", ["owner": login]) }
+            if bcReady { try? await buildComputer.openStorage(self) }
         } catch { show(error) }
     }
 
@@ -201,21 +201,21 @@ extension AppModel {
     /// The build computer has git only (rule 50), so the phone reads and uploads Canvas release files for it,
     /// and only for a project you opened (its own repo and the "canvas" release).
     private func canvasFileForBuildComputer(_ r: PhoneRequest) async {
-        guard let api, let login = user?.login, r.input["owner"] == login,
-              let repo = r.input["repo"], projects.projects.contains(where: { $0.repo == repo }) else {
+        guard let api, let repo = r.input["repo"], let p = projects.projects.first(where: { $0.repo == repo }),
+              let owner = repoOwner(p), r.input["owner"] == owner else {
             answerPhone(r, ok: false, result: nil, error: "That isn't one of your Rocket projects.", files: nil); return
         }
         do {
             if r.tool == "canvas_file_get" {
                 guard let ref = r.input["assetRef"], ref.allSatisfy(\.isNumber) else { throw FriendlyError("That isn't a Canvas file.") }
-                let rel = try await api.canvasRelease(owner: login, repo: repo)
+                let rel = try await api.canvasRelease(owner: owner, repo: repo)
                 guard (rel.assets ?? []).contains(where: { String($0.id) == ref }) else { throw FriendlyError("That file isn't on this project's Canvas.") }
-                let data = try await api.downloadAsset(owner: login, repo: repo, id: ref)
+                let data = try await api.downloadAsset(owner: owner, repo: repo, id: ref)
                 guard data.count <= 3_500_000 else { throw FriendlyError("That file is over 3.5 MB, too big to send to the build computer.") }
                 answerPhone(r, ok: true, result: nil, error: nil, files: [["name": ref, "b64": data.base64EncodedString()]])
             } else {
                 guard let name = r.input["name"], let b64 = r.input["b64"], let data = Data(base64Encoded: b64) else { throw FriendlyError("The file didn't arrive.") }
-                let rel = try await api.canvasRelease(owner: login, repo: repo)
+                let rel = try await api.canvasRelease(owner: owner, repo: repo)
                 let safe = name.replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: "/", with: "-")
                 let asset = try await api.uploadAsset(release: rel, name: "\(UUID().uuidString.prefix(8))-\(safe)", data: data, contentType: "application/octet-stream")
                 answerPhone(r, ok: true, result: "{\"assetRef\":\"\(asset.id)\",\"size\":\(data.count)}", error: nil, files: nil)

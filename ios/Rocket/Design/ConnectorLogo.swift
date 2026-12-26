@@ -35,7 +35,7 @@ struct ConnectorLogo: View {
                     .padding(size * 0.2)
             } else {
                 Text(String(self.name.prefix(1)).uppercased())
-                    .font(.system(size: size * 0.42, weight: .semibold, design: .rounded))
+                    .font(.system(size: size * 0.42, weight: .semibold))
                     .foregroundStyle(t.text)
             }
         }

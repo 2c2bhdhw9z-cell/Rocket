@@ -1,166 +1,378 @@
 import SwiftUI
+import UIKit
 import RocketCore
 
-// Rocket's shared look (docs/DESIGN.md): black page, grey grouped cards with a hairline edge, glass circles and
-// pills at the top, solid capsule buttons, plain outline icons.
+// The pieces every screen is made of (docs/DESIGN.md): groups and rows, forms, the state ring, app tiles, empty states.
 
-/// The pink of the app icon's play button: the lit tile in empty states.
-enum Brand {
-    static let pink = Color(red: 1.0, green: 0.40, blue: 0.60)
+// MARK: State
+
+/// How something is doing. A small ring everywhere: full and ticked when done, turning while it works, amber when a
+/// question is open, dotted when it hasn't started, red when it didn't work.
+enum Pulse: Equatable {
+    case done, busy, need, next, failed
+
+    var color: Color {
+        switch self {
+        case .done: return .good
+        case .need: return .need
+        case .failed: return .bad
+        case .busy, .next: return .soft
+        }
+    }
 }
 
-/// Rocket's logo: a pink rocket climbing out of a dotted flight path (the same dotted path as on the app
-/// icon), with a soft glow. Drawn in code on a 100 × 100 grid, so it's sharp at any size. With `animated`
-/// it hovers gently along its path and the trail shimmers (still when Reduce Motion is on).
-struct RocketMark: View {
-    var size: CGFloat = 64
-    var animated = false
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+struct PulseRing: View {
+    var pulse: Pulse
+    var size: CGFloat = 15
+    @Environment(\.accessibilityReduceMotion) private var calm
 
     var body: some View {
-        Group {
-            if animated && !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
-                    drawing(t: tl.date.timeIntervalSinceReferenceDate)
+        let w = size * 0.115
+        ZStack {
+            switch pulse {
+            case .done:
+                Circle().inset(by: w / 2).stroke(lineWidth: w)
+                Tick().stroke(style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round)).padding(size * 0.29)
+            case .busy:
+                Circle().inset(by: w / 2).stroke(lineWidth: w).opacity(0.3)
+                TimelineView(.animation(minimumInterval: 1 / 60, paused: calm)) { t in
+                    let turn = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
+                    Circle().frame(width: size * 0.23, height: size * 0.23)
+                        .offset(y: -(size - w) / 2)
+                        .rotationEffect(.degrees(calm ? 40 : turn * 360))
                 }
-            } else {
-                drawing(t: nil)
+            case .need:
+                Circle().inset(by: w / 2).stroke(lineWidth: w).opacity(0.3)
+                Circle().inset(by: w / 2).trim(from: 0, to: 0.7).stroke(style: StrokeStyle(lineWidth: w, lineCap: .round)).rotationEffect(.degrees(-90))
+            case .next:
+                Circle().inset(by: w / 2).stroke(style: StrokeStyle(lineWidth: w, lineCap: .round, dash: [size * 0.09, size * 0.155])).opacity(0.6)
+            case .failed:
+                Circle().inset(by: w / 2).stroke(lineWidth: w)
+                Capsule().frame(width: w, height: size * 0.28).offset(y: -size * 0.07)
+                Circle().frame(width: w * 1.15, height: w * 1.15).offset(y: size * 0.2)
             }
         }
+        .foregroundStyle(pulse.color)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
-
-    private func drawing(t: Double?) -> some View {
-        let dark = scheme == .dark
-        return Canvas { ctx, sz in RocketMarkArt.draw(&ctx, size: sz, dark: dark, t: t) }
-    }
 }
 
-/// The logo's shapes and colours (checked as a picture before going in: docs/rocket-logo.png).
-private enum RocketMarkArt {
-    static let nose = Color(red: 1.0, green: 0.608, blue: 0.753)      // #FF9BC0
-    static let tail = Color(red: 0.941, green: 0.271, blue: 0.498)    // #F0457F
-    static let finTop = Color(red: 0.761, green: 0.204, blue: 0.443)  // #C23471
-    static let finEnd = Color(red: 0.557, green: 0.137, blue: 0.345)  // #8E2358
-    static let nozzle = Color(red: 0.431, green: 0.114, blue: 0.278)  // #6E1D47
-    static let glow = Color(red: 1.0, green: 0.31, blue: 0.545)       // #FF4F8B
-    static let shade = Color(red: 60 / 255, green: 0, blue: 30 / 255)
-
-    static func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
-
-    /// The rocket in its own units: nose up, centre at (0, 0), window cut out.
-    static var body: Path {
-        var p = Path()
-        p.move(to: pt(0, -28))
-        p.addCurve(to: pt(11, -3), control1: pt(7, -24), control2: pt(11, -14))
-        p.addLine(to: pt(11, 13))
-        p.addCurve(to: pt(5.5, 19.5), control1: pt(11, 17), control2: pt(8.5, 19.5))
-        p.addLine(to: pt(-5.5, 19.5))
-        p.addCurve(to: pt(-11, 13), control1: pt(-8.5, 19.5), control2: pt(-11, 17))
-        p.addLine(to: pt(-11, -3))
-        p.addCurve(to: pt(0, -28), control1: pt(-11, -14), control2: pt(-7, -24))
-        p.closeSubpath()
-        p.addEllipse(in: circle(0, -7, 4.9))
-        return p
-    }
-
-    static func fin(_ s: CGFloat) -> Path {
-        var p = Path()
-        p.move(to: pt(10.6 * s, 1))
-        p.addCurve(to: pt(20 * s, 16), control1: pt(15.5 * s, 4), control2: pt(20 * s, 9))
-        p.addLine(to: pt(20 * s, 22.5))
-        p.addCurve(to: pt(17 * s, 23.8), control1: pt(20 * s, 24.3), control2: pt(18.3 * s, 24.8))
-        p.addLine(to: pt(10.6 * s, 18.6))
-        p.closeSubpath()
-        return p
-    }
-
-    static var nozzlePath: Path {
-        var p = Path()
-        p.move(to: pt(-5.2, 19)); p.addLine(to: pt(5.2, 19)); p.addLine(to: pt(6.6, 24.2)); p.addLine(to: pt(-6.6, 24.2))
-        p.closeSubpath()
-        return p
-    }
-
-    static var ring: Path {
-        var p = Path()
-        p.addEllipse(in: circle(0, -7, 6.4))
-        p.addEllipse(in: circle(0, -7, 4.9))
-        return p
-    }
-
-    static func circle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> CGRect { CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r) }
-
-    static func draw(_ ctx: inout GraphicsContext, size: CGSize, dark: Bool, t: Double?) {
-        var c = ctx
-        let unit = min(size.width, size.height) / 100
-        c.translateBy(x: (size.width - 100 * unit) / 2, y: (size.height - 100 * unit) / 2)
-        c.scaleBy(x: unit, y: unit)
-
-        let angle = CGFloat.pi / 4
-        var hover: CGFloat = 0
-        if let t { hover = CGFloat(sin(t * 2 * Double.pi / 3.2) * 1.4) }
-        let cx: CGFloat = 58 + hover * sin(angle)
-        let cy: CGFloat = 40 - hover * cos(angle)
-        let k: CGFloat = 0.92
-        let place = CGAffineTransform(translationX: cx, y: cy).rotated(by: angle).scaledBy(x: k, y: k)
-        func T(_ p: CGPoint) -> CGPoint { p.applying(place) }
-
-        // Glow: a soft pink haze behind the rocket.
-        let a: Double = dark ? 0.30 : 0.16
-        let haze = Gradient(stops: [
-            .init(color: glow.opacity(a), location: 0), .init(color: glow.opacity(a * 0.78), location: 0.25),
-            .init(color: glow.opacity(a * 0.37), location: 0.5), .init(color: glow.opacity(a * 0.1), location: 0.75),
-            .init(color: glow.opacity(0), location: 1),
-        ])
-        c.fill(Path(ellipseIn: circle(cx, cy, 48)), with: .radialGradient(haze, center: pt(cx, cy), startRadius: 0, endRadius: 48))
-
-        // The dotted flight path, curving up into the rocket.
-        let p0 = T(pt(0, 32)), p1 = T(pt(0, 52)), p2 = pt(7, 74)
-        let dot = dark ? Color.white : Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
-        for i in 0..<7 {
-            let u = CGFloat(i) / 6, m = 1 - u
-            let w0: CGFloat = m * m, w1: CGFloat = 2 * m * u, w2: CGFloat = u * u
-            let x: CGFloat = w0 * p0.x + w1 * p1.x + w2 * p2.x
-            let y: CGFloat = w0 * p0.y + w1 * p1.y + w2 * p2.y
-            var shimmer: Double = 1
-            if let t {
-                let phase: Double = t / 1.8 - Double(i) * 0.18
-                shimmer = 0.75 + 0.25 * cos(2 * Double.pi * phase)
-            }
-            let fade: Double = 0.95 - Double(i) * 0.13
-            c.fill(Path(ellipseIn: circle(x, y, 2.1)), with: .color(dot.opacity(fade * shimmer)))
+/// The tick inside a finished ring, as a shape in a unit box.
+private struct Tick: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.minX, y: r.minY + r.height * 0.55))
+            p.addLine(to: CGPoint(x: r.minX + r.width * 0.37, y: r.minY + r.height * 0.9))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + r.height * 0.14))
         }
-
-        // The rocket, drawn in its own units.
-        var r = c
-        r.concatenate(place)
-        let finShade = GraphicsContext.Shading.linearGradient(Gradient(colors: [finTop, finEnd]), startPoint: pt(0, 0), endPoint: pt(0, 24))
-        r.fill(fin(-1), with: finShade)
-        r.fill(fin(1), with: finShade)
-        r.fill(nozzlePath, with: .color(nozzle))
-        let eo = FillStyle(eoFill: true)
-        r.fill(body, with: .linearGradient(Gradient(colors: [nose, tail]), startPoint: pt(0, -28), endPoint: pt(0, 19.5)), style: eo)
-        var right = r
-        right.clip(to: Path(CGRect(x: 0, y: -40, width: 40, height: 80)))
-        right.fill(body, with: .color(shade.opacity(0.16)), style: eo)
-        r.fill(ring, with: .color(.white.opacity(0.9)), style: eo)
     }
 }
 
-/// Your GitHub picture in a circle (a plain person glyph until it loads, or with no picture).
+/// One quiet line over a reply: what it was about and how it's doing. "Player stats · Done".
+struct StatusLine: View {
+    var ic: String
+    var title: String
+    var word: String
+    var pulse: Pulse
+    /// Shows a small arrow that turns when the line is open.
+    var open: Bool? = nil
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(ic: ic).icon(17)
+            PulseRing(pulse: pulse)
+            Text(title).lineLimit(1).monospacedDigit()
+            Text("·")
+            Text(word).foregroundStyle(pulse.color).fixedSize()
+            if let open { Image(ic: "go").icon(13).rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(Color.faint) }
+        }
+        .tkFont(14.5).foregroundStyle(Color.soft)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(word)")
+    }
+}
+
+// MARK: Groups and rows
+
+/// A rounded group of rows.
+struct RKGroup<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) { content() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardSurface()
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+/// One row: an icon (or a logo), the title with an optional line under it, a value and an arrow.
+struct RKRow: View {
+    var icon: String? = nil
+    /// A logo from the assets, used instead of `icon`.
+    var logo: String? = nil
+    var title: String
+    var subtitle: String? = nil
+    var value: String? = nil
+    var valueColor: Color? = nil
+    var titleColor: Color? = nil
+    enum Accessory { case chevron, external, plain, check }
+    var accessory: Accessory = .chevron
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if let logo {
+                Image(logo).renderingMode(.template).resizable().scaledToFit()
+                    .frame(width: 20, height: 20).foregroundStyle(Color.soft).frame(width: 24)
+            } else if let icon {
+                Image(ic: icon).icon(24).foregroundStyle(titleColor ?? .soft)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).tkFont(17).foregroundStyle(titleColor ?? .ink).lineLimit(2)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle).tkFont(14.5).foregroundStyle(Color.soft).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            if let value, !value.isEmpty {
+                Text(value).tkFont(15.5).foregroundStyle(valueColor ?? .soft).lineLimit(1).monospacedDigit()
+            }
+            switch accessory {
+            case .chevron: Image(ic: "go").icon(16).foregroundStyle(Color.faint).padding(.leading, -8)
+            case .external: Image(ic: "out").icon(17).foregroundStyle(Color.faint).padding(.leading, -8)
+            case .check: Image(ic: "check").icon(20).foregroundStyle(Color.ink)
+            case .plain: EmptyView()
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .frame(minHeight: 54)
+        .contentShape(Rectangle())
+    }
+}
+
+/// The hairline between rows, starting under the words.
+struct RKDivider: View {
+    var inset: CGFloat = 54
+    var body: some View { Rectangle().fill(Color.line).frame(height: 0.5).padding(.leading, inset) }
+}
+
+/// A quiet line under a group.
+struct RKFootnote: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).tkFont(14).foregroundStyle(Color.soft)
+            .padding(.horizontal, 8)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A quiet name over a group.
+struct TKCaps: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).tkFont(15).foregroundStyle(Color.soft)
+            .padding(.leading, 8).padding(.top, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A warning is one quiet line where it matters, never a banner.
+struct QuietNote: View {
+    var text: String
+    var ic = "alert"
+    var color: Color = .need
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            Image(ic: ic).font(.system(size: 15)).foregroundStyle(color)
+            Text(text).tkFont(14.5).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Forms
+
+/// A page of sections that scrolls: what sheets and settings pages are built from.
+struct RKForm<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) { content() }
+                .frame(maxWidth: 640).frame(maxWidth: .infinity)
+                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 30)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+/// Rows in one rounded group, with a name above and a quiet line below. Every view inside is a row.
+struct RKSection<Content: View, Header: View, Footer: View>: View {
+    @ViewBuilder var content: () -> Content
+    @ViewBuilder var header: () -> Header
+    @ViewBuilder var footer: () -> Footer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            header().tkFont(15).foregroundStyle(Color.soft).padding(.horizontal, 8).padding(.top, 6)
+            RKGroup {
+                Group(subviews: content()) { rows in
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                        if i > 0 { RKDivider(inset: 16) }
+                        row.padding(.horizontal, 16).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                    }
+                }
+            }
+            footer().tkFont(14).foregroundStyle(Color.soft).padding(.horizontal, 8).fixedSize(horizontal: false, vertical: true)
+        }
+        .tkFont(17).foregroundStyle(Color.ink)
+        .buttonStyle(RowButton())
+        .labelStyle(RowLabel())
+        .labeledContentStyle(RowLabeled())
+        .toggleStyle(RowToggle())
+        .textFieldStyle(.plain)
+    }
+}
+
+extension RKSection where Header == EmptyView, Footer == EmptyView {
+    init(@ViewBuilder content: @escaping () -> Content) { self.init(content: content, header: { EmptyView() }, footer: { EmptyView() }) }
+}
+extension RKSection where Footer == EmptyView {
+    init(@ViewBuilder content: @escaping () -> Content, @ViewBuilder header: @escaping () -> Header) { self.init(content: content, header: header, footer: { EmptyView() }) }
+}
+extension RKSection where Header == EmptyView {
+    init(@ViewBuilder content: @escaping () -> Content, @ViewBuilder footer: @escaping () -> Footer) { self.init(content: content, header: { EmptyView() }, footer: footer) }
+}
+extension RKSection where Header == Text, Footer == EmptyView {
+    init(_ title: String, @ViewBuilder content: @escaping () -> Content) { self.init(content: content, header: { Text(title) }, footer: { EmptyView() }) }
+}
+
+/// A row you tap: the whole width answers. Red when it deletes.
+struct RowButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(configuration.role == .destructive ? Color.bad : Color.ink)
+            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+    }
+}
+
+private struct RowLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 14) {
+            configuration.icon.font(.system(size: 18)).foregroundStyle(Color.soft).frame(width: 24)
+            configuration.title
+        }
+    }
+}
+
+private struct RowLabeled: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer(minLength: 12)
+            configuration.content.foregroundStyle(Color.soft).multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+/// The system switch, green when on.
+struct RowToggle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).tint(Color.good)
+    }
+}
+
+/// Two to six choices side by side; the picked one is lifted.
+struct RKSegments<Value: Hashable>: View {
+    var options: [(Value, String)]
+    @Binding var selection: Value
+    @Environment(\.rkOnSheet) private var onSheet
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.0) { value, title in
+                let on = value == selection
+                Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selection = value } } label: {
+                    Text(title).tkFont(15, weight: .medium).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(on ? Color.ink : Color.soft)
+                        .padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background { if on { Capsule().fill(onSheet ? Color.ink.opacity(0.13) : Color.raised).matchedGeometryEffect(id: "on", in: ns) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(onSheet ? Color.sheetCard : Color.card, in: Capsule())
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+/// A search field in a soft capsule.
+struct RKSearch: View {
+    var prompt: String
+    @Binding var text: String
+    @Environment(\.rkOnSheet) private var onSheet
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(ic: "search").icon(20).foregroundStyle(Color.faint)
+            TextField(prompt, text: $text).tkFont(16).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(ic: "close").icon(16).foregroundStyle(Color.faint).frame(width: 32, height: 40).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear")
+            }
+        }
+        .padding(.leading, 16).padding(.trailing, 8).frame(minHeight: 48)
+        .background(onSheet ? Color.sheetCard : Color.card, in: Capsule())
+    }
+}
+
+// MARK: Apps and people
+
+/// An app's small tile: its first letter.
+struct AppThumb: View {
+    var project: Project
+    var size: CGFloat = 32
+
+    var body: some View {
+        Text(String(project.name.prefix(1)).uppercased())
+            .font(.system(size: size * 0.47, weight: .semibold))
+            .foregroundStyle(Color.ink)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.31, style: .continuous).fill(Color.raised))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.31, style: .continuous).strokeBorder(Color.ink.opacity(0.1), lineWidth: 0.5))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Your GitHub picture in a circle; your first letter until it loads.
 struct AvatarImage: View {
     var user: GitHubUser?
     var size: CGFloat = 40
 
     var body: some View {
         ZStack {
-            Circle().fill(Color.primary.opacity(0.1))
-            Image(systemName: "person.fill")
-                .font(.system(size: size * 0.42, weight: .medium))
-                .foregroundStyle(.secondary)
+            Circle().fill(Color.ink.opacity(0.08))
+            if let first = (user?.name ?? user?.login)?.first {
+                Text(String(first).uppercased()).font(.system(size: size * 0.43, weight: .semibold)).foregroundStyle(Color.ink)
+            } else {
+                Image(ic: "person").icon(size * 0.6).foregroundStyle(Color.soft)
+            }
             if let s = user?.avatarUrl, let url = URL(string: s) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() }
@@ -169,296 +381,210 @@ struct AvatarImage: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+        .overlay(Circle().strokeBorder(Color.ink.opacity(0.14), lineWidth: 0.5))
         .accessibilityHidden(true)
     }
 }
 
-/// Top-left on every main tab: your picture in a glass circle. Tap it for Settings.
-struct AvatarButton: View {
-    @Environment(AppModel.self) private var model
-
+/// Rocket's app icon, for the few screens that say who's talking (sign in, the first steps).
+struct RocketBadge: View {
+    var size: CGFloat = 92
     var body: some View {
-        Button { model.settingsOpen = true } label: {
-            AvatarImage(user: model.user, size: 38)
-                .frame(width: 46, height: 46)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .rocketGlass(Circle())
-        .accessibilityLabel("Settings")
-        .accessibilityIdentifier("settingsButton")
+        Image("RocketBadge").resizable().scaledToFill()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5))
+            .accessibilityHidden(true)
     }
 }
 
-/// The top of a main tab: your picture on the left, the tab's own buttons on the right, and its large title.
-struct TabTopBar<Trailing: View>: View {
-    var title: String?
-    var trailing: () -> Trailing
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
+// MARK: Empty and full-page states
 
-    init(title: String? = nil, @ViewBuilder trailing: @escaping () -> Trailing) {
-        self.title = title
-        self.trailing = trailing
-    }
-
+/// An icon in a soft square; an amber dot says something needs you.
+struct BadgeIcon: View {
+    var ic: String
+    var needsYou = false
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                AvatarButton()
-                Spacer(minLength: 0)
-                trailing()
+        Image(ic: ic).icon(40).foregroundStyle(Color.ink)
+            .frame(width: 84, height: 84)
+            .cardSurface(radius: 28)
+            .overlay(alignment: .topTrailing) {
+                if needsYou { Circle().fill(Color.need).frame(width: 12, height: 12).padding(4).background(Circle().fill(Color.ground)).offset(x: 5, y: -5) }
             }
-            if let title {
-                Text(title).tkFont(34, weight: .bold).foregroundStyle(t.text)
-                    .padding(.leading, 4)
-                    .accessibilityAddTraits(.isHeader)
-            }
-        }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+            .accessibilityHidden(true)
     }
 }
 
-extension TabTopBar where Trailing == EmptyView {
-    init(title: String? = nil) { self.init(title: title) { EmptyView() } }
-}
-
-extension View {
-    /// Pins a tab's top bar above its scroll view; the content fades softly under it.
-    func tabHeader<H: View>(_ header: H) -> some View {
-        self
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .safeAreaBar(edge: .top, spacing: 0) { header }
-            .toolbar(.hidden, for: .navigationBar)
-    }
-}
-
-/// Whether grouped cards sit on a sheet (Settings) or on the black page (Connectors), so they pick the right grey.
-private struct OnSheetKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    var rkOnSheet: Bool {
-        get { self[OnSheetKey.self] }
-        set { self[OnSheetKey.self] = newValue }
-    }
-}
-
-/// A rounded group of rows (Settings, Connectors).
-struct RKGroup<Content: View>: View {
-    @ViewBuilder var content: () -> Content
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.rkOnSheet) private var onSheet
-
-    var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        VStack(spacing: 0) { content() }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(onSheet ? t.raised : t.surface))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
-    }
-}
-
-/// One row: an outline icon (or a logo), the title with an optional line under it, a value and a chevron.
-struct RKRow: View {
-    var icon: String? = nil
-    /// A logo from the asset catalogue (drawn in the text colour), used instead of `icon`.
-    var logo: String? = nil
-    var title: String
-    var subtitle: String? = nil
-    var value: String? = nil
-    var valueColor: Color? = nil
-    var titleColor: Color? = nil
-    enum Accessory { case chevron, external, plain }
-    var accessory: Accessory = .chevron
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        HStack(spacing: 14) {
-            if let logo {
-                Image(logo).renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: 20, height: 20).foregroundStyle(t.text).frame(width: 26)
-            } else if let icon {
-                Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundStyle(titleColor ?? t.text)
-                    .frame(width: 26)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).tkFont(17).foregroundStyle(titleColor ?? t.text).lineLimit(1)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).tkFont(13).foregroundStyle(t.secondary).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 8)
-            if let value, !value.isEmpty {
-                Text(value).tkFont(15).foregroundStyle(valueColor ?? t.secondary).lineLimit(1)
-            }
-            switch accessory {
-            case .chevron: Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
-            case .external: Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(t.tertiary)
-            case .plain: EmptyView()
-            }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 6)
-        .frame(minHeight: 54)
-        .contentShape(Rectangle())
-    }
-}
-
-/// The hairline between rows, starting under the text (not under the icon).
-struct RKDivider: View {
-    var inset: CGFloat = 56
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        Rectangle().fill(TK(scheme: scheme, appearance: appearance).hairline).frame(height: 0.5).padding(.leading, inset)
-    }
-}
-
-/// A small grey line under a group.
-struct RKFootnote: View {
-    var text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text).tkFont(13).foregroundStyle(.secondary)
-            .padding(.horizontal, 6).padding(.top, 2)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// A row of rounded tiles with the middle one lit (the reference apps' empty-state picture).
-struct TileRow: View {
-    var icons: [String]
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        let mid = icons.count / 2
-        HStack(spacing: 10) {
-            ForEach(Array(icons.enumerated()), id: \.offset) { i, name in
-                let away = abs(i - mid)
-                Image(systemName: name)
-                    .font(.system(size: 24, weight: .regular))
-                    .foregroundStyle(i == mid ? Color.white : t.text.opacity(away == 1 ? 0.7 : 0.35))
-                    .frame(width: 58, height: 58)
-                    .background(RoundedRectangle(cornerRadius: 17, style: .continuous)
-                        .fill(i == mid ? Brand.pink : t.text.opacity(away == 1 ? 0.09 : 0.05)))
-                    .opacity(away >= 2 ? 0.55 : 1)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// An empty tab: the tile row, a title, one line and its buttons.
-struct RKEmptyState<Actions: View>: View {
-    var icons: [String]
+/// Nothing here yet: an icon, a title, one line, and what to do about it.
+struct EmptyStateCard<Actions: View>: View {
+    var icon: String
     var title: String
     var text: String
     var actions: () -> Actions
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
 
-    init(icons: [String], title: String, text: String, @ViewBuilder actions: @escaping () -> Actions) {
-        self.icons = icons; self.title = title; self.text = text; self.actions = actions
+    init(icon: String, title: String, text: String, @ViewBuilder actions: @escaping () -> Actions) {
+        self.icon = icon; self.title = title; self.text = text; self.actions = actions
     }
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        VStack(spacing: 12) {
-            TileRow(icons: icons).padding(.bottom, 10)
-            Text(title).tkFont(20, weight: .semibold).foregroundStyle(t.text).multilineTextAlignment(.center)
-            Text(text).tkFont(15).foregroundStyle(t.secondary).multilineTextAlignment(.center)
+        VStack(spacing: 0) {
+            BadgeIcon(ic: icon).padding(.bottom, 20)
+            Text(title).tkFont(22, weight: .semibold).foregroundStyle(Color.ink).multilineTextAlignment(.center)
+            Text(text).tkFont(16).foregroundStyle(Color.soft).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 320)
-            actions().padding(.top, 8)
+                .padding(.top, 8)
+            actions().padding(.top, 20)
         }
-        .padding(.horizontal, 24)
+        .frame(maxWidth: 320)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-/// A capsule button that sizes to its text (Create a project, Continue…).
-struct CompactCapsuleStyle: ButtonStyle {
-    var prominent = true
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(Appearance.self) private var appearance
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .tkFont(16, weight: .semibold)
-            .lineLimit(1)
-            .padding(.horizontal, 22)
-            .frame(minHeight: 46)
-            .foregroundStyle(prominent ? appearance.onAccent : Color.primary)
-            .background(Capsule().fill(prominent ? AnyShapeStyle(Color.primary) : AnyShapeStyle(Color.primary.opacity(0.1))))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
-            .contentShape(Capsule())
-    }
+extension EmptyStateCard where Actions == EmptyView {
+    init(icon: String, title: String, text: String) { self.init(icon: icon, title: title, text: text) { EmptyView() } }
 }
 
-/// Top-right on Home: the fuel left on your OneProvider key, in glass. Tap it for Settings.
-struct FuelPill: View {
-    @Environment(AppModel.self) private var model
+/// Progress in segments, one per step; the step in progress is half filled.
+struct SegmentBar: View {
+    var parts: [Double]
 
     var body: some View {
-        let fuel = model.prepaidFuel
-        if let left = fuel.lastSeen {
-            let low = (fuel.fraction ?? 1) <= 0.1
-            Button { model.settingsOpen = true } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "fuelpump.fill").font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(low ? Color.orange : Color.secondary)
-                    Text(String(format: "$%.2f", left)).tkFont(15, weight: .semibold).monospacedDigit()
-                        .foregroundStyle(low ? Color.orange : Color.primary)
+        HStack(spacing: 5) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.raised)
+                        Capsule().fill(Color.ink).frame(width: g.size.width * p)
+                    }
                 }
-                .padding(.horizontal, 15).frame(height: 46)
-                .contentShape(Capsule())
+                .frame(height: 4)
             }
-            .buttonStyle(.plain)
-            .rocketGlass(Capsule())
-            .accessibilityLabel(String(format: "Fuel left: %.2f dollars", left))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A big page title inside the page (Plan, Files, Your apps).
+struct BigTitle: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).tkFont(32, weight: .bold).kerning(-0.6).foregroundStyle(Color.ink)
+            .padding(.horizontal, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// How long ago, short: "now", "4m", "3d".
+func shortAgo(_ d: Date) -> String {
+    let s = max(0, Date().timeIntervalSince(d))
+    if s < 60 { return "just now" }
+    if s < 3600 { return "\(Int(s / 60))m ago" }
+    if s < 86400 { return "\(Int(s / 3600))h ago" }
+    if s < 7 * 86400 { return "\(Int(s / 86400))d ago" }
+    return "\(Int(s / (7 * 86400)))w ago"
+}
+
+extension String {
+    /// "sentence case" -> "Sentence case".
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+// MARK: Choosing and facts
+
+/// Pick one of a few, each its own row with a tick (inside an RKSection).
+struct RKChoices<Value: Hashable>: View {
+    var options: [(Value, String)]
+    @Binding var selection: Value
+
+    var body: some View {
+        ForEach(options, id: \.0) { value, title in
+            Button { withAnimation(.snappy) { selection = value } } label: {
+                HStack {
+                    Text(title).multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    if value == selection { Image(ic: "check").icon(20) }
+                }
+            }
+            .accessibilityAddTraits(value == selection ? .isSelected : [])
         }
     }
 }
 
-/// The fuel card (Settings and AI models): what's left, the bar, this month's spending and Add fuel.
-struct FuelCard: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.rkOnSheet) private var onSheet
-    @Environment(\.openURL) private var openURL
+/// A name and its value, for reading only.
+struct RKFacts: View {
+    var facts: [(String, String)]
+    init(_ facts: [(String, String?)]) { self.facts = facts.compactMap { f in f.1.map { (f.0, $0) } } }
 
-    /// One compact row: what's left, what this month cost, and Add fuel.
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        let fuel = model.prepaidFuel
-        HStack(spacing: 12) {
-            Image(systemName: "fuelpump").font(.system(size: 17, weight: .medium)).foregroundStyle(t.text).frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                if let left = fuel.lastSeen {
-                    Text(String(format: "$%.2f left", left)).tkFont(17, weight: .semibold).monospacedDigit()
-                        .foregroundStyle(fuel.fraction.map { $0 <= 0.1 } == true ? Color.orange : t.text)
-                } else {
-                    Text("Fuel").tkFont(17, weight: .semibold).foregroundStyle(t.text)
-                }
-                Text(String(format: "$%.2f spent this month", model.spentThisMonth)).tkFont(13).foregroundStyle(t.secondary).monospacedDigit()
+        RKGroup {
+            ForEach(Array(facts.enumerated()), id: \.offset) { i, f in
+                if i > 0 { RKDivider(inset: 16) }
+                RKRow(title: f.0, value: f.1, accessory: .plain).accessibilityElement(children: .combine)
             }
-            Spacer(minLength: 8)
-            Button("Add fuel") { if let u = URL(string: "https://oneprovider.dev") { openURL(u) } }
-                .buttonStyle(CompactCapsuleStyle(prominent: true))
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(onSheet ? t.raised : t.surface))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(t.hairline, lineWidth: 0.5))
-        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Working on something, with what it is.
+struct BusyLine: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        HStack(spacing: 12) { ProgressView(); Text(text).tkFont(16).foregroundStyle(Color.soft) }
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// Loading, a problem or nothing yet, in the middle of an empty sheet.
+struct PageNote: View {
+    var text: String?
+    var problem = false
+    var body: some View {
+        Group {
+            if let text {
+                Text(text).tkFont(16).foregroundStyle(problem ? Color.need : Color.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            } else { ProgressView() }
+        }
+        .padding(24).frame(maxWidth: .infinity, minHeight: 260)
+    }
+}
+
+/// A full page with one thing on it: a picture, a title and a line in the middle, and the choices at the bottom.
+struct FullPage<Art: View, Extra: View, Actions: View>: View {
+    var title: String
+    var text: String
+    /// Names the title for tests.
+    var titleID = ""
+    @ViewBuilder var art: () -> Art
+    @ViewBuilder var extra: () -> Extra
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                art().padding(.bottom, 26)
+                Text(title).tkFont(28, weight: .bold).kerning(-0.5).foregroundStyle(Color.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader).accessibilityIdentifier(titleID)
+                Text(text).tkFont(17).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 310).padding(.top, 10)
+                extra().padding(.top, 22)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 560).frame(maxWidth: .infinity)
+            .padding(.horizontal, 24).padding(.vertical, 24)
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaBar(edge: .bottom) {
+            VStack(spacing: 10) { actions() }
+                .frame(maxWidth: 560)
+                .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 6)
+        }
+        .tkPage()
     }
 }

@@ -17,7 +17,7 @@ enum LaunchOptions {
 
 extension AppModel {
     func loadDemo() {
-        user = GitHubUser(login: "2c2bhdhw9z-cell", id: 1, name: "Brett", avatarUrl: nil)
+        user = GitHubUser(login: "2c2bhdhw9z-cell", id: 1, name: "Ben", avatarUrl: nil)
         token = GitHubToken(accessToken: "demo", kind: "app")
         var s = Settings()
         s.builderModel = "claude-sonnet-5"
@@ -28,6 +28,7 @@ extension AppModel {
             connectionModels = ["openrouter": ["anthropic/claude-sonnet-5", "openai/gpt-5.5"]]
         }
         settings = s
+        flyCatalog = .demo
         spentThisMonth = 12.40
         prepaidFuel = PrepaidFuel(lastSeen: 18.40, afterTopUp: 60)
         buildComputer.models = [
@@ -198,10 +199,20 @@ extension AppModel {
         ])
         supabaseUsage = SupabaseUsage(databaseBytes: 38_400_000, fileBytes: 12_100_000)
         keepAliveStatus = KeepAlive.Status(at: Date().addingTimeInterval(-2 * 3600), ok: true, failuresInARow: 0)
+        if LaunchOptions.screen == "settings-sign-in-ended" { signInEnded = true }
         switch LaunchOptions.phase {
-        case "signIn": phase = .signIn
+        case "signIn": user = nil; phase = .signIn
         case "signedInProblem":
             signedInProblem = FriendlyError("Signed in, but Rocket can't reach GitHub right now.", detail: "The Internet connection appears to be offline.")
+            phase = .signedInProblem
+        case "signInAgain":
+            signInEnded = true
+            signInProblem = FriendlyError.signInEnded().message
+            phase = .signIn
+        case "storageMissing", "storageElsewhere":
+            let missing = RocketDataRepo.NotFound(login: user?.login ?? "you", elsewhere: LaunchOptions.phase == "storageElsewhere" ? "my-studio" : nil)
+            storageMissing = missing
+            signedInProblem = missing.friendly
             phase = .signedInProblem
         case "keys": phase = .keys
         case "limits": phase = .limits
@@ -259,4 +270,26 @@ enum DemoData {
         Problem(at: Date().addingTimeInterval(-7200), job: "spec", kind: "check",
                 message: "A later milestone's checks failed: saving a match is no longer kept after reopening.", slug: "club-scores"),
     ]
+}
+
+extension FlyCatalog {
+    /// A few of Fly.io's connectors, for the pictures of every screen.
+    static let demo = FlyCatalog(
+        available: [
+            FlyConnector(provider: "notion", name: "Notion", description: "Pages and databases", categories: ["productivity"]),
+            FlyConnector(provider: "slack", name: "Slack", description: "Messages and channels", categories: ["communication"]),
+            FlyConnector(provider: "google_workspace", name: "Google Workspace", description: "Mail, calendar and files", categories: ["productivity"]),
+            FlyConnector(provider: "github", name: "GitHub", description: "Code, issues and pull requests", categories: ["developer-tools"]),
+            FlyConnector(provider: "figma", name: "Figma", description: "Design files", categories: ["design"]),
+            FlyConnector(provider: "stripe", name: "Stripe", description: "Payments and customers", categories: ["finance"]),
+            FlyConnector(provider: "supabase", name: "Supabase", description: "Databases and logins", categories: ["storage-databases"]),
+            FlyConnector(provider: "sentry", name: "Sentry", description: "Errors in your apps", categories: ["developer-tools"]),
+            FlyConnector(provider: "openai", name: "OpenAI", description: "GPT models", categories: ["ai-inference"], ai: true),
+            FlyConnector(provider: "gemini", name: "Google Gemini", description: "Gemini models", categories: ["ai-inference"], ai: true),
+            FlyConnector(provider: "mistral", name: "Mistral", description: "Mistral models", categories: ["ai-inference"], ai: true),
+        ],
+        connected: [
+            FlyConnection(id: "demo-notion", provider: "notion", name: "Notion", account: "Riverside FC", categories: ["productivity"], gatewayBaseUrl: "https://example.com"),
+            FlyConnection(id: "demo-openai", provider: "openai", name: "OpenAI", categories: ["ai-inference"], gatewayBaseUrl: "https://example.com", ai: true),
+        ])
 }

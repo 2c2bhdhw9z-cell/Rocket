@@ -13,10 +13,10 @@ struct SwipeToDelete: ViewModifier {
         ZStack(alignment: .trailing) {
             if dx < 0 {
                 Button(role: .destructive) { withAnimation(.snappy) { dx = 0; open = false }; delete() } label: {
-                    Label(label, systemImage: "trash").labelStyle(.iconOnly)
+                    Label(label, ic: "trash").labelStyle(.iconOnly)
                         .font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: max(0, -dx), height: 44)
-                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.red))
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.bad))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(label)

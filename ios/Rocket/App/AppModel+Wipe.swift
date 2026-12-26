@@ -58,8 +58,9 @@ extension AppModel {
             // rocket-data goes last, so a stop halfway still leaves the list of what's left.
             for r in plan.allRepos.filter({ $0 != RocketDataRepo.name }) + [RocketDataRepo.name] {
                 progress("Deleting \(r)…")
-                do { try await api.deleteRepo(owner: login, name: r); o.done.append("Repository \(r)") }
-                catch { o.left.append(.init(what: "Repository \(r)", why: (error as? FriendlyError)?.message ?? "\(error)", link: URL(string: "https://github.com/\(login)/\(r)/settings"))) }
+                let owner = plan.owner(of: r, login: login, storage: projects.projects.first { $0.repo == r }.flatMap { repoOwner($0) } ?? storageOwner ?? login)
+                do { try await api.deleteRepo(owner: owner, name: r); o.done.append("Repository \(r)") }
+                catch { o.left.append(.init(what: "Repository \(r)", why: (error as? FriendlyError)?.message ?? "\(error)", link: URL(string: "https://github.com/\(owner)/\(r)/settings"))) }
             }
         }
         // This iPhone is cleared when the result is closed (so you can still read what's left).
@@ -71,7 +72,7 @@ extension AppModel {
         Keychain.wipeAll()
         clearCache()
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
-        token = nil; user = nil
+        forgetSignIn()
         projects = ProjectsIndex(); settings = Settings()
         roadmaps = [:]
         phase = .signIn

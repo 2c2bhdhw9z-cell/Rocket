@@ -5,6 +5,7 @@ import { scrub } from '../security/scrub.js'
 import { WriteQueue } from './writeQueue.js'
 import { applyRoadmapOps, type RoadmapOp } from '../features/roadmap.js'
 import { applyCanvasOps, type CanvasOp } from '../features/canvas.js'
+import { applyChatOps, type ChatOp, type ChatsFile } from '../features/chats.js'
 
 /**
  * rocket-data on the build computer (rule 43): append-only files saved with the git CLI.
@@ -20,6 +21,8 @@ export type Op =
   | { kind: 'roadmap'; slug: string; ops: RoadmapOp[] }
   /** Canvas changes re-applied to the newest canvas.json (never a whole stale copy). */
   | { kind: 'canvas'; slug: string; ops: CanvasOp[] }
+  /** Chat list changes re-applied to the newest chats.json, so a name the owner typed on the phone is never put back. */
+  | { kind: 'chats'; slug: string; ops: ChatOp[] }
   | { kind: 'json_patch'; file: string; merge: Record<string, unknown> }
 
 export const ROLL_BYTES = 512 * 1024
@@ -43,9 +46,19 @@ export class DataRepo {
     return new DataRepo(dir, new WriteQueue(), opts)
   }
 
-  async apply(op: Op) {
-    this.pending.push(op)
-    await this.applyToDisk(op)
+  /** One at a time with the files here, so what's committed and what still waits (`pending`) always match. */
+  private files: Promise<unknown> = Promise.resolve()
+  private withFiles<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.files.then(fn)
+    this.files = next.catch(() => undefined)
+    return next
+  }
+
+  apply(op: Op): Promise<void> {
+    return this.withFiles(async () => {
+      this.pending.push(op)
+      await this.applyToDisk(op)
+    })
   }
 
   /** deleted.json (written by the phone): projects and chats that are gone. Nothing here brings them back. */
@@ -72,7 +85,7 @@ export class DataRepo {
     const gone = await this.deletedIds()
     if (!gone.projects.size && !gone.chats.size) return false
     if (op.kind === 'add_message') return gone.chats.has(op.threadId)
-    if (op.kind === 'roadmap' || op.kind === 'canvas') return gone.projects.has(op.slug)
+    if (op.kind === 'roadmap' || op.kind === 'canvas' || op.kind === 'chats') return gone.projects.has(op.slug)
     if (op.kind === 'write_json' || op.kind === 'json_patch' || op.kind === 'write_bytes') {
       const m = /^projects\/([^/]+)\//.exec(op.file) ?? /^threads\/([^/]+)\//.exec(op.file)
       if (!m) return false
@@ -113,6 +126,12 @@ export class DataRepo {
       case 'canvas': {
         const file = `projects/${op.slug}/canvas.json`
         await this.writeFile(file, applyCanvasOps(await this.readJson(file, { items: [] }), op.ops))
+        break
+      }
+      case 'chats': {
+        const file = `projects/${op.slug}/chats.json`
+        const gone = (await this.deletedIds()).chats
+        await this.writeFile(file, applyChatOps(await this.readJson<ChatsFile>(file, { chats: [] }), op.slug, op.ops.filter((o) => !gone.has(o.id))))
         break
       }
       case 'json_patch': {
@@ -172,15 +191,21 @@ export class DataRepo {
     await fs.writeFile(full, JSON.stringify(value, null, 2) + '\n')
   }
 
-  /** Take the latest copy from GitHub (the phone also writes here). Re-applies anything not yet saved. */
-  async refresh() {
-    await this.queue.run(async () => {
+  /** GitHub's copy, with what isn't saved yet on top. */
+  private async startFromOrigin() {
+    const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
+    await this.g(['reset', '-q', '--hard', `origin/${branch}`])
+    for (const op of this.pending) await this.applyToDisk(op)
+  }
+
+  /** Take the latest copy from GitHub (the phone also writes here). Re-applies anything not yet saved. Returns why it couldn't. */
+  async refresh(): Promise<Error | undefined> {
+    return this.queue.run(async () => {
       try {
         await this.g(['fetch', '-q', '--depth=1', 'origin'])
-        const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
-        await this.g(['reset', '-q', '--hard', `origin/${branch}`])
-        for (const op of this.pending) await this.applyToDisk(op)
-      } catch { /* offline: keep the local copy */ }
+        await this.withFiles(() => this.startFromOrigin())
+        return undefined
+      } catch (e) { return e as Error /* offline: keep the local copy */ }
     })
   }
 
@@ -206,20 +231,22 @@ export class DataRepo {
     if (!this.pending.length) return false
     return this.queue.run(async () => {
       for (let attempt = 0; attempt < 5; attempt++) {
-        await this.g(['add', '-A'])
-        const status = await this.g(['status', '--porcelain'])
-        if (status) await this.g(['commit', '-q', '-m', message])
+        const saving = await this.withFiles(async () => {
+          await this.g(['add', '-A'])
+          const status = await this.g(['status', '--porcelain'])
+          if (status) await this.g(['commit', '-q', '-m', message])
+          return new Set(this.pending)
+        })
         try {
           await this.g(['push', '-q', 'origin', 'HEAD'])
-          this.pending = []
+          // Anything that came in while this was being sent waits for the next save.
+          this.pending = this.pending.filter((op) => !saving.has(op))
           this.lastPush = now
           return true
         } catch {
           // Someone else saved first: take theirs, then re-apply our operations on top.
           await this.g(['fetch', '-q', '--depth=1', 'origin'])
-          const branch = await this.g(['rev-parse', '--abbrev-ref', 'HEAD'])
-          await this.g(['reset', '-q', '--hard', `origin/${branch}`])
-          for (const op of this.pending) await this.applyToDisk(op)
+          await this.withFiles(() => this.startFromOrigin())
         }
       }
       throw new Error('could not save to rocket-data after 5 tries')

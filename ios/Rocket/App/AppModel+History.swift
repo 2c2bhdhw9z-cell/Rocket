@@ -5,7 +5,7 @@ extension AppModel {
     /// Saves one file as a single commit (a checkpoint) on the project's branch, or its own repo.
     func saveFile(_ project: Project, path: String, text: String, sha: String?) async throws {
         if demo { return }
-        guard let api, let owner = user?.login else { throw FriendlyError("Sign in to GitHub to save files.") }
+        guard let api, let owner = repoOwner(project) else { throw FriendlyError("Sign in to GitHub to save files.") }
         let name = (path as NSString).lastPathComponent
         _ = try await api.saveCode(owner: owner, repo: project.repo, path: path, text: text,
                                    sha: sha, message: "rocket: save \(name)", branch: project.branch)

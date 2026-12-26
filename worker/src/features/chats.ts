@@ -5,6 +5,8 @@ export interface ChatEntry {
   id: string
   project_slug: string
   title: string
+  /** 'owner' typed it, 'ai' wrote it, 'draft' is Rocket's stand-in until the AI has named the chat (the phone sets this). */
+  title_source?: string | null
   milestone_id?: string | null
   continued_from?: string | null
   continued_in?: string | null
@@ -21,6 +23,26 @@ export interface ChatEntry {
   created_at: string
 }
 export interface ChatsFile { chats: ChatEntry[] }
+
+/** A change to one chat: `set` goes onto the newest copy of it, `base` is the entry to start from when it isn't listed yet. */
+export interface ChatOp { id: string; base: ChatEntry; set?: Partial<ChatEntry> }
+
+/**
+ * Chat changes on the newest chats.json. The phone writes that file too (names the owner typed), so the build
+ * computer never saves its own whole copy over it.
+ */
+export function applyChatOps(f: ChatsFile, slug: string, ops: ChatOp[]): ChatsFile {
+  const chats = [...(f.chats ?? [])]
+  for (const op of ops) {
+    const i = chats.findIndex((c) => c.id === op.id)
+    const old = i >= 0 ? chats[i] : op.base
+    const next = { ...old, ...op.set, ...(op.set?.hidden ? { hidden: [...new Set([...(old.hidden ?? []), ...op.set.hidden])] } : {}) }
+    if (i >= 0) chats[i] = next
+    else if (op.id === slug) chats.unshift(next)
+    else chats.push(next)
+  }
+  return { ...f, chats }
+}
 
 /** The chats list always includes the project's first chat. */
 export function withMain(f: ChatsFile, slug: string, at: string): ChatsFile {

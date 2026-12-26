@@ -1,8 +1,8 @@
 import SwiftUI
 import RocketCore
 
-/// Helpers: small checks that run after each build, when a screen changes, once a day, or when
-/// you tap Run. They only report; they never change, delete or publish anything.
+/// Checks: small helpers that run after each build, when a screen changes, once a day, or when you tap Run.
+/// They only report; they never change, delete or publish anything.
 struct HelpersSheet: View {
     let slug: String
     @Environment(AppModel.self) private var model
@@ -17,63 +17,63 @@ struct HelpersSheet: View {
     @State private var shown: HelperRunItem?
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if helpers.isEmpty && !loading {
-                        Text("No helpers yet. Add one to check the app after every build, or once a day.").foregroundStyle(.secondary).tkFont(14)
-                    }
-                    ForEach(helpers) { h in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(h.name).tkFont(15, weight: .medium)
-                            Text("\(h.when.title) · \(h.check)").tkFont(12).foregroundStyle(.secondary)
-                            if let last = runs.first(where: { $0.helperId == h.id }) {
-                                Button { shown = last } label: {
-                                    Label(last.ok ? "Passed \(Self.ago(last.date))" : "Found a problem \(Self.ago(last.date))",
-                                          systemImage: last.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                        .tkFont(12).foregroundStyle(last.ok ? Color.green : Color.orange)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) { helpers.removeAll { $0.id == h.id } } label: { Label("Remove", systemImage: "trash") }
-                            if helpers == original {
-                                Button { Task { await run(h.id) } } label: { Label("Run", systemImage: "play.fill") }.tint(.primary)
-                            }
+        RKForm {
+            if loading {
+                PageNote()
+            } else {
+                if !helpers.isEmpty {
+                    RKGroup {
+                        ForEach(Array(helpers.enumerated()), id: \.element.id) { i, h in
+                            if i > 0 { RKDivider() }
+                            row(h)
                         }
                     }
-                    Button { adding = true } label: { Label("Add a helper", systemImage: "plus") }
-                        .disabled(helpers.count >= 12)
-                } footer: {
-                    Text("Helpers run on your preview computer and only report what they find. Nothing is changed, deleted or published.")
                 }
-                if helpers == original, !helpers.isEmpty {
-                    Section { Button { Task { await run(nil) } } label: { Label("Run all now", systemImage: "play.circle") }.disabled(busy) }
+                RKGroup {
+                    Button { adding = true } label: { RKRow(icon: "plus", title: "Add a check", accessory: .plain) }.disabled(helpers.count >= 12)
+                    if helpers == original, !helpers.isEmpty {
+                        RKDivider()
+                        Button { Task { await run(nil) } } label: { RKRow(icon: "play", title: "Run them all now", accessory: .plain) }.disabled(busy)
+                    }
                 }
-                if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) } }
+                .buttonStyle(.plain)
+                if let problem { QuietNote(text: problem).padding(.horizontal, 6) }
+                RKFootnote("Rocket can check the app for you after every build, or once a day. Checks only tell you what they find; they never change anything.")
             }
-            .overlay { if loading { ProgressView() } }
-            .navigationTitle("Helpers")
-            .tkOpaqueSheet()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if busy { ProgressView() } else { Button("Save") { Task { await save() } }.disabled(loading || helpers == original) }
-                }
-            }
-            .sheet(isPresented: $adding) { AddHelperSheet { helpers.append($0) } }
-            .sheet(item: $shown) { r in
-                NavigationStack {
-                    ScrollView { Text(r.output.isEmpty ? "No output." : r.output).font(.system(.footnote, design: .monospaced)).textSelection(.enabled).padding() }
-                        .navigationTitle(r.name).navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { shown = nil } } }
-                }
-                .presentationDetents([.medium, .large])
-            }
-            .task { await load() }
         }
+        .pageHeader("Checks", action: helpers == original && !busy ? nil : .init(title: "Save", busy: busy) { Task { await save() } })
+        .tkSheet()
+        .sheet(isPresented: $adding) { AddHelperSheet { helpers.append($0) } }
+        .sheet(item: $shown) { r in
+            RKForm { Text(r.output.isEmpty ? "It didn't say anything." : r.output).tkFont(14, design: .monospaced).foregroundStyle(Color.soft).textSelection(.enabled).card() }
+                .pageHeader(r.name)
+                .tkSheet()
+                .presentationDetents([.medium, .large])
+        }
+        .task { await load() }
+    }
+
+    private func row(_ h: HelperItem) -> some View {
+        let last = runs.first { $0.helperId == h.id }
+        return Menu {
+            if let last { Button { shown = last } label: { Label("What it found", ic: "page") } }
+            if helpers == original { Button { Task { await run(h.id) } } label: { Label("Run it now", ic: "play") } }
+            Button(role: .destructive) { helpers.removeAll { $0.id == h.id } } label: { Label("Remove", ic: "trash") }
+        } label: {
+            HStack(spacing: 14) {
+                PulseRing(pulse: last.map { $0.ok ? .done : .need } ?? .next, size: 18).frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(h.name).tkFont(17).foregroundStyle(Color.ink)
+                    Text(last.map { $0.ok ? "Fine \(Self.ago($0.date))" : "Found something \(Self.ago($0.date))" } ?? h.when.title)
+                        .tkFont(14.5).foregroundStyle(last?.ok == false ? Color.need : Color.soft)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(ic: "more").icon(18).foregroundStyle(Color.faint)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     static func ago(_ d: Date?) -> String {
@@ -110,37 +110,16 @@ struct AddHelperSheet: View {
     @State private var name = ""
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Check that") {
-                    Picker("Check", selection: $check) {
-                        ForEach(HelperItem.checks, id: \.command) { Text($0.title).tag($0.command) }
-                    }
-                    .pickerStyle(.inline).labelsHidden()
-                }
-                Section("When") {
-                    Picker("When", selection: $when) {
-                        ForEach(HelperItem.When.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.inline).labelsHidden()
-                }
-                Section("Name (optional)") {
-                    TextField(HelperItem.checks.first { $0.command == check }?.title ?? "", text: $name)
-                }
-            }
-            .navigationTitle("Add a helper")
-            .tkOpaqueSheet()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        let title = name.trimmingCharacters(in: .whitespaces)
-                        add(HelperItem(name: title.isEmpty ? (HelperItem.checks.first { $0.command == check }?.title ?? check) : String(title.prefix(60)), when: when, check: check))
-                        dismiss()
-                    }
-                }
-            }
+        RKForm {
+            RKSection("Check that") { RKChoices(options: HelperItem.checks.map { ($0.command, $0.title) }, selection: $check) }
+            RKSection("When") { RKChoices(options: HelperItem.When.allCases.map { ($0, $0.title) }, selection: $when) }
+            TextField("Name (optional)", text: $name).tkFont(17).fieldWell()
         }
+        .pageHeader("Add a check", action: .init(title: "Add") {
+            let title = name.trimmingCharacters(in: .whitespaces)
+            add(HelperItem(name: title.isEmpty ? (HelperItem.checks.first { $0.command == check }?.title ?? check) : String(title.prefix(60)), when: when, check: check))
+            dismiss()
+        })
+        .tkSheet()
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 import RocketCore
 
-/// The live preview (step 2/rule 2): the app running on its own preview computer, in a web view.
+/// The app itself, running on Rocket's computer, in a phone you can use.
 struct PreviewTab: View {
     let project: Project
     var onSent: () -> Void = {}
@@ -16,68 +16,20 @@ struct PreviewTab: View {
 
     var body: some View {
         let url = model.previewURLs[project.slug]
-        VStack(spacing: 0) {
-            if let url {
-                HStack(spacing: 10) {
-                    Image(systemName: "lock.fill").font(.caption).foregroundStyle(.green)
-                    Text(url.host ?? "").font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button { reload += 1 } label: { Image(systemName: "arrow.clockwise") }
-                        .frame(minWidth: 44, minHeight: 36).accessibilityLabel("Reload")
-                    Button { withAnimation(.snappy) { pointing.toggle() } } label: {
-                        Image(systemName: "hand.point.up.left\(pointing ? ".fill" : "")")
-                            .foregroundStyle(pointing ? appearance.accentColor : .primary)
-                    }
-                    .frame(minWidth: 44, minHeight: 36).accessibilityLabel(pointing ? "Stop pointing" : "Point at something to change")
-                    Button { openURL(url) } label: { Label("Safari", systemImage: "safari") }
-                        .buttonStyle(PillButtonStyle())
-                }
-                .padding(.leading, 16).padding(.trailing, 4)
-                .frame(minHeight: 46)
-                .rocketGlass(Capsule(), interactive: false)
-                .padding(.horizontal, 16).padding(.bottom, 10)
-                WebPreview(url: url, reload: reload, handle: web, slug: project.slug)
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
-                    .ignoresSafeArea(edges: .bottom)
-                    .overlay {
-                        if pointing {
-                            CircleOverlay(web: web) { p in
-                                pointed = p
-                                pointing = false
-                            }
-                            .overlay(alignment: .top) {
-                                Text("Tap or circle the part you want to change")
-                                    .tkFont(13, weight: .semibold)
-                                    .padding(.horizontal, 14).frame(height: 34)
-                                    .glassEffect(.regular, in: Capsule())
-                                    .padding(.top, 10)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                    }
-            } else if let state = model.previewState[project.slug] {
-                VStack(spacing: 16) {
-                    if state.hasSuffix("…") { ProgressView().controlSize(.large) }
-                    Text(state).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    if !state.hasSuffix("…") {
-                        Button { Task { await model.startPreview(project.slug) } } label: { Label("Try again", systemImage: "arrow.clockwise") }
-                            .buttonStyle(AccentButtonStyle()).frame(maxWidth: 240)
-                    }
-                }
-                .padding(30)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                VStack(spacing: 0) {
-                    EmptyStateCard(icon: "iphone.gen3", title: "See it live",
-                                   text: "Start a preview to try your app here as you build it. It pauses itself when you're not looking.")
-                    Button { Task { await model.startPreview(project.slug) } } label: { Label("Start preview", systemImage: "play.fill") }
-                        .buttonStyle(AccentButtonStyle()).frame(maxWidth: 280).padding(.bottom, 40)
+        Group {
+            if let url { phone(url) }
+            else if let page = demoPage { phone(page) }
+            else if let state = model.previewState[project.slug] { waiting(state) }
+            else {
+                EmptyStateCard(icon: "preview", title: "See your app", text: "Rocket starts it here so you can try it. It stops by itself when you're not looking.") {
+                    Button("Start it") { Task { await model.startPreview(project.slug) } }.buttonStyle(CompactCapsuleStyle(prominent: true, height: 50))
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaBar(edge: .bottom, spacing: 0) { if let url = url ?? demoPage { tools(url) } }
         .task(id: model.buildComputer.isReady) {
-            if model.buildComputer.isReady, model.previewURLs[project.slug] == nil, model.previewState[project.slug] == nil {
+            if model.buildComputer.isReady, model.previewURLs[project.slug] == nil, model.previewState[project.slug] == nil, demoPage == nil {
                 await model.startPreview(project.slug)
             }
         }
@@ -91,6 +43,69 @@ struct PreviewTab: View {
             .presentationDetents([.medium, .large])
         }
     }
+
+    /// The page is laid out at a real phone's width and scaled to fit, so it looks like it will on a phone.
+    private func phone(_ url: URL) -> some View {
+        GeometryReader { g in
+            let w = min(320, g.size.width * 0.76), h = max(200, g.size.height - 30)
+            let scale = w / 390
+            let shape = RoundedRectangle(cornerRadius: 36, style: .continuous)
+            WebPreview(url: url, reload: reload, handle: web, slug: project.slug)
+                .overlay {
+                    if pointing {
+                        CircleOverlay(web: web) { p in
+                            pointed = p
+                            pointing = false
+                        }
+                    }
+                }
+                .frame(width: 390, height: h / scale)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: w, height: h, alignment: .topLeading)
+                .background(Color.white)
+                .clipShape(shape)
+                .padding(7)
+                .background(RoundedRectangle(cornerRadius: 43, style: .continuous).fill(Color(white: 0.09)))
+                .overlay(RoundedRectangle(cornerRadius: 43, style: .continuous).strokeBorder(Color(white: 0.23), lineWidth: 1))
+                .shadow(color: .black.opacity(0.4), radius: 30, y: 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, 8)
+        }
+    }
+
+    private func tools(_ url: URL) -> some View {
+        HStack(spacing: 10) {
+            Button { withAnimation(.smooth(duration: 0.2)) { pointing.toggle() } } label: {
+                HStack(spacing: 9) {
+                    Image(ic: pointing ? "close" : "point").icon(21)
+                    Text(pointing ? "Tap or circle it" : "Point at a change").tkFont(16, weight: .medium).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(Color.ink)
+                .frame(maxWidth: .infinity, minHeight: 52).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).rocketGlass(Capsule())
+            .accessibilityLabel(pointing ? "Stop pointing" : "Point at something to change")
+            GlassCircle(ic: "reload", size: 52, label: "Reload") { reload += 1 }
+            Menu {
+                Button { openURL(url) } label: { Label("Open in Safari", ic: "globe") }
+                ShareLink(item: url) { Label("Share the link", ic: "share") }
+            } label: { Image(ic: "share").icon(24).foregroundStyle(Color.ink).frame(width: 52, height: 52).contentShape(Circle()) }
+            .buttonStyle(.plain).rocketGlass(Circle())
+            .accessibilityLabel("Share")
+        }
+        .padding(.horizontal, 14)
+    }
+
+    private func waiting(_ state: String) -> some View {
+        let going = state.hasSuffix("…")
+        return EmptyStateCard(icon: "preview", title: going ? "Starting your app" : "It didn’t start", text: state) {
+            if going { ProgressView() }
+            else { Button("Try again") { Task { await model.startPreview(project.slug) } }.buttonStyle(CompactCapsuleStyle(prominent: true, height: 50)) }
+        }
+    }
+
+    /// The screenshot run shows a page that ships with Rocket.
+    private var demoPage: URL? { model.demo ? Bundle.main.url(forResource: "demo-\(project.slug)", withExtension: "html") : nil }
 }
 
 /// The part of the preview the owner tapped: what it is, and a screenshot with it outlined.
@@ -132,39 +147,27 @@ struct PointChangeSheet: View {
     let part: PointedPart
     var send: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(Appearance.self) private var appearance
     @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Change this").tkFont(17, weight: .semibold)
-                Spacer()
-                Button("Cancel") { dismiss() }
-            }
-            HStack(alignment: .top, spacing: 12) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        RKForm {
+            HStack(alignment: .top, spacing: 14) {
                 Image(uiImage: part.snapshot).resizable().scaledToFit()
-                    .frame(width: 90, height: 130)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(maxWidth: 96, maxHeight: 130)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(part.label).tkFont(15, weight: .semibold).lineLimit(3)
-                    Text("Rocket sends this screenshot, with the part outlined, to the chat.").tkFont(12).foregroundStyle(.secondary)
+                    Text(part.label).tkFont(17, weight: .semibold).foregroundStyle(Color.ink).lineLimit(3)
+                    Text("Rocket gets this picture with the part marked.").tkFont(14.5).foregroundStyle(Color.soft)
                 }
+                Spacer(minLength: 0)
             }
-            TextField("What should change?", text: $text, axis: .vertical)
-                .lineLimit(2...5)
-                .focused($focused)
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
-            Button {
-                send(text.trimmingCharacters(in: .whitespacesAndNewlines)); dismiss()
-            } label: { Text("Send to chat").frame(maxWidth: .infinity) }
-            .buttonStyle(AccentPillStyle(height: 44))
-            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Spacer(minLength: 0)
+            RKSection { TextField("What should change?", text: $text, axis: .vertical).lineLimit(3...6).focused($focused) }
+            Button("Send to the chat") { send(words); dismiss() }.buttonStyle(AccentButtonStyle(enabled: !words.isEmpty)).disabled(words.isEmpty)
         }
-        .padding(20)
+        .pageHeader("Change this")
+        .tkSheet()
         .onAppear { focused = true }
     }
 }
@@ -318,7 +321,7 @@ struct CircleOverlay: View {
                         p.move(to: points[0])
                         for pt in points.dropFirst() { p.addLine(to: pt) }
                     }
-                    .stroke(Color.red, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .stroke(Color.bad, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                     .allowsHitTesting(false)
                 }
             }
@@ -341,7 +344,7 @@ struct WebPreview: UIViewRepresentable {
         let v = WKWebView(frame: .zero, configuration: config)
         v.navigationDelegate = context.coordinator
         v.allowsBackForwardNavigationGestures = true
-        v.load(URLRequest(url: url))
+        Self.open(url, in: v)
         context.coordinator.lastReload = reload
         handle?.webView = v
         return v
@@ -349,8 +352,12 @@ struct WebPreview: UIViewRepresentable {
 
     func updateUIView(_ v: WKWebView, context: Context) {
         if handle?.webView !== v { handle?.webView = v }
-        if context.coordinator.home != url { context.coordinator.home = url; v.load(URLRequest(url: url)) }
+        if context.coordinator.home != url { context.coordinator.home = url; Self.open(url, in: v) }
         else if context.coordinator.lastReload != reload { context.coordinator.lastReload = reload; v.reload() }
+    }
+
+    private static func open(_ url: URL, in v: WKWebView) {
+        if url.isFileURL { v.loadFileURL(url, allowingReadAccessTo: Bundle.main.resourceURL ?? url) } else { v.load(URLRequest(url: url)) }
     }
 
     @MainActor
@@ -370,7 +377,7 @@ struct WebPreview: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let u = navigationAction.request.url else { return .cancel }
-            if u.host == home.host || u.scheme == "about" { return .allow }
+            if u.host == home.host || u.scheme == "about" || (u.isFileURL && home.isFileURL) { return .allow }
             await UIApplication.shared.open(u)
             return .cancel
         }

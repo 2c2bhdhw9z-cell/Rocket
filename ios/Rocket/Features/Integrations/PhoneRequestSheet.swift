@@ -13,54 +13,63 @@ struct PhoneRequestSheet: View {
     @State private var files: [PickedFile] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(title).tkFont(17, weight: .semibold)
-                Spacer()
-                Button("Don't share") { answer(false, nil, "The owner said no on the phone.", nil); dismiss() }
+        VStack(spacing: 14) {
+            BadgeIcon(ic: icon).padding(.top, 8)
+            VStack(spacing: 6) {
+                Text(title).tkFont(22, weight: .semibold).foregroundStyle(Color.ink)
+                Text(detail).tkFont(16).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true)
+                if let small { Text(small).tkFont(14).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
             }
-            Text(detail).tkFont(15).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if request.tool == "phone_calendar_events" {
-                let cals = PhoneTools.store.calendars(for: .event).map(\.title)
-                if !cals.isEmpty {
-                    Text("From: \(cals.joined(separator: ", "))").tkFont(13).foregroundStyle(.secondary).lineLimit(3)
-                }
-                Text("Only each event's title, times and calendar name are shared.").tkFont(12).foregroundStyle(.tertiary)
-            }
-            if request.tool == "phone_contacts_pick" {
-                Text(request.fields.isEmpty ? "Only each contact's name is shared." : "Shared for each contact: name, \(request.fields.joined(separator: ", ")).")
-                    .tkFont(12).foregroundStyle(.tertiary)
-            }
-            if request.tool == "phone_location_now" {
-                Text((request.inputBools["precise"] ?? false) ? "Shares your town and your position to about 10 metres, this once." : "Shares your town and your position to about 1 km, this once.")
-                    .tkFont(12).foregroundStyle(.tertiary)
-            }
-            if request.tool == "phone_photos_pick" {
-                PhotosPicker(selection: $picked, maxSelectionCount: request.limit, matching: .images) {
-                    Label(picked.isEmpty ? "Pick \(request.limit == 1 ? "a photo" : "up to \(request.limit) photos")" : "\(picked.count) picked", systemImage: "photo.on.rectangle")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                Text("Saved into the project as JPEGs, without location data.").tkFont(12).foregroundStyle(.tertiary)
-            }
-            if request.tool == "phone_files_pick" {
-                Button { pickingFiles = true } label: {
-                    Label(files.isEmpty ? "Pick \(request.limit == 1 ? "a file" : "up to \(request.limit) files")" : files.map(\.name).joined(separator: ", "), systemImage: "folder")
-                        .lineLimit(2).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                Text("Saved into the project with their names.").tkFont(12).foregroundStyle(.tertiary)
-            }
-            Button {
-                Task { await share() }
-            } label: { Text(busy ? "Sharing…" : request.tool == "phone_contacts_pick" ? "Pick contacts" : request.tool == "phone_location_now" ? "Share my location now" : "Share").frame(maxWidth: .infinity) }
-            .buttonStyle(AccentPillStyle(height: 44))
-            .disabled(busy || (request.tool == "phone_photos_pick" && picked.isEmpty) || (request.tool == "phone_files_pick" && files.isEmpty))
+            .multilineTextAlignment(.center)
             Spacer(minLength: 0)
+            VStack(spacing: 2) {
+                if request.tool == "phone_photos_pick" {
+                    PhotosPicker(selection: $picked, maxSelectionCount: request.limit, matching: .images) {
+                        Text(picked.isEmpty ? "Pick \(request.limit == 1 ? "a photo" : "up to \(request.limit) photos")" : "\(picked.count) picked")
+                    }
+                    .buttonStyle(SecondaryButtonStyle()).padding(.bottom, 8)
+                }
+                if request.tool == "phone_files_pick" {
+                    Button(files.isEmpty ? "Pick \(request.limit == 1 ? "a file" : "up to \(request.limit) files")" : files.map(\.name).joined(separator: ", ")) { pickingFiles = true }
+                        .buttonStyle(SecondaryButtonStyle()).padding(.bottom, 8)
+                }
+                Button { Task { await share() } } label: {
+                    if busy { ProgressView() } else { Text(request.tool == "phone_contacts_pick" ? "Pick contacts" : request.tool == "phone_location_now" ? "Share my location now" : "Share") }
+                }
+                .buttonStyle(AccentButtonStyle())
+                .disabled(busy || (request.tool == "phone_photos_pick" && picked.isEmpty) || (request.tool == "phone_files_pick" && files.isEmpty))
+                Button("Don't share") { answer(false, nil, "The owner said no on the phone.", nil); dismiss() }.buttonStyle(TextButtonStyle())
+            }
         }
-        .padding(20)
+        .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 8)
+        .tkSheet()
         .interactiveDismissDisabled(busy)
         .filePicker(isPresented: $pickingFiles, multiple: request.limit > 1) { f in files = Array(f.prefix(request.limit)) }
+    }
+
+    private var icon: String {
+        switch request.tool {
+        case "phone_calendar_events": return "calendar"
+        case "phone_reminders_list": return "todo"
+        case "phone_contacts_pick": return "person"
+        case "phone_location_now": return "place"
+        case "phone_files_pick": return "folder"
+        default: return "photo"
+        }
+    }
+
+    /// Exactly what gets shared.
+    private var small: String? {
+        switch request.tool {
+        case "phone_calendar_events":
+            let cals = PhoneTools.store.calendars(for: .event).map(\.title)
+            return (cals.isEmpty ? "" : "From \(cals.joined(separator: ", ")). ") + "Only each event's title, times and calendar name are shared."
+        case "phone_contacts_pick": return request.fields.isEmpty ? "Only each contact's name is shared." : "Shared for each contact: name, \(request.fields.joined(separator: ", "))."
+        case "phone_location_now": return (request.inputBools["precise"] ?? false) ? "Shares your town and your position to about 10 metres, this once." : "Shares your town and your position to about 1 km, this once."
+        case "phone_photos_pick": return "Saved into the app's files, without location data."
+        case "phone_files_pick": return "Saved into the app's files with their names."
+        default: return nil
+        }
     }
 
     private var title: String {
@@ -74,6 +83,12 @@ struct PhoneRequestSheet: View {
         }
     }
 
+    /// The AI's reason as a sentence: "To invite them to the club app." or "For your app."
+    private var why: String {
+        let r = (request.input["reason"] ?? "your app").trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        return (r.lowercased().hasPrefix("to ") ? r.capitalizedFirst : "For \(r)") + "."
+    }
+
     private var detail: String {
         switch request.tool {
         case "phone_calendar_events":
@@ -83,9 +98,9 @@ struct PhoneRequestSheet: View {
         case "phone_reminders_list":
             return (request.inputBools["include_done"] ?? false) ? "Rocket wants to read all your reminders, including done ones." : "Rocket wants to read the reminders you haven't done yet."
         case "phone_contacts_pick":
-            return "For \(request.input["reason"] ?? "your app"). Pick up to \(request.limit)."
+            return "\(why) Pick up to \(request.limit)."
         default:
-            return "For \(request.input["reason"] ?? "your app")."
+            return why
         }
     }
 

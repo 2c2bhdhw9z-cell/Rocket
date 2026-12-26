@@ -98,6 +98,11 @@ public enum Thinking {
         return make(["low", "medium", "high"])
     }
 
+    /// The lowest level a model takes, for small jobs like naming (nil when it has no levels).
+    public static func lightest(for id: String, catalog: [String], listed: [String: [String]] = [:]) -> String? {
+        choices(for: id, catalog: catalog, listed: listed).first?.effort
+    }
+
     /// The choice in use: the remembered label if this model has it (an old "Max" means its top level), otherwise
     /// what the model does when nothing is sent (Medium for OpenAI; High for Claude, Medium on Opus 5.5 and Haiku 5.5;
     /// each other maker's documented default; for a `-thinking` twin, whichever id was picked).

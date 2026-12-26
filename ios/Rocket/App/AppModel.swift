@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import SwiftData
+import UIKit
 import RocketCore
 
 /// A tiny local cache (SwiftData) so the app opens instantly and works offline for reading.
@@ -44,6 +45,19 @@ final class AppModel {
     }
     /// job id -> the chat it answers in (kept on the phone with the running jobs)
     var jobThreads: [String: String] = [:] { didSet { if !demo { UserDefaults.standard.set(jobThreads, forKey: "bc.jobThreads") } } }
+    /// Chats being named right now, and how many of the owner's messages each had when the AI last named it.
+    @ObservationIgnored var namingNow: Set<String> = []
+    @ObservationIgnored var namesAsked: [String: Int] = UserDefaults.standard.dictionary(forKey: "namesAsked") as? [String: Int] ?? [:] {
+        didSet { if !demo { UserDefaults.standard.set(namesAsked, forKey: "namesAsked") } }
+    }
+    /// Names on their way to GitHub, those that didn't get there yet, and what GitHub still calls them (see `saving`).
+    @ObservationIgnored var namesSaving: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var namesUnsaved: [String: @MainActor () -> Void] = [:]
+    @ObservationIgnored var namesBehind: [String: String] = [:]
+    /// Apps from before build 209 whose name isn't the first words of their request (looked at once).
+    @ObservationIgnored var namesChecked: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "namesChecked") ?? []) {
+        didSet { if !demo { UserDefaults.standard.set(Array(namesChecked), forKey: "namesChecked") } }
+    }
     var published: [String: URL] = [:]            // slug -> its web address on GitHub Pages
     /// What Rocket recorded spending this month, kept across launches. It used to start at zero on every launch (every
     /// new install), so the daily balance check blamed "something else" for Rocket's own spending.
@@ -54,15 +68,31 @@ final class AppModel {
         let c = Calendar.current.dateComponents([.year, .month], from: d)
         return String(format: "%04d-%02d", c.year ?? 0, c.month ?? 0)
     }
+    /// What Rocket recorded spending today, on this phone.
+    private(set) var todaySpend: (day: Date, usd: Double) = {
+        let d = UserDefaults.standard.dictionary(forKey: "spentToday")
+        return (d?["day"] as? Date ?? .distantPast, d?["usd"] as? Double ?? 0)
+    }()
+    var spentToday: Double { demo ? 1.2 : Calendar.current.isDateInToday(todaySpend.day) ? todaySpend.usd : 0 }
+
+    /// One AI call's cost, as it's reported.
+    func spent(_ usd: Double) {
+        guard usd > 0 else { return }
+        todaySpend = (Date(), spentToday + usd)
+        spentThisMonth += usd
+        if !demo { UserDefaults.standard.set(["day": todaySpend.day, "usd": todaySpend.usd], forKey: "spentToday") }
+    }
     static func savedSpend() -> Double {
         guard let d = UserDefaults.standard.dictionary(forKey: "spentThisMonth"), d["month"] as? String == monthKey() else { return 0 }
         return d["usd"] as? Double ?? 0
     }
     var problem: FriendlyError?
-    /// Settings is open (your picture or the fuel pill on any main tab opens it).
-    var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true
+    /// Settings is open (your picture, top right).
+    var settingsOpen = LaunchOptions.screen?.hasPrefix("settings") == true || LaunchOptions.screen?.contains("-skill") == true && LaunchOptions.screen?.hasPrefix("integrations") == true
+    /// Fuel, opened from the gauge at the top.
+    var fuelOpen = LaunchOptions.screen == "home-fuel"
     /// Connectors, opened from the message box's + menu (Settings has them as a page too).
-    var connectorsOpen = LaunchOptions.screen?.hasPrefix("integrations") == true
+    var connectorsOpen = LaunchOptions.screen == "integrations"
     /// Fly.io's connectors as Rocket's computer sees them (what can be connected, and what is).
     var flyCatalog: FlyCatalog?
     var flyProblem: String?
@@ -177,6 +207,10 @@ final class AppModel {
 
     /// Brett's own GitHub App (rocket-tterb). A client ID isn't a secret; built in so sign-in is one tap.
     static let builtInClientId = "Iv23liVtujUOdcurDdtw"
+    /// GitHub's page for letting Rocket's GitHub App into an account and its repositories.
+    var giveAccessURL: URL {
+        URL(string: githubClientId == Self.builtInClientId ? "https://github.com/apps/rocket-tterb/installations/new" : "https://github.com/settings/installations")!
+    }
     private var clientIdStorage: String = ""
     var githubClientId: String {
         get { clientIdStorage }
@@ -190,9 +224,8 @@ final class AppModel {
         self.appearance = appearance
         let saved = UserDefaults.standard.string(forKey: "github.clientId") ?? ""
         self.clientIdStorage = saved.isEmpty ? Self.builtInClientId : saved
-        // No custom accent colour. Saved themes are only kept for the System/Dark/Light switch; older Soft Matcha
-        // or Warm Paper picks fall back to Automatic.
-        if let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = Self.switchTheme(t) }
+        // Older themes (Soft Matcha, Warm Paper) fall back to System.
+        if UserDefaults.standard.bool(forKey: "darkFirst"), let t = ThemeChoice(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") { appearance.theme = Self.switchTheme(t) }
         buildComputer.projectName = { [weak self] slug in self?.projects.projects.first { $0.slug == slug }?.name }
         buildComputer.live.onEndedEarly = { [weak self] job, slug in
             guard let self, self.buildComputer.runningJob[slug] == job else { return }
@@ -214,10 +247,38 @@ final class AppModel {
 
     // MARK: Services
 
-    var api: GitHubAPI? { token.map { GitHubAPI(token: $0.accessToken) } }
+    var api: GitHubAPI? { token.map { GitHubAPI(token: $0.accessToken, session: session) } }
     var dataRepo: RocketDataRepo? {
-        guard let api, let login = user?.login else { return nil }
-        return RocketDataRepo(api: api, owner: login)
+        guard let api, let owner = storageOwner else { return nil }
+        return RocketDataRepo(api: api, owner: owner)
+    }
+
+    /// Where the account's rocket-data is. It can be in an organization, so its owner isn't always who's signed in.
+    var storage: StoragePlace?
+    /// The account rocket-data and the projects' repositories are in. (The published site is always `user.login`'s.)
+    var storageOwner: String? { storage?.owner ?? user?.login }
+    /// Older projects with a repository of their own that stayed behind when the storage moved: slug to account.
+    @ObservationIgnored private var repoOwners: [String: String] = [:]
+    /// The account this project's code is in.
+    func repoOwner(_ p: Project) -> String? { (p.isBranchProject ? nil : repoOwners[p.slug]) ?? storageOwner }
+
+    private func findRepoOwners(_ api: GitHubAPI) async {
+        repoOwners = [:]
+        guard let storage = storage?.owner, let login = user?.login, storage.lowercased() != login.lowercased() else { return }
+        // They were made in the signed-in account. For one that moved, GitHub answers with where it is now.
+        for p in projects.projects where !p.isBranchProject {
+            if let r = try? await api.repo(owner: login, name: p.repo) { repoOwners[p.slug] = r.owner }
+        }
+    }
+
+    /// rocket-data wasn't where it should be; the owner picks what to do (`useStorage`, `startWithEmptyStorage`, Try again).
+    var storageMissing: RocketDataRepo.NotFound?
+
+    /// What Rocket's computer needs to open the storage.
+    var storageForComputer: [String: Any] {
+        var b: [String: Any] = ["owner": storageOwner ?? ""]
+        if let login = user?.login { b["login"] = login }
+        return b
     }
 
     // MARK: Start-up
@@ -231,21 +292,66 @@ final class AppModel {
         }
         token = t
         correctKindFromPrefix()
-        await refreshTokenIfNeeded()
+        startSession(token ?? t)
+        await keepSignInFresh()
         await afterSignIn()
-        if weeklyBackupDue { _ = try? await makeWeeklyBackup() }
+        // Not while signed out: that backup would hold nothing and still count as this week's.
+        if weeklyBackupDue, phase == .ready, !signInEnded { _ = try? await makeWeeklyBackup() }
     }
 
-    func refreshTokenIfNeeded() async {
-        guard let t = token, t.needsRefresh(), !githubClientId.isEmpty else { return }
-        do {
-            let fresh = try await GitHubDeviceFlow(clientId: githubClientId).refresh(t)
+    // MARK: The sign-in while Rocket is open (it lasts 8 hours; GitHubSession renews it)
+
+    /// GitHub no longer accepts the sign-in and it couldn't be renewed. Screens say so and offer `signInAgain()`.
+    var signInEnded = false
+    @ObservationIgnored private var session: GitHubSession?
+    @ObservationIgnored private var sessionId = UUID()
+
+    private func startSession(_ t: GitHubToken) {
+        let clientId = githubClientId
+        let id = UUID()
+        sessionId = id
+        signInEnded = false
+        session = GitHubSession(token: t, renew: { old in
+            // Leaving the app mid-renewal could lose the answer, and the old sign-in is already used up by then.
+            let time = await BackgroundTime("Renew the GitHub sign-in")
+            defer { Task { await time.end() } }
+            return try await GitHubDeviceFlow(clientId: clientId).refresh(old)
+        }, changed: { [weak self] change in await self?.signInChanged(change, id) })
+    }
+
+    private func signInChanged(_ change: GitHubSession.Change, _ id: UUID) {
+        // A call still under way from the sign-in before this one says nothing about this one.
+        guard id == sessionId else { return }
+        switch change {
+        case .renewed(let t):
             // The old refresh token is used up now, so the new one must be kept.
-            do { try storeToken(fresh) } catch { show(error) }
-        } catch {
-            // Only GitHub refusing the renewal is worth a word here; a network blip keeps the current sign-in.
-            if SignInFinish.isSignInInvalid(error) { show(error) }
+            do { try storeToken(t) } catch { show(error) }
+        case .ended:
+            signInEnded = true
+            if phase == .ready, problem == nil { problem = .signInEnded() }
+        case .working:
+            signInEnded = false
         }
+    }
+
+    /// Renews the sign-in when it's about to run out (Rocket opened, came back to the front, or hands it to its computer).
+    func keepSignInFresh() async { _ = try? await session?.current() }
+
+    /// Sign in again without signing out: the chats, apps and keys on this iPhone stay.
+    func signInAgain() {
+        problem = nil
+        settingsOpen = false
+        connectorsOpen = false
+        signInProblem = ""
+        phase = .signIn
+    }
+
+    /// The sign-in screen was opened over an account that's still on this iPhone, so there's an app to go back to.
+    var canPutOffSignIn: Bool { (token != nil || demo) && user != nil && !finishingSignIn }
+    func putOffSignIn() {
+        cancelSignIn()
+        signInProblem = ""
+        if signedInProblem != nil { phase = .signedInProblem } else { decidePhase() }
     }
 
     /// A saved "pasted token" label can be wrong (for example when an older copy was read back).
@@ -341,7 +447,8 @@ final class AppModel {
                                 refreshToken: t.refreshToken, refreshExpiresAt: t.refreshExpiresAt, kind: t.kind)
         guard !clean.accessToken.isEmpty else { signInProblem = "Paste a GitHub token first."; return }
         // A new sign-in may be a different account: find it from this token.
-        if token?.accessToken != clean.accessToken { user = nil }
+        if token?.accessToken != clean.accessToken { accountBefore = user ?? accountBefore; user = nil }
+        startSession(clean)
         do { try storeToken(clean) } catch {
             // Still signed in for now; say plainly that it won't be remembered.
             let f = (error as? FriendlyError) ?? FriendlyError("Rocket couldn't save your sign-in on this iPhone.", detail: "\(error)")
@@ -352,21 +459,37 @@ final class AppModel {
 
     /// The last thing that stopped setup after sign-in, shown with Try again (never a silent return to Welcome).
     var signedInProblem: FriendlyError?
+    /// Whose chats and projects are on this iPhone while a new sign-in is being looked up.
+    @ObservationIgnored private var accountBefore: GitHubUser?
 
-    func afterSignIn() async {
+    /// `startOver`: the owner chose an empty storage in their own account (see `startWithEmptyStorage`).
+    func afterSignIn(startOver: Bool = false) async {
         guard let api else { phase = .signIn; return }
         busy = true
         defer { busy = false }
         signedInProblem = nil
+        storageMissing = nil
         let out = await SignInFinish.run(cachedUser: user, fetchUser: { try await api.user() }, load: { me in
+            let before = self.user ?? self.accountBefore
+            self.accountBefore = nil
+            // Signed in as someone else: nothing of the account before stays on screen.
+            if let before, before.id != me.id { self.leaveAccount(); self.forgetUnsaved(); self.settings = Settings() }
+            let same = before?.id == me.id
+            let memory = RocketDataRepo.Memory(place: StoragePlace.load(me.login), projects: same ? self.projects.projects : [],
+                                               hadOne: same && self.settings.sourceLimitsConfirmed)
             self.user = me
+            self.storage = memory.place
             self.saveCache()
-            let repo = RocketDataRepo(api: api, owner: me.login)
             self.tokenPermissions = try? await api.permissions(kind: self.token?.resolvedKind ?? "app")
-            let result = try await repo.bootstrap()
+            let (repo, place, result) = try await RocketDataRepo.open(api: api, login: me.login, memory: memory, startOver: startOver)
+            if let was = memory.place, was.id != place.id { self.forgetUnsaved() }
+            place.save(me.login)
+            self.storage = place
             self.welcomeBack = (result == .welcomeBack) && !Keychain.has(.oneproviderKey)
             self.settings = try await repo.settings()
             self.projects = try await repo.projects()
+            self.forgetChatsOfOthers(memory.projects)
+            await self.findRepoOwners(api)
             self.hidePending()
             await self.runPendingDeletes(all: true)
             self.applySettingsAppearance()
@@ -397,10 +520,43 @@ final class AppModel {
             repoBlocked = e
             signedInProblem = FriendlyError("Rocket couldn't set up your private data repository on GitHub.", detail: e.githubMessage)
             phase = .signedInProblem
+        case .storageMissing(let n, let me):
+            user = me
+            storageMissing = n
+            signedInProblem = n.friendly
+            phase = .signedInProblem
         case .signInAgain(let f):
             signInProblem = f.message
             phase = .signIn
         }
+    }
+
+    /// The storage turned up in another account and the owner said it's theirs.
+    func useStorage(in owner: String) async {
+        guard let api, let login = user?.login else { return }
+        do {
+            guard let r = try await api.repo(owner: owner, name: RocketDataRepo.name) else {
+                throw FriendlyError("Rocket can't open the storage in “\(owner)” any more.")
+            }
+            if (storage ?? StoragePlace.load(login))?.id != r.id { forgetUnsaved() }
+            StoragePlace(id: r.id, owner: r.owner).save(login)
+        } catch {
+            signedInProblem = SignInFinish.friendly(error)
+            return
+        }
+        await afterSignIn()
+    }
+
+    /// The owner chose to go on with an empty storage in their own account. The old one, wherever it is, isn't touched.
+    func startWithEmptyStorage() async {
+        forgetUnsaved()
+        await afterSignIn(startOver: true)
+    }
+
+    /// Deletions and names still waiting to be saved were for the storage before: they never touch an app of the same name in another one.
+    private func forgetUnsaved() {
+        pendingDeletes = []
+        namesUnsaved = [:]; namesBehind = [:]
     }
 
     /// After the owner fixed the GitHub App or made the repo by hand.
@@ -424,14 +580,34 @@ final class AppModel {
 
     func signOut() {
         Keychain.set(nil, for: .githubToken)
-        token = nil
-        user = nil
-        signedInProblem = nil
+        forgetSignIn()
         saveCache()
-        projects = ProjectsIndex()
-        // The chats leave this phone too (Rocket's computer and GitHub have them), so another account never sees them.
-        forgetChats()
+        leaveAccount()
         phase = .signIn
+    }
+
+    func forgetSignIn() {
+        token = nil
+        session = nil
+        sessionId = UUID()
+        signInEnded = false
+        user = nil
+        accountBefore = nil
+        storage = nil
+        signedInProblem = nil
+        storageMissing = nil
+    }
+
+    /// The chats leave this phone too (Rocket's computer and GitHub have them), so another account never sees them.
+    private func leaveAccount() {
+        projects = ProjectsIndex()
+        storage = nil
+        repoOwners = [:]
+        namesUnsaved = [:]; namesBehind = [:]
+        githubRepos = nil
+        githubReposProblem = nil
+        tokenPermissions = nil
+        forgetChats()
     }
 
     // MARK: Settings
@@ -462,9 +638,13 @@ final class AppModel {
     }
 
     private func applySettingsAppearance() {
+        // Rocket is dark first: phones that followed the system get the dark look once, and can switch back.
+        if !demo, !UserDefaults.standard.bool(forKey: "darkFirst") {
+            UserDefaults.standard.set(true, forKey: "darkFirst")
+            if Self.switchTheme(settings.theme) == .system { settings.theme = .dark; setTheme(.dark) }
+        }
         appearance.theme = Self.switchTheme(settings.theme)
         UserDefaults.standard.set(appearance.theme.rawValue, forKey: "theme")
-        UserDefaults.standard.removeObject(forKey: "accent")
         Self.applyWindowStyle(appearance.theme)
     }
 
@@ -484,13 +664,14 @@ final class AppModel {
 
     // MARK: Projects
 
-    func createProject(name: String, mode: BuildMode, firstMessage: String?) async -> Project? {
+    /// `nameSource`: the owner typed or chose it, unless it's one Rocket made up.
+    func createProject(name: String, mode: BuildMode, nameSource: NameSource = .owner, firstMessage: String?) async -> Project? {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
         busy = true
         defer { busy = false }
         if demo {
-            var p = Project(slug: Slug.make(clean), name: clean, repo: Slug.repoName(for: Slug.make(clean)))
+            var p = Project(slug: Slug.make(clean), name: clean, repo: Slug.repoName(for: Slug.make(clean)), nameSource: nameSource)
             p.mode = mode
             projects.projects.append(p)
             if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
@@ -498,16 +679,8 @@ final class AppModel {
         }
         guard let repo = dataRepo else { return nil }
         do {
-            var p = try await repo.createProject(name: clean)
-            if mode != p.mode {
-                p.mode = mode
-                let slug = p.slug
-                projects = try await repo.updateProjects("rocket: mode for \(slug)") { idx in
-                    if let i = idx.projects.firstIndex(where: { $0.slug == slug }) { idx.projects[i].mode = mode }
-                }
-            } else {
-                projects = try await repo.projects()
-            }
+            let p = try await repo.createProject(name: clean, mode: mode, nameSource: nameSource, chats: Set(threads.keys).union(chatLists.keys).union(activeChat.keys))
+            projects = try await repo.projects()
             hidePending()
             if let firstMessage { addLocalMessage(firstMessage, to: p.slug) }
             saveCache()
@@ -530,16 +703,22 @@ final class AppModel {
         guard !demo, let repo = dataRepo else { return }
         Task {
             do {
-                projects = try await repo.updateProjects(message) { idx in
+                take(try await repo.updateProjects(message) { idx in
                     if let i = idx.projects.firstIndex(where: { $0.slug == slug }) {
                         change(&idx.projects[i])
                         idx.projects[i].updatedAt = Date()
                     }
-                }
-                hidePending()
-                saveCache()
+                }, from: repo)
             } catch { show(error) }
         }
+    }
+
+    /// The list as GitHub has it after a change, unless someone else signed in or the storage changed meanwhile.
+    func take(_ saved: ProjectsIndex, from repo: RocketDataRepo) {
+        guard repo.owner == storageOwner else { return }
+        projects = saved
+        hidePending()
+        saveCache()
     }
 
     func togglePin(_ p: Project) { mutateProject(p.slug, "rocket: pin \(p.slug)") { $0.pinned.toggle() } }
@@ -547,7 +726,8 @@ final class AppModel {
     func rename(_ p: Project, to name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { return }
-        mutateProject(p.slug, "rocket: rename \(p.slug)") { $0.name = n }
+        mutateProject(p.slug, "rocket: rename \(p.slug)") { $0.name = n; $0.nameSource = NameSource.owner.rawValue }
+        buildComputer.live.rename(p.slug, to: n)
     }
 
     func setMode(_ p: Project, _ m: BuildMode) { mutateProject(p.slug, "rocket: mode \(p.slug)") { $0.mode = m } }
@@ -601,7 +781,7 @@ final class AppModel {
             pendingDeletes.removeAll { p in due.contains { $0.id == p.id } }
             return
         }
-        guard let repo = dataRepo, let api, let login = user?.login else {
+        guard let repo = dataRepo, let api, storageOwner != nil else {
             problem = FriendlyError("Rocket couldn't delete “\(due[0].name)” yet: it isn't connected to GitHub.",
                                     action: "OK")
             return
@@ -610,6 +790,7 @@ final class AppModel {
         pendingDeletes.removeAll { p in due.contains { $0.id == p.id } && !result.left.contains { $0.id == p.id } }
         for d in due where !result.left.contains(where: { $0.id == d.id }) {
             if d.kind == "project" {
+                let owner = repoOwners[d.slug] ?? storageOwner ?? ""
                 pendingDeletes.append(PendingDeletes.computerCopy(of: d))
                 projects.projects.removeAll { $0.slug == d.slug }
                 for id in Set(d.chatIds + [d.slug] + (chatLists[d.slug] ?? []).map(\.id)) { threads[id] = nil }
@@ -618,7 +799,7 @@ final class AppModel {
                 buildComputer.forgetRun(d.slug)
                 roadmaps[d.slug] = nil
                 canvases[d.slug] = nil
-                if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: login, name: d.repo, true) }
+                if !d.branchProject, !d.repo.isEmpty { try? await api.setArchived(owner: owner, name: d.repo, true) }
             } else if let c = d.chatId {
                 threads[c] = nil
                 chatLists[d.slug] = chats(d.slug).filter { $0.id != c }
@@ -693,13 +874,14 @@ final class AppModel {
         var list = chats(slug)
         guard let i = list.firstIndex(where: { $0.id == id }) else { return }
         list[i].title = n
+        list[i].titleSource = NameSource.owner.rawValue
         chatLists[slug] = list
         guard !demo, let repo = dataRepo else { return }
         let all = list
         Task {
             do {
                 try await repo.updateChats(slug, "rocket: rename chat \(id)") { f in
-                    if let j = f.chats.firstIndex(where: { $0.id == id }) { f.chats[j].title = n } else if let c = all.first(where: { $0.id == id }) { f.chats.append(c) }
+                    if let j = f.chats.firstIndex(where: { $0.id == id }) { f.chats[j].title = n; f.chats[j].titleSource = NameSource.owner.rawValue } else if let c = all.first(where: { $0.id == id }) { f.chats.append(c) }
                 }
             } catch { show(error) }
         }
@@ -737,7 +919,7 @@ final class AppModel {
         let id = UUID().uuidString.lowercased()
         activeChat[slug] = id
         var list = chats(slug)
-        list.append(ChatThread(id: id, projectSlug: slug, title: "New chat"))
+        list.append(ChatThread(id: id, projectSlug: slug, title: Naming.newChat, titleSource: .draft))
         chatLists[slug] = list
         threads[id] = []
         return id
@@ -751,7 +933,7 @@ final class AppModel {
         let gone = PendingDeletes.hiddenChats(pendingDeletes).union(deletedChatIds)
         if let list = chatLists[slug] { return list.filter { !gone.contains($0.id) } }
         if deletedChatIds.contains(slug) { return [] }
-        return [ChatThread(id: slug, projectSlug: slug, title: "First chat")]
+        return [ChatThread(id: slug, projectSlug: slug, title: Naming.firstChat)]
     }
     func currentChat(_ slug: String) -> ChatThread? { chats(slug).first { $0.id == chatKey(slug) } }
 
@@ -824,7 +1006,7 @@ final class AppModel {
         }
         do {
             if !openedProjects.contains(slug) {
-                var open: [String: Any] = ["owner": user?.login ?? "", "repo": p.repo, "slug": slug]
+                var open: [String: Any] = ["owner": repoOwner(p) ?? "", "repo": p.repo, "slug": slug]
                 if let b = p.branch { open["branch"] = b }
                 try await bc.call("POST", "/projects/open", open)
                 openedProjects.insert(slug)
@@ -843,6 +1025,7 @@ final class AppModel {
             if !send.images.isEmpty { body["images"] = send.images.map { ["mime": "image/jpeg", "b64": $0.base64EncodedString()] } }
             if !send.files.isEmpty { body["files"] = send.files.map { ["name": $0.name, "b64": $0.data.base64EncodedString()] } }
             addBuilder(slug, to: &body)
+            Task { await self.nameThings(slug, chat: key) }
             let r = try await bc.call("POST", "/quick-build", body)
             if let job = r["jobId"] as? String { jobThreads[job] = key; bc.track(job, for: slug) }
         } catch {
@@ -907,7 +1090,7 @@ final class AppModel {
             UserDefaults.standard.set(Array(finishedReplies.suffix(200)), forKey: "finishedReplies")
         }
         if event.status == "paused_cap" { limitPaused[slug] = lastJobs[slug] ?? PausedRun(path: "/quick-build", extra: [:]) }
-        if let c = event.costUsd { spentThisMonth += c }
+        if let c = event.costUsd { spent(c) }
         jobTick[slug, default: 0] += 1
         Task { await self.afterJob(slug) }
         saveCache()
@@ -949,6 +1132,7 @@ final class AppModel {
         let use = choice?.modelId ?? id
         guard var m = modelPayload(use) else { return }
         if let e = choice?.effort { m["effort"] = e }
+        if let e = Thinking.lightest(for: use, catalog: buildComputer.models.map(\.id), listed: buildComputer.models.effortTable) { m["lightEffort"] = e }
         // A model from a provider connected through Fly.io goes by that provider's own id. With no price listed, it
         // counts as free here rather than at a made-up price (its own site shows what it cost).
         if let f = FlyModels.split(use) {
@@ -1011,6 +1195,17 @@ final class AppModel {
         try? ctx.save()
     }
 
+    /// Another storage can have an app under the same short name: the chats here belong to the one from before, so they go.
+    /// Told apart by when they were made, like the storage itself (RocketDataRepo.find). Every other chat stays.
+    private func forgetChatsOfOthers(_ before: [Project]) {
+        for old in before {
+            guard let now = project(old.slug), abs(now.createdAt.timeIntervalSince(old.createdAt)) >= 1 else { continue }
+            for id in Set([old.slug] + (chatLists[old.slug] ?? []).map(\.id) + [activeChat[old.slug]].compactMap { $0 }) { threads[id] = nil }
+            chatLists[old.slug] = nil
+            activeChat[old.slug] = nil
+        }
+    }
+
     /// Chats and running jobs leave this phone: memory first, because changing them schedules a save.
     func forgetChats() {
         threads = [:]; chatLists = [:]; activeChat = [:]; jobThreads = [:]
@@ -1045,12 +1240,28 @@ final class AppModel {
         for e in all {
             if e.key == "settings", let s = try? JSONCoding.decoder.decode(Settings.self, from: e.data) { settings = s }
             if e.key == "projects", let p = try? JSONCoding.decoder.decode(ProjectsIndex.self, from: e.data) { projects = p }
-            if e.key == "user", let u = try? JSONCoding.decoder.decode(GitHubUser.self, from: e.data) { user = u }
+            if e.key == "user", let u = try? JSONCoding.decoder.decode(GitHubUser.self, from: e.data) { user = u; storage = StoragePlace.load(u.login) }
         }
         hidePending()
     }
 }
 
+
+/// A little more time from iOS to finish something small when the app is left halfway through it.
+@MainActor final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(_ name: String) {
+        // iOS closes an app that keeps the time past its end, so it's handed back then.
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
 
 /// A file from the share sheet. iOS copies it into Documents/Inbox; Rocket reads it and
 /// deletes that copy straight away (rule 45), so nothing piles up on the phone.

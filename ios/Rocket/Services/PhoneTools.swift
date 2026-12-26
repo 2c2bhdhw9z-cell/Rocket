@@ -34,9 +34,9 @@ enum PhoneGroup: String, CaseIterable, Identifiable {
         switch self {
         case .calendar: return "calendar"
         case .reminders: return "checklist"
-        case .photos: return "photo.on.rectangle"
-        case .contacts: return "person.crop.circle"
-        case .location: return "location.fill"
+        case .photos: return "photo"
+        case .contacts: return "person"
+        case .location: return "place"
         case .files: return "folder"
         }
     }

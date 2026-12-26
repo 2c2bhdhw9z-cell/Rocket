@@ -45,7 +45,8 @@ describe('On this iPhone', () => {
   it('picked photos are saved into the project without the phone tool being offered when switched off', async () => {
     let offered: string[] = []
     const t = await startApp({ model: () => scripted([
-      (i) => { offered = i.tools.map((x) => x.name); return { calls: [{ name: 'phone_photos_pick', input: { reason: 'a hero photo' } }] } },
+      // The saved change's name is asked for without tools.
+      (i) => { if (i.tools.length) offered = i.tools.map((x) => x.name); return { calls: [{ name: 'phone_photos_pick', input: { reason: 'a hero photo' } }] } },
       () => ({ text: 'Saved it.' }),
     ]) })
     const q = await t.call('POST', '/quick-build', { slug: 'demo', message: 'use one of my photos as the hero', phoneTools: ['photos'], ...money })

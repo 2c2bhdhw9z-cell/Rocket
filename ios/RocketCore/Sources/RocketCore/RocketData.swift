@@ -14,16 +14,20 @@ public struct RocketDataRepo: Sendable {
         case welcomeBack
     }
 
-    /// Never re-creates rocket-data or resets the cap.
+    /// Fills in or makes rocket-data under `owner`. Never resets the cap. Whether a new one may be made at all is
+    /// `open`'s decision: an account that had one never gets an empty one in its place.
     public func bootstrap() async throws -> Bootstrap {
-        if try await api.repo(owner: owner, name: Self.name) != nil {
-            // Made by hand (the fallback when GitHub won't let Rocket create it): fill it in, no Welcome back.
-            if try await api.getFile(owner: owner, repo: Self.name, path: "settings.json") != nil { return .welcomeBack }
-            try await fillNewRepo()
-            return .created
-        }
+        if try await api.repo(owner: owner, name: Self.name) != nil { return try await openExisting() }
         let repo = try await api.createPrivateRepo(name: Self.name, description: "Rocket's private data: settings, projects, chats, roadmaps, usage.")
         try? await api.addRepoToInstallations(repoId: repo.id)
+        try await fillNewRepo()
+        return .created
+    }
+
+    /// A rocket-data that's there. One made by hand (the fallback when GitHub won't let Rocket create it) is filled
+    /// in, with no Welcome back.
+    func openExisting() async throws -> Bootstrap {
+        if try await api.getFile(owner: owner, repo: Self.name, path: "settings.json") != nil { return .welcomeBack }
         try await fillNewRepo()
         return .created
     }
@@ -75,8 +79,9 @@ public struct RocketDataRepo: Sendable {
     /// Create a project: NO new GitHub repo. Every project lives on its own branch of
     /// rocket-data (project/<slug>), so starting a chat never makes a rocket-p-* repo.
     /// A deleted project's name is never reused (its tombstone would hide the new one).
-    public func createProject(name: String) async throws -> Project {
-        let taken = Set(try await projects().projects.map(\.slug) + (try await deleted().projects))
+    /// The slug is for good (its branch, chats and web address hang on it); the name can change any time.
+    public func createProject(name: String, mode: BuildMode = .guided, nameSource: NameSource? = nil, chats: Set<String> = []) async throws -> Project {
+        let taken = Set(try await projects().projects.map(\.slug) + (try await deleted().projects)).union(chats)
         var slug = Slug.make(name)
         if taken.contains(slug) {
             var n = 2
@@ -86,10 +91,11 @@ public struct RocketDataRepo: Sendable {
         let branch = "project/\(slug)"
         if try await !api.branchExists(owner: owner, repo: Self.name, branch: branch) {
             try await api.createOrphanBranch(owner: owner, repo: Self.name, branch: branch,
-                                             files: ["README.md": "# \(name)\n\nA Rocket project.\n"],
-                                             message: "rocket: start \(name)")
+                                             // A stand-in name isn't written into the app: the AI reads this file.
+                                             files: ["README.md": nameSource == .draft ? "A Rocket project.\n" : "# \(name)\n\nA Rocket project.\n"],
+                                             message: "rocket: start \(slug)")
         }
-        let project = Project(slug: slug, name: name, repo: Self.name, branch: branch)
+        let project = Project(slug: slug, name: name, repo: Self.name, mode: mode, branch: branch, nameSource: nameSource)
         try await updateProjects("rocket: add project \(slug)") { idx in
             idx.projects.removeAll { $0.slug == slug }
             idx.projects.append(project)

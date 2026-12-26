@@ -4,6 +4,7 @@ import { git } from './git.js'
 import { runTurn, type HMessage, type ModelClient, type HarnessEvent, type EventSink, type TurnResult, type ImageInput, type ExecuteResult } from './ai/harness.js'
 import { FileTools, toolsFor, checkCommand, AGENT_TOOL, type ToolSpec } from './ai/tools.js'
 import { Budget } from './ai/spending.js'
+import { firstSentence, versionLabel } from './features/naming.js'
 
 export interface QuickBuildInput {
   projectDir: string
@@ -33,6 +34,8 @@ export interface QuickBuildInput {
   /** Actions that always ask, even in Auto-Run: deleting owner canvas items, destructive SQL, write integrations. */
   mustAsk?: (call: { name: string; input: Record<string, any> }) => boolean
   commitSubject?: string
+  /** Names a saved change from what was asked and what was done (undefined when the AI couldn't). */
+  nameVersion?: (asked: string, did: string) => Promise<string | undefined>
   /** Plan Mode: read and plan only; nothing changes until the owner taps Implement. */
   planOnly?: boolean
   /** The bash-first tools (bash, write_file, edit_file): files and commands are on the same computer. */
@@ -133,7 +136,8 @@ export async function quickBuild(i: QuickBuildInput): Promise<QuickBuildResult> 
     const g = (a: string[]) => git(i.projectDir, a, { allowFileProtocol: i.allowFileProtocol })
     await g(['add', '-A'])
     if (await g(['status', '--porcelain'])) {
-      const subject = (i.commitSubject ?? (i.message.split('\n')[0] || 'Change')).slice(0, 72)
+      // What changed, never the first words of the request: that's how the owner finds a version again in History.
+      const subject = (i.commitSubject ?? (await i.nameVersion?.(i.message, result.text)) ?? firstSentence(result.text) ?? 'Changed the app').slice(0, 72)
       const trailer = i.milestoneId ? `\n\nMilestone: ${i.milestoneId}` : ''
       await g(['commit', '-q', '-m', `${subject}${trailer}`])
       commitSha = await g(['rev-parse', 'HEAD'])
@@ -150,12 +154,13 @@ export async function restoreTo(projectDir: string, sha: string, opts: { allowFi
   for (const e of await fs.readdir(projectDir)) if (e !== '.git') await fs.rm(path.join(projectDir, e), { recursive: true, force: true })
   await g(['checkout', sha, '--', '.'])
   await g(['add', '-A'])
-  await g(['commit', '-q', '--allow-empty', '-m', `Restore to ${sha.slice(0, 7)}`])
+  const was = versionLabel(await g(['log', '-1', '--pretty=format:%s', sha])).replace(/^Went back to: /, '')
+  await g(['commit', '-q', '--allow-empty', '-m', `Went back to: ${was}`.slice(0, 100)])
   return g(['rev-parse', 'HEAD'])
 }
 
 /** History sheet: one line per checkpoint. */
 export async function history(projectDir: string, limit = 50, opts: { allowFileProtocol?: boolean } = {}) {
   const out = await git(projectDir, ['log', `-${limit}`, '--pretty=format:%H%x09%cI%x09%s'], opts)
-  return out ? out.split('\n').map((l) => { const [sha, at, subject] = l.split('\t'); return { sha, at, subject } }) : []
+  return out ? out.split('\n').map((l) => { const [sha, at, ...subject] = l.split('\t'); return { sha, at, subject: versionLabel(subject.join(' ')) } }) : []
 }

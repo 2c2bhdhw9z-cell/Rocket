@@ -132,7 +132,7 @@ public struct GitHubDeviceFlow: Sendable {
         if let obj, let t = Self.parseToken(obj, now: now) { return t }
         // Only GitHub refusing the refresh token means signing in again; anything else keeps the sign-in.
         if let e = obj?["error"] as? String, ["bad_refresh_token", "unauthorized_client", "invalid_grant"].contains(e) {
-            throw FriendlyError("Your GitHub sign-in ran out.", action: FriendlyError.signInAgainAction, detail: r.text)
+            throw FriendlyError.signInEnded(detail: r.text)
         }
         throw FriendlyError("Rocket couldn't renew your GitHub sign-in right now.", detail: r.text)
     }

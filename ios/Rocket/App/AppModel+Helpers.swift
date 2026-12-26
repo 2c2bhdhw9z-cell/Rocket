@@ -131,11 +131,11 @@ extension AppModel {
 
     /// Puts the daily page-check job in rocket-data once (or when its recipe changes). No steps for the owner.
     func ensureIntelligenceWorkflow() async throws {
-        guard !demo, let api, let login = user?.login else { return }
-        let existing = try? await api.getFile(owner: login, repo: RocketDataRepo.name, path: Intelligence.workflowPath)
+        guard !demo, let api, let owner = storageOwner else { return }
+        let existing = try? await api.getFile(owner: owner, repo: RocketDataRepo.name, path: Intelligence.workflowPath)
         if let e = existing, String(decoding: e.content, as: UTF8.self) == Intelligence.workflow() { return }
         do {
-            _ = try await api.putFile(owner: login, repo: RocketDataRepo.name, path: Intelligence.workflowPath, content: Data(Intelligence.workflow().utf8),
+            _ = try await api.putFile(owner: owner, repo: RocketDataRepo.name, path: Intelligence.workflowPath, content: Data(Intelligence.workflow().utf8),
                                       message: "rocket: check watched pages daily", sha: existing?.sha)
         } catch let f as FriendlyError {
             throw FriendlyError("Rocket saved the links but couldn't set up the daily check." + ((f.detail + f.message).lowercased().contains("workflow") ? " Rocket's GitHub App needs the Workflows permission for this." : ""), action: "OK", detail: f.detail)

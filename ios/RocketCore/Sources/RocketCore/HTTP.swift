@@ -14,6 +14,10 @@ public struct FriendlyError: Error, Equatable, Sendable, LocalizedError {
     public var errorDescription: String? { message }
     /// The action on errors that mean GitHub no longer accepts this sign-in.
     public static let signInAgainAction = "Sign in to GitHub again"
+    /// GitHub won't accept this sign-in any more, and it couldn't be renewed.
+    public static func signInEnded(detail: String = "") -> FriendlyError {
+        FriendlyError("Your GitHub sign-in has ended. Sign in again to carry on.", action: signInAgainAction, detail: detail)
+    }
 }
 
 public struct HTTPResponse: Sendable {
@@ -41,7 +45,7 @@ public struct URLSessionTransport: HTTPTransport {
     public func send(_ request: URLRequest) async throws -> HTTPResponse {
         let (data, resp): (Data, URLResponse)
         do {
-            (data, resp) = try await URLSession.shared.data(for: request)
+            (data, resp) = try await URLSession.shared.data(for: request, delegate: Redirects())
         } catch {
             throw FriendlyError("Couldn't reach the internet. Check your connection.", detail: "\(error)")
         }
@@ -49,6 +53,24 @@ public struct URLSessionTransport: HTTPTransport {
         var headers: [String: String] = [:]
         for (k, v) in http.allHeaderFields { headers["\(k)"] = "\(v)" }
         return HTTPResponse(status: http.statusCode, headers: headers, body: data)
+    }
+}
+
+/// GitHub sends a moved repository's old address on to the new one. The system may leave the sign-in off the request
+/// that follows, and a private repository then looks like it isn't there. So the sign-in goes along, but only within
+/// the same site: a download that continues on another host never gets it.
+final class Redirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(Self.next(request, after: task.originalRequest))
+    }
+
+    static func next(_ request: URLRequest, after original: URLRequest?) -> URLRequest {
+        var next = request
+        let a = original?.url, b = request.url
+        let sameSite = a?.host != nil && a?.host?.lowercased() == b?.host?.lowercased() && a?.scheme == b?.scheme && a?.port == b?.port
+        next.setValue(sameSite ? original?.value(forHTTPHeaderField: "Authorization") : nil, forHTTPHeaderField: "Authorization")
+        return next
     }
 }
 

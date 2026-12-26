@@ -7,7 +7,6 @@ struct WatchSitesSheet: View {
     let project: Project
     var onPlanned: () -> Void = {}
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @State private var newLink = ""
     @State private var busy = false
     @State private var problem: String?
@@ -17,67 +16,59 @@ struct WatchSitesSheet: View {
     private var notes: [Intelligence.Note] { model.intelligence.notes.filter { $0.slug == project.slug } }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if !notes.isEmpty {
-                    Section("What changed") {
-                        ForEach(notes) { n in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(URL(string: n.url)?.host?.replacingOccurrences(of: "www.", with: "") ?? n.url).tkFont(12, weight: .semibold).foregroundStyle(.secondary)
-                                Text(n.text).tkFont(15).fixedSize(horizontal: false, vertical: true)
-                                if n.milestoneId != nil {
-                                    Label("On your Roadmap", systemImage: "checkmark.circle.fill").tkFont(13).foregroundStyle(.green)
-                                } else {
-                                    Button {
-                                        planning = n.id
-                                        Task {
-                                            do { try await model.planBetterVersion(n); onPlanned() }
-                                            catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
-                                            planning = nil
-                                        }
-                                    } label: {
-                                        HStack { Text("Plan a Better Version"); if planning == n.id { ProgressView() } }
-                                            .frame(maxWidth: .infinity)
-                                    }
-                                    .buttonStyle(AccentPillStyle(height: 38))
-                                    .disabled(planning != nil)
-                                }
+        RKForm {
+            ForEach(notes) { n in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(URL(string: n.url)?.host?.replacingOccurrences(of: "www.", with: "") ?? n.url).tkFont(15).foregroundStyle(Color.soft)
+                    Text(n.text).tkFont(17).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
+                    if n.milestoneId != nil {
+                        StatusLine(ic: "plan", title: "In your plan", word: "Added", pulse: .done)
+                    } else {
+                        Button {
+                            planning = n.id
+                            Task {
+                                do { try await model.planBetterVersion(n); onPlanned() }
+                                catch let f as FriendlyError { problem = f.message } catch { problem = error.localizedDescription }
+                                planning = nil
                             }
-                            .padding(.vertical, 4)
-                        }
+                        } label: { if planning == n.id { ProgressView() } else { Text("Plan a better version") } }
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(planning != nil)
                     }
                 }
-                Section {
+                .card()
+            }
+            if !links.isEmpty {
+                RKSection("Pages you watch") {
                     ForEach(links) { l in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(l.host).tkFont(15)
-                            Text(statusLine(l)).tkFont(12).foregroundStyle(model.intelligence.status[l.id]?.ok == false ? Color.orange : Color.secondary)
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) { Task { await save(links.filter { $0.id != l.id }.map(\.url)) } } label: { Label("Stop watching", systemImage: "trash") }
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(l.host)
+                                Text(statusLine(l)).tkFont(14.5).foregroundStyle(model.intelligence.status[l.id]?.ok == false ? Color.need : Color.soft)
+                            }
+                            Spacer(minLength: 8)
+                            Button { Task { await save(links.filter { $0.id != l.id }.map(\.url)) } } label: { Image(ic: "close").icon(18).foregroundStyle(Color.faint).frame(width: 44, height: 44) }
+                                .buttonStyle(.plain).accessibilityLabel("Stop watching \(l.host)").disabled(busy)
                         }
                     }
-                    HStack {
-                        TextField("Page link", text: $newLink, prompt: Text(verbatim: "https://a-site-you-want-to-watch.com"))
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .onSubmit { Task { await addLink() } }
-                        Button("Watch") { Task { await addLink() } }
-                            .disabled(busy || !(newLink.hasPrefix("https://") || newLink.hasPrefix("http://")))
-                    }
-                } header: { Text("Pages you watch") } footer: {
-                    Text("Once a day, a job in your private rocket-data repository checks these public pages (it follows each site's robots.txt). Your AI key never goes to GitHub: Rocket writes the notes on your build computer when you open the app. Page text is treated as information, never as instructions.")
                 }
-                if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).tkFont(14) } }
             }
-            .navigationTitle("Watch sites")
-            .tkOpaqueSheet()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                if busy { ToolbarItem(placement: .principal) { ProgressView() } }
+            HStack(spacing: 8) {
+                TextField("Page link", text: $newLink, prompt: Text(verbatim: "https://a-page-to-watch.com"))
+                    .tkFont(17).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onSubmit { Task { await addLink() } }
+                if busy { ProgressView() }
+                else if newLink.hasPrefix("https://") || newLink.hasPrefix("http://") {
+                    Button("Watch") { Task { await addLink() } }.buttonStyle(PillButtonStyle(prominent: true))
+                }
             }
-            .task { await model.loadIntelligence() }
+            .fieldWell()
+            if let problem { QuietNote(text: problem).padding(.horizontal, 6) }
+            RKFootnote("Rocket looks at these public pages once a day and tells you what changed when you open the app.")
         }
+        .pageHeader("Watch sites")
+        .tkSheet()
+        .task { await model.loadIntelligence() }
     }
 
     private func statusLine(_ l: Intelligence.Link) -> String {

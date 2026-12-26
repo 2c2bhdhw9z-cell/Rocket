@@ -1,10 +1,11 @@
 import SwiftUI
 import RocketCore
 
+/// The chat with Rocket about one app.
 struct ChatTab: View {
     let project: Project
     @Binding var openMilestoneId: String?
-    @Binding var showRoadmap: Bool
+    var show: (WorkspaceTab) -> Void
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @State private var draft = ""
@@ -20,230 +21,74 @@ struct ChatTab: View {
     /// Sending while a run is going: Steer, Queue or Stop & send.
     @State private var choosingSend = LaunchOptions.screen == "workspace-steer"
 
+    private var slug: String { project.slug }
+    private var idle: Bool { model.buildComputer.runningJob[slug] == nil }
+
     /// Changes as the running job's steps come in (a new step, or about two more lines of thinking).
     private var liveTick: Int {
-        let evs = model.buildComputer.events[project.slug] ?? []
+        let evs = model.buildComputer.events[slug] ?? []
         return evs.count * 1000 + (evs.last?.text.count ?? 0) / 120
     }
 
     var body: some View {
-        let milestone = model.roadmap(for: project.slug).milestones.first { $0.id == openMilestoneId }
-        VStack(spacing: 0) {
-            if let milestone {
-                HStack(spacing: 8) {
-                    Text("ROADMAP MILESTONE").font(.caption2.weight(.bold)).kerning(0.8).foregroundStyle(appearance.accentText)
-                    Text(milestone.title).font(.caption.weight(.semibold)).lineLimit(1)
-                    Spacer()
-                    Button { openMilestoneId = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                        .frame(minWidth: 44, minHeight: 32)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 6)
-                .background(appearance.accentColor.opacity(0.10))
-            }
-            if model.chats(project.slug).count > 1 { ChatSwitcher(slug: project.slug).padding(.top, 2) }
-            ScrollViewReader { proxy in
-            ScrollView {
-                // A plain VStack: LazyVStack estimates off-screen row heights and corrects them as rows
-                // appear, which made the messages jump up and down.
-                VStack(alignment: .leading, spacing: 18) {
-                    let msgs = model.visibleThread(project.slug)
-                    let lastReply = msgs.last(where: { $0.role == .assistant })?.id
-                    if msgs.isEmpty {
-                        VStack(spacing: 12) {
-                            RocketMark(size: 52)
-                            Text("Describe what you want, and Rocket plans and builds it here.")
-                                .tkFont(16).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        }
-                        .padding(.horizontal, 30).padding(.top, 60)
-                        .frame(maxWidth: .infinity)
+        ScrollViewReader { proxy in
+            messages
+                // Opens at the latest message; a short chat sits just above the message box.
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .defaultScrollAnchor(nil, for: .sizeChanges)
+                .defaultScrollAnchor(.bottom, for: .alignment)
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
+                .onScrollPhaseChange { _, phase in userScrolling = phase == .interacting || phase == .decelerating || phase == .tracking }
+                .onScrollGeometryChange(for: CGFloat.self) { g in
+                    // The visible part leaves out what the bars cover, so this is 0 with the last message just above the message box.
+                    max(0, g.contentSize.height - g.visibleRect.maxY)
+                } action: { _, distance in
+                    // Hysteresis: the arrow shows only when clearly scrolled up, and hides only when back near the bottom.
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) {
+                        if distance > 260 { if !showScrollDown { showScrollDown = true } }
+                        else if distance < 60 { if showScrollDown { showScrollDown = false } }
+                        nearBottom = distance < 120
                     }
-                    ForEach(msgs) { m in
-                        MessageRow(message: m, slug: project.slug, canGoBack: model.currentChat(project.slug)?.isFork != true,
-                                   fork: { Task { await model.forkChat(project.slug, from: m) } },
-                                   goBack: { goBackTo = m },
-                                   edit: editAction(m),
-                                   regenerate: m.id == lastReply ? regenerateAction(m) : nil,
-                                   implement: m.id == lastReply ? implementAction(m) : nil)
-                            .id(m.id)
-                    }
-                    let count = model.roadmap(for: project.slug).milestones.count
-                    if count > 0 {
-                        RoadmapEventRow(text: "\(count) milestones on the", link: "roadmap") { showRoadmap = true }
-                    }
-                    if model.buildComputer.runningJob[project.slug] != nil {
-                        WorkingCard(slug: project.slug)
-                    }
-                    if !buildComputerReady { BuildComputerCard() }
-                    Color.clear.frame(height: 1).id("chatBottom")
                 }
-                .padding(16)
-            }
-            // Opens at the latest message (initial offset only). Size changes never move the list by themselves,
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(nil, for: .sizeChanges)
-            .defaultScrollAnchor(.top, for: .alignment)
-            .onScrollPhaseChange { _, phase in userScrolling = phase == .interacting || phase == .decelerating || phase == .tracking }
-            .onScrollGeometryChange(for: CGFloat.self) { g in
-                max(0, g.contentSize.height - g.containerSize.height - g.contentOffset.y)
-            } action: { _, distance in
-                // Hysteresis: the arrow shows only when clearly scrolled up, and hides only when back near the bottom.
-                var t = Transaction(); t.disablesAnimations = true
-                if distance > 220 { if !showScrollDown { withTransaction(t) { showScrollDown = true } } }
-                else if distance < 60 { if showScrollDown { withTransaction(t) { showScrollDown = false } } }
-                var t2 = Transaction(); t2.disablesAnimations = true
-                withTransaction(t2) { nearBottom = distance < 120 }
-            }
-            .onChange(of: liveTick) { _, _ in
-                // The live steps grow (thinking streams in): stay with them if the owner is at the bottom.
-                guard nearBottom, !userScrolling else { return }
-                proxy.scrollTo("chatBottom", anchor: .bottom)
-            }
-            .onChange(of: model.visibleThread(project.slug).count) { old, new in
-                // A new message scrolls into view only if the user was already at the bottom and isn't scrolling.
-                guard new > old, nearBottom, !userScrolling else { return }
-                proxy.scrollTo("chatBottom", anchor: .bottom)
-            }
-            .overlay(alignment: .bottom) {
-                // The arrow animates on its own: an animation on the whole ScrollView also animated the messages' layout
-                // whenever the Building card came or went (it moves "near the bottom" on and off), leaving empty gaps.
-                Group { if showScrollDown {
-                    Button { withAnimation(.snappy) { proxy.scrollTo("chatBottom", anchor: .bottom) } } label: {
-                        Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).foregroundStyle(.primary)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(.regularMaterial))
-                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.08)))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, 8)
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
-                    .accessibilityLabel("Scroll to the latest message")
-                } }
-                .animation(.snappy, value: showScrollDown)
-            }
-            }
-            if let milestone {
-                Text(milestone.description)
-                    .font(.footnote).lineLimit(2)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(appearance.onAccent)
-                    .background(appearance.accentColor.opacity(0.9), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .padding(.horizontal, 12)
-            }
-            if draft.hasPrefix("/") {
-                SkillPicker(query: String(draft.dropFirst())) { picked in
-                    skill = picked
-                    draft = ""
+                .onChange(of: liveTick) { _, _ in
+                    // The live steps grow (thinking streams in): stay with them if the owner is at the bottom.
+                    guard nearBottom, !userScrolling else { return }
+                    proxy.scrollTo("chatBottom", anchor: .bottom)
                 }
-                .padding(.horizontal, 12).padding(.bottom, 6)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            if let skill {
-                HStack(spacing: 6) {
-                    Image(systemName: "wand.and.stars").font(.caption.weight(.bold))
-                    Text("Using the skill “\(skill)”").font(.caption.weight(.semibold))
-                    Button { self.skill = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Stop using \(skill)")
+                .onChange(of: model.visibleThread(slug).count) { old, new in
+                    // A new message scrolls into view only if the owner was already at the bottom and isn't scrolling.
+                    guard new > old, nearBottom, !userScrolling else { return }
+                    withAnimation(.smooth) { proxy.scrollTo("chatBottom", anchor: .bottom) }
                 }
-                .foregroundStyle(appearance.accentText)
-                .padding(.horizontal, 12).padding(.vertical, 4)
-                .background(appearance.accentColor.opacity(0.14), in: Capsule())
-                .padding(.bottom, 4)
-            }
-            if fraction >= ChatContext.warnAt, !warnDismissed.contains(model.chatKey(project.slug)) {
-                HStack(spacing: 8) {
-                    ContextRing(fraction: fraction, size: 16)
-                    Text("This chat is \(Int((fraction * 100).rounded()))% full. Compact it to keep going.").font(.caption).foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    if model.canCompact(project.slug) {
-                        Button("Compact") { Task { await model.compactChat(project.slug) } }
-                            .font(.caption.weight(.semibold)).foregroundStyle(appearance.accentText).frame(minHeight: 32)
-                    }
-                    Button { warnDismissed.insert(model.chatKey(project.slug)) } label: { Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary) }
-                        .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Hide")
+                .overlay(alignment: .bottom) {
+                    // Animated on its own: an animation on the whole ScrollView also moved the messages.
+                    Group { if showScrollDown {
+                        GlassCircle(ic: "arrowdown", label: "Scroll to the latest message") { withAnimation(.snappy) { proxy.scrollTo("chatBottom", anchor: .bottom) } }
+                            .padding(.bottom, 12)
+                            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                    } }
+                    .animation(.snappy, value: showScrollDown)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 2)
-                .background(Color.primary.opacity(0.05), in: Capsule())
-                .padding(.horizontal, 12).padding(.bottom, 6)
-                .accessibilityIdentifier("contextWarning")
-            }
-            if model.liveStopped[project.slug] != nil {
-                LiveStoppedBar(slug: project.slug)
-                    .padding(.horizontal, 12).padding(.bottom, 6)
-            }
-            if model.limitPaused[project.slug] != nil {
-                HStack(spacing: 8) {
-                    Image(systemName: "fuelpump.fill").foregroundStyle(.orange)
-                    Text("Paused: this run's spending limit reached").font(.caption.weight(.semibold))
-                    Spacer(minLength: 4)
-                    Button("Carry on") { Task { await model.carryOnAfterLimit(project.slug) } }
-                        .font(.caption.weight(.semibold)).foregroundStyle(appearance.accentText).frame(minHeight: 32)
-                        .accessibilityIdentifier("carryOn")
-                }
-                .padding(.horizontal, 14).padding(.vertical, 2)
-                .background(Color.primary.opacity(0.05), in: Capsule())
-                .padding(.horizontal, 12).padding(.bottom, 6)
-            }
-            ForEach(model.queuedChats[project.slug] ?? []) { q in
-                HStack(spacing: 6) {
-                    Image(systemName: "clock").font(.caption.weight(.bold))
-                    Text("Queued: \(q.text.isEmpty ? "files" : q.text)").font(.caption.weight(.semibold)).lineLimit(1)
-                    Button { model.unqueue(project.slug, q.id) } label: { Image(systemName: "xmark.circle.fill") }
-                        .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Don't send this")
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12).padding(.vertical, 2)
-                .background(Color.primary.opacity(0.06), in: Capsule())
-                .padding(.bottom, 4)
-            }
-            if let editing {
-                HStack(spacing: 6) {
-                    Image(systemName: "pencil").font(.caption.weight(.bold))
-                    Text("Editing your message").font(.caption.weight(.semibold))
-                    Button { self.editing = nil; draft = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .frame(minWidth: 32, minHeight: 32).accessibilityLabel("Stop editing")
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12).padding(.vertical, 4)
-                .background(Color.primary.opacity(0.06), in: Capsule())
-                .padding(.bottom, 4)
-                .id(editing.id)
-            }
-            Composer(draft: $draft, attachments: $attachments, placeholder: model.planMode[project.slug] == true ? "Plan a change…" : "Ask for a change…",
-                     canSend: !draft.hasPrefix("/"),
-                     memory: fraction, slug: project.slug) {
-                let text = draft
-                // While it's working: steer it, queue this, or stop and send.
-                if !idle, editing == nil { choosingSend = true; return }
-                if let edited = editing {
-                    editing = nil; draft = ""
-                    Task { await model.editAndResend(project.slug, message: edited, text: text) }
-                    return
-                }
-                let use = skill
-                let photos = attachments.photos, files = attachments.files
-                draft = ""
-                skill = nil
-                attachments = []
-                Task { await model.sendChat(text, slug: project.slug, milestoneId: openMilestoneId, skill: use, images: photos, files: files) }
-            }
-            .padding(.horizontal, 12).padding(.bottom, 8)
+                .launchBody()
         }
-        .confirmationDialog("Rocket is still working", isPresented: $choosingSend, titleVisibility: .visible) {
-            Button("Steer: tell it now") { send { text, _, _ in await model.steer(project.slug, text: text) } }
-            Button("Queue: send when it's done") { send { text, photos, files in model.queueChat(project.slug, text: text, images: photos, files: files) } }
-            Button("Stop & send", role: .destructive) { send { text, photos, files in await model.stopAndSend(project.slug, text: text, images: photos, files: files) } }
+        .safeAreaBar(edge: .bottom, spacing: 0) { dock }
+        .alert("Rocket is still working", isPresented: $choosingSend) {
+            Button("Tell it now") { send { text, _, _ in await model.steer(slug, text: text) } }
+            Button("Send when it's done") { send { text, photos, files in model.queueChat(slug, text: text, images: photos, files: files) } }
+            Button("Stop it and send", role: .destructive) { send { text, photos, files in await model.stopAndSend(slug, text: text, images: photos, files: files) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Steering reaches it after the step it's on, without stopping it.")
+            Text("Telling it now reaches it after the step it's on, without stopping it.")
         }
-        .confirmationDialog("Go back to this point?", isPresented: Binding(get: { goBackTo != nil }, set: { if !$0 { goBackTo = nil } }), titleVisibility: .visible) {
-            Button("Go back") { if let m = goBackTo { Task { await model.goBack(project.slug, to: m) } }; goBackTo = nil }
+        .alert("Go back to this point?", isPresented: Binding(get: { goBackTo != nil }, set: { if !$0 { goBackTo = nil } })) {
+            Button("Go back") { if let m = goBackTo { Task { await model.goBack(slug, to: m) } }; goBackTo = nil }
             Button("Cancel", role: .cancel) { goBackTo = nil }
         } message: {
-            Text("The app's files go back to how they were after this reply. It's saved as a new checkpoint, so later work isn't lost and you can go forward again.")
+            Text("The app goes back to how it was after this reply. Nothing is lost: later work stays in History and you can go forward again.")
         }
-        .overlay { if model.busy { ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+        .overlay { if model.busy { ProgressView().padding(20).rocketGlass(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false) } }
         .onAppear {
             if model.demo, LaunchOptions.screen == "workspace-skills" { draft = "/" }
             if model.demo, LaunchOptions.screen == "workspace-markup", attachments.isEmpty {
@@ -270,15 +115,113 @@ struct ChatTab: View {
             }
         }
         .task {
-            await model.loadThread(project.slug)
-            await model.loadSkills(project.slug)
-            await model.loadContextParts(project.slug)
+            await model.loadThread(slug)
+            await model.loadSkills(slug)
+            await model.loadContextParts(slug)
         }
     }
 
-    private var buildComputerReady: Bool { model.buildComputer.isReady }
+    // MARK: Messages
 
-    private var idle: Bool { model.buildComputer.runningJob[project.slug] == nil }
+    private var messages: some View {
+        ScrollView {
+            // A plain VStack: LazyVStack estimates off-screen row heights and corrects them as rows
+            // appear, which made the messages jump up and down.
+            VStack(alignment: .leading, spacing: 6) {
+                let msgs = model.visibleThread(slug)
+                let lastReply = msgs.last(where: { $0.role == .assistant })?.id
+                let lastVersion = msgs.last(where: { $0.commitSha != nil && !model.notVersions.contains($0.id) })?.id
+                if model.chats(slug).count > 1, let title = model.currentChat(slug)?.title {
+                    Text(title).tkFont(14.5).foregroundStyle(Color.faint).frame(maxWidth: .infinity).padding(.bottom, 6)
+                }
+                if msgs.isEmpty, idle {
+                    Text("Say what you want, and Rocket plans and builds it here.")
+                        .tkFont(17).foregroundStyle(Color.soft).multilineTextAlignment(.center)
+                        .padding(.horizontal, 40).padding(.bottom, 24)
+                        .frame(maxWidth: .infinity)
+                }
+                ForEach(msgs) { m in
+                    MessageRow(message: m, slug: slug, canGoBack: model.currentChat(slug)?.isFork != true,
+                               fork: { Task { await model.forkChat(slug, from: m) } },
+                               goBack: { goBackTo = m },
+                               edit: editAction(m),
+                               regenerate: m.id == lastReply ? regenerateAction(m) : nil,
+                               implement: m.id == lastReply ? implementAction(m) : nil,
+                               seeIt: m.id == lastVersion ? { show(.preview) } : nil)
+                        .id(m.id)
+                }
+                if !idle { WorkingCard(slug: slug) }
+                if !model.buildComputer.isReady { BuildComputerCard().padding(.top, 14) }
+                Color.clear.frame(height: 1).id("chatBottom")
+            }
+            .frame(maxWidth: 700).frame(maxWidth: .infinity)
+            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 14)
+        }
+    }
+
+    // MARK: Above and in the message box
+
+    @ViewBuilder private var dock: some View {
+        VStack(spacing: 8) {
+            if draft.hasPrefix("/") {
+                SkillPicker(query: String(draft.dropFirst())) { picked in skill = picked; draft = "" }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            notes
+            if model.signInEnded {
+                SignInEndedCard()
+            } else {
+                Composer(draft: $draft, attachments: $attachments, placeholder: model.planMode[slug] == true ? "Plan a change" : "Ask for a change",
+                         canSend: !draft.hasPrefix("/"), slug: slug,
+                         stop: idle ? nil : { Task { await model.stopChat(slug: slug) } }, send: submit)
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 6)
+        .animation(.smooth(duration: 0.25), value: draft.hasPrefix("/"))
+        .launchBar(from: .bottom)
+    }
+
+    /// What matters for the next message, each as one quiet line.
+    @ViewBuilder private var notes: some View {
+        let milestone = model.roadmap(for: slug).milestones.first { $0.id == openMilestoneId }
+        VStack(spacing: 2) {
+            if let w = model.quietWarning, !model.signInEnded, idle {
+                DockNote(ic: "fuel", text: w, color: .need, action: "Fuel", run: { model.fuelOpen = true })
+            }
+            if fraction >= ChatContext.warnAt, !warnDismissed.contains(model.chatKey(slug)) {
+                DockNote(ic: "thought", text: "This chat is \(Int((fraction * 100).rounded()))% full", color: .need,
+                         action: model.canCompact(slug) ? "Sum it up" : nil, run: { Task { await model.compactChat(slug) } },
+                         hide: { warnDismissed.insert(model.chatKey(slug)) })
+                    .accessibilityIdentifier("contextWarning")
+            }
+            if model.liveStopped[slug] != nil { LiveStoppedNote(slug: slug) }
+            if model.limitPaused[slug] != nil {
+                DockNote(ic: "pause", text: "Paused at the spending limit for this run", color: .need, action: "Carry on", run: { Task { await model.carryOnAfterLimit(slug) } })
+                    .accessibilityIdentifier("carryOn")
+            }
+            ForEach(model.queuedChats[slug] ?? []) { q in
+                DockNote(ic: "clock", text: "Next: \(q.text.isEmpty ? "files" : q.text)", hideLabel: "Don't send this", hide: { model.unqueue(slug, q.id) })
+            }
+            if let milestone { DockNote(ic: "plan", text: "About: \(milestone.title)", hideLabel: "Not about this step", hide: { openMilestoneId = nil }) }
+            if let skill { DockNote(ic: "skill", text: "Using \(skill)", hideLabel: "Stop using \(skill)", hide: { self.skill = nil }) }
+            if editing != nil { DockNote(ic: "pencil", text: "Editing your message", hideLabel: "Stop editing", hide: { editing = nil; draft = "" }) }
+        }
+    }
+
+    private func submit() {
+        let text = draft
+        // While it's working: tell it now, send this later, or stop and send.
+        if !idle, editing == nil { choosingSend = true; return }
+        if let edited = editing {
+            editing = nil; draft = ""
+            Task { await model.editAndResend(slug, message: edited, text: text) }
+            return
+        }
+        let use = skill, photos = attachments.photos, files = attachments.files
+        draft = ""; skill = nil; attachments = []
+        nearBottom = true
+        Task { await model.sendChat(text, slug: slug, milestoneId: openMilestoneId, skill: use, images: photos, files: files) }
+    }
 
     /// Clears the chat bar and hands its text and files to `action`.
     private func send(_ action: @escaping (String, [Data], [PickedFile]) async -> Void) {
@@ -302,10 +245,62 @@ struct ChatTab: View {
         return { Task { await model.implementPlan(project.slug) } }
     }
 
-    /// How much of the selected model's context window this chat uses (the API's count when there is one).
-    private var fraction: Double { model.contextFraction(project.slug) }
-
+    /// How much of the model's memory this chat uses (the AI service's own count when there is one).
+    private var fraction: Double { model.contextFraction(slug) }
 }
+
+/// One quiet line above the message box, with at most one thing to tap.
+struct DockNote: View {
+    var ic: String
+    var text: String
+    var color: Color = .soft
+    var action: String? = nil
+    var run: (() -> Void)? = nil
+    var hideLabel = "Hide"
+    var hide: (() -> Void)? = nil
+
+    init(ic: String, text: String, color: Color = .soft, action: String? = nil, hideLabel: String = "Hide", run: (() -> Void)? = nil, hide: (() -> Void)? = nil) {
+        self.ic = ic; self.text = text; self.color = color; self.action = action; self.run = run; self.hideLabel = hideLabel; self.hide = hide
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(ic: ic).icon(18).foregroundStyle(color)
+            Text(text).tkFont(14.5).foregroundStyle(Color.soft).lineLimit(3)
+            Spacer(minLength: 4)
+            if let action, let run {
+                Button(action, action: run).tkFont(14.5, weight: .semibold).foregroundStyle(Color.ink).frame(minHeight: 40)
+            }
+            if let hide {
+                Button(action: hide) { Image(ic: "close").icon(16).foregroundStyle(Color.faint).frame(width: 36, height: 36).contentShape(Rectangle()) }
+                    .accessibilityLabel(hideLabel)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 12).padding(.trailing, hide == nil ? 12 : 4)
+        .frame(minHeight: 36)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The Lock Screen card stopped showing progress; the build carries on. Stopping always needs a deliberate tap.
+struct LiveStoppedNote: View {
+    let slug: String
+    @Environment(AppModel.self) private var model
+    @State private var confirmStop = false
+
+    var body: some View {
+        DockNote(ic: "lock", text: "The Lock Screen card stopped. The build is still going.", action: "Stop it", run: { confirmStop = true },
+                 hide: { model.liveStopped[slug] = nil })
+            .accessibilityIdentifier("keepGoing")
+            .alert("Stop this build?", isPresented: $confirmStop) {
+                Button("Stop build", role: .destructive) { Task { await model.stopLiveBuild(slug) } }
+                Button("Keep going", role: .cancel) {}
+            } message: { Text("What's done so far stays saved.") }
+    }
+}
+
+// MARK: A message
 
 /// A fenced code block in a reply: monospaced, scrolls sideways, its own Copy button.
 struct CodeBlock: View {
@@ -316,17 +311,17 @@ struct CodeBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(language.isEmpty ? "Code" : language).tkFont(12, weight: .medium).foregroundStyle(.secondary)
+                Text(language.isEmpty ? "Code" : language).tkFont(14).foregroundStyle(Color.soft)
                 Spacer()
                 Button {
                     UIPasteboard.general.string = code
                     copied = true
                     Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                 } label: {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").tkFont(12, weight: .semibold)
+                    Label(copied ? "Copied" : "Copy", ic: copied ? "check" : "copy").tkFont(14, weight: .medium)
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .frame(minHeight: 32)
+                .buttonStyle(.plain).foregroundStyle(Color.soft)
+                .frame(minHeight: 36)
                 .accessibilityLabel(copied ? "Copied" : "Copy code")
             }
             .padding(.horizontal, 12).padding(.top, 4)
@@ -337,7 +332,7 @@ struct CodeBlock: View {
             .scrollIndicators(.hidden)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.ink.opacity(0.07)))
     }
 }
 
@@ -350,92 +345,112 @@ struct MessageRow: View {
     /// Owner messages: rewrite and send again. Latest reply: ask again.
     var edit: (() -> Void)? = nil
     var regenerate: (() -> Void)? = nil
-    /// Plan Mode reply: build the plan.
+    /// Plan first reply: build the plan.
     var implement: (() -> Void)? = nil
+    /// The latest saved version: open the app itself.
+    var seeIt: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
     @State private var showSummary = false
+    @State private var showSteps = false
+
+    private static let bubble = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
         switch message.role {
-        case .system: notice(t)
-        case .summary: summary(t)
-        default:
-            HStack {
-                if message.role == .owner {
-                    Spacer(minLength: 56)
-                    let steering = message.text.hasPrefix("Steering: ")
-                    VStack(alignment: .trailing, spacing: 3) {
-                        if steering {
-                            Label("Steering", systemImage: "arrow.turn.down.right").tkFont(11, weight: .semibold).foregroundStyle(t.secondary)
-                        }
-                        Text(steering ? String(message.text.dropFirst("Steering: ".count)) : message.text)
-                            .tkFont(16)
-                            .padding(.horizontal, 16).padding(.vertical, 11)
-                            .foregroundStyle(t.text)
-                            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .fill(t.dark ? Color(white: 0.17) : Color(white: 0.92)))
-                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .strokeBorder(t.text.opacity(t.dark ? 0.08 : 0.04), lineWidth: 0.5))
-                            .contextMenu { menu }
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 10) {
-                        // "Worked for 1m 12s ›": what the AI thought and did for this reply.
-                        let steps = message.steps ?? []
-                        if !steps.isEmpty || (message.workedMs ?? 0) >= 1000 {
-                            WorkedRow(steps: steps, workedMs: message.workedMs)
-                        }
-                        ForEach(Array(MessageSegment.split(shownText).enumerated()), id: \.offset) { _, seg in
-                            switch seg {
-                            case .text(let s):
-                                Text(Self.rich(s)).tkFont(16).lineSpacing(3).foregroundStyle(t.text)
-                            case .code(let lang, let code):
-                                CodeBlock(language: lang, code: code)
-                            }
-                        }
-                        // Files the AI sent (an .ipa, a zip…): download right here.
-                        ForEach(message.files ?? []) { FileCard(file: $0) }
-                        if let sha = message.commitSha, !model.notVersions.contains(message.id) { VersionCard(slug: slug, sha: sha, at: message.createdAt) }
-                        if let implement {
-                            Button(action: implement) { Text("Implement").padding(.horizontal, 18) }
-                                .buttonStyle(AccentPillStyle(height: 38))
-                                .fixedSize()
-                                .accessibilityIdentifier("implementPlan")
-                        }
-                        if model.failedReplies.contains(message.id), let regenerate {
-                            Button(action: regenerate) { Label("Try again", systemImage: "arrow.clockwise") }
-                                .tkFont(14, weight: .semibold).foregroundStyle(appearance.accentText)
-                                .frame(minHeight: 36)
-                                .accessibilityIdentifier("retryReply")
-                        }
-                        if model.failedReplies.contains(message.id),
-                           (model.threads[model.chatKey(slug)] ?? []).contains(where: { $0.commitSha != nil }) {
-                            Button { Task { await model.goBackToLastWorking(slug) } } label: {
-                                Label("Go back to last working", systemImage: "clock.arrow.circlepath")
-                            }
-                            .tkFont(14, weight: .semibold).foregroundStyle(appearance.accentText)
-                            .frame(minHeight: 36)
-                        }
-                        if model.finishedReplies.contains(message.id) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label("Roadmap finished", systemImage: "flag.checkered").tkFont(15, weight: .semibold).foregroundStyle(t.text)
-                                Button { Task { await model.moreIdeas(slug) } } label: { Text("More Ideas").padding(.horizontal, 18) }
-                                    .buttonStyle(AccentPillStyle(height: 38))
-                                    .fixedSize()
-                                    .accessibilityIdentifier("moreIdeas")
-                            }
-                            .padding(.top, 2)
-                        }
-                    }
-                    .contextMenu { menu }
-                    Spacer(minLength: 24)
-                }
-            }
+        case .system: notice
+        case .summary: summary
+        case .owner: mine
+        default: reply
         }
     }
+
+    // MARK: Yours
+
+    private var mine: some View {
+        let steering = message.text.hasPrefix("Steering: ")
+        return VStack(alignment: .trailing, spacing: 4) {
+            Text(steering ? String(message.text.dropFirst("Steering: ".count)) : message.text)
+                .tkFont(17).lineSpacing(2).foregroundStyle(Color.ink)
+                .padding(.horizontal, 16).padding(.vertical, 13)
+                .background(Self.bubble.fill(appearance.bubble))
+                .contentShape(.contextMenuPreview, Self.bubble)
+                .contextMenu { menu }
+            if steering { Text("Told it while it worked").tkFont(13).foregroundStyle(Color.faint).padding(.trailing, 12) }
+        }
+        .padding(.leading, 60)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.top, 22)
+    }
+
+    // MARK: Rocket's
+
+    private var reply: some View {
+        let steps = message.steps ?? []
+        let failed = model.failedReplies.contains(message.id)
+        let plan = model.planReplies.contains(message.id)
+        let finished = model.finishedReplies.contains(message.id)
+        return VStack(alignment: .leading, spacing: 6) {
+            if failed || plan || finished || !steps.isEmpty || (message.workedMs ?? 0) >= 1000 {
+                Button { withAnimation(.smooth(duration: 0.25)) { showSteps.toggle() } } label: {
+                    StatusLine(ic: plan || finished ? "plan" : "chat", title: finished ? "Every step" : plan ? "Plan" : worked,
+                               word: failed ? "Didn’t work" : plan ? "Ready" : "Done", pulse: failed ? .failed : .done, open: steps.isEmpty ? nil : showSteps)
+                        .frame(minHeight: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).allowsHitTesting(!steps.isEmpty)
+                .accessibilityHint(steps.isEmpty ? "" : showSteps ? "Hides what it did" : "Shows what it did")
+                .padding(.leading, 12).padding(.trailing, 6).padding(.top, 18)
+                if showSteps {
+                    StepBox(items: steps.enumerated().map { StepRows.Item(id: "\($0.offset)", step: $0.element) }, maxHeight: 440).transition(.opacity)
+                }
+            } else {
+                Color.clear.frame(height: 8)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(MessageSegment.split(shownText).enumerated()), id: \.offset) { _, seg in
+                    switch seg {
+                    case .text(let s): Text(Self.rich(s)).tkFont(17).lineSpacing(3).foregroundStyle(Color.ink).tint(appearance.highlight)
+                    case .code(let lang, let code): CodeBlock(language: lang, code: code)
+                    }
+                }
+                // Files the AI sent (an .ipa, a zip…): download right here.
+                ForEach(message.files ?? []) { FileCard(file: $0) }
+                actions(failed: failed, finished: finished)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .background(Self.bubble.fill(Color.card))
+            .contentShape(.contextMenuPreview, Self.bubble)
+            .contextMenu { menu }
+            .padding(.trailing, 28)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// At most a couple of soft pills under the words: see it, build the plan, try again.
+    @ViewBuilder private func actions(failed: Bool, finished: Bool) -> some View {
+        let undo = failed && (model.threads[model.chatKey(slug)] ?? []).contains { $0.commitSha != nil }
+        if let implement {
+            Button("Build this plan", action: implement).buttonStyle(CompactCapsuleStyle(height: 44)).accessibilityIdentifier("implementPlan")
+        }
+        if failed, let regenerate {
+            pill("reload", "Try again", regenerate).accessibilityIdentifier("retryReply")
+        }
+        if undo { pill("history", "Go back to last working") { Task { await model.goBackToLastWorking(slug) } } }
+        if finished { pill("model", "More ideas") { Task { await model.moreIdeas(slug) } }.accessibilityIdentifier("moreIdeas") }
+        if let seeIt { pill("preview", "See it", seeIt).accessibilityIdentifier("openPreview") }
+    }
+
+    private func pill(_ ic: String, _ title: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 8) { Image(ic: ic).icon(20); Text(title).tkFont(15, weight: .medium) }
+                .foregroundStyle(Color.ink)
+                .padding(.leading, 10).padding(.trailing, 14).frame(minHeight: 40)
+                .background(Capsule().fill(Color.raised)).contentShape(Capsule())
+        }
+        .buttonStyle(Press())
+    }
+
+    private var worked: String { message.workedMs.map { "Worked \(StepLines.duration(Int(($0 + 500) / 1000)))" } ?? "Steps" }
 
     /// The AI's replies may carry simple markdown and links (like a published app's address).
     /// The reply without its "Saved as a checkpoint" line; the version card under it says that.
@@ -475,197 +490,116 @@ struct MessageRow: View {
     }
 
     @ViewBuilder private var menu: some View {
-        Button { UIPasteboard.general.string = message.text } label: { Label("Copy", systemImage: "doc.on.doc") }
-        ShareLink(item: message.text) { Label("Share", systemImage: "square.and.arrow.up") }
-        if message.role == .owner, let edit { Button(action: edit) { Label("Edit", systemImage: "pencil") } }
-        if message.role == .assistant, let regenerate { Button(action: regenerate) { Label("Regenerate", systemImage: "arrow.clockwise") } }
-        if let fork, !model.demo { Button(action: fork) { Label("Fork from here", systemImage: "arrow.triangle.branch") } }
+        Button { UIPasteboard.general.string = message.text } label: { Label("Copy", ic: "copy") }
+        ShareLink(item: message.text) { Label("Share", ic: "share") }
+        if message.role == .owner, let edit { Button(action: edit) { Label("Edit", ic: "pencil") } }
+        if message.role == .assistant, let regenerate { Button(action: regenerate) { Label("Regenerate", ic: "reload") } }
+        if let fork, !model.demo { Button(action: fork) { Label("Fork from here", ic: "branch") } }
         if message.commitSha != nil, canGoBack, let goBack, !model.demo {
-            Button(action: goBack) { Label("Go back to this point", systemImage: "clock.arrow.circlepath") }
+            Button(action: goBack) { Label("Go back to this point", ic: "history") }
         }
     }
 
     /// "Continued in …" / "Forked from …": tap to open the linked chat.
-    private func notice(_ t: TK) -> some View {
+    private var notice: some View {
         let chat = model.currentChat(slug)
         let target = message.text.hasPrefix("Continued in") ? chat?.continuedIn : message.text.hasPrefix("Forked from") ? chat?.forkedFrom : nil
         return Button { if let target { Task { await model.openChat(slug, target) } } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: message.text.hasPrefix("Forked") ? "arrow.triangle.branch" : message.text.hasPrefix("Went back") ? "clock.arrow.circlepath" : "arrow.right.circle")
+            HStack(spacing: 7) {
+                Image(ic: message.text.hasPrefix("Forked") ? "branch" : message.text.hasPrefix("Went back") ? "history" : "next").icon(17)
                 Text(message.text).multilineTextAlignment(.center)
-                if target != nil { Image(systemName: "chevron.right").tkFont(10, weight: .semibold) }
+                if target != nil { Image(ic: "go").icon(13) }
             }
-            .tkFont(13).foregroundStyle(t.secondary)
-            .frame(maxWidth: .infinity)
+            .tkFont(14.5).foregroundStyle(Color.soft)
+            .frame(maxWidth: .infinity).padding(.top, 18).padding(.bottom, 4)
         }
-        .buttonStyle(.plain).disabled(target == nil)
+        .buttonStyle(.plain).allowsHitTesting(target != nil)
     }
 
     /// The carried-over summary at the top of a continued chat.
-    private func summary(_ t: TK) -> some View {
+    private var summary: some View {
         let parts = message.text.components(separatedBy: "\n\n")
         let head = parts.first ?? ""
         let body = parts.dropFirst().joined(separator: "\n\n")
         let from = message.id.hasPrefix("compact-") ? nil : model.currentChat(slug)?.continuedFrom
         return VStack(alignment: .leading, spacing: 8) {
             Button { if let from { Task { await model.openChat(slug, from) } } } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: message.id.hasPrefix("compact-") ? "rectangle.compress.vertical" : "arrow.left.circle")
-                    Text(head)
+                HStack(spacing: 7) {
+                    Image(ic: message.id.hasPrefix("compact-") ? "compact" : "back").icon(17)
+                    Text(head).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }
-                .tkFont(13, weight: .semibold).foregroundStyle(t.secondary)
+                .tkFont(14.5).foregroundStyle(Color.soft)
             }
-            .buttonStyle(.plain).disabled(from == nil)
+            .buttonStyle(.plain).allowsHitTesting(from != nil)
             if !body.isEmpty {
-                Text(body).tkFont(13).foregroundStyle(t.text.opacity(0.8)).lineLimit(showSummary ? nil : 3)
-                Button(showSummary ? "Show less" : "Read the summary") { withAnimation(.snappy) { showSummary.toggle() } }
-                    .tkFont(13, weight: .semibold).foregroundStyle(appearance.accentText)
+                Text(body).tkFont(15).foregroundStyle(Color.ink.opacity(0.85)).lineLimit(showSummary ? nil : 3)
+                Button(showSummary ? "Show less" : "Read it all") { withAnimation(.snappy) { showSummary.toggle() } }
+                    .buttonStyle(.plain).tkFont(15, weight: .medium).foregroundStyle(Color.ink).frame(minHeight: 32)
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(t.raised.opacity(0.6)))
+        .padding(16)
+        .overlay(Self.bubble.strokeBorder(Color.line, lineWidth: 1))
+        .padding(.top, 10)
     }
 }
 
-/// Picks which of the project's chats is on screen (shown once a project has more than one).
-struct ChatSwitcher: View {
-    let slug: String
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @State private var renaming = false
-    @State private var name = ""
+// MARK: Working on it
 
-    var body: some View {
-        let current = model.currentChat(slug)
-        Menu {
-            ForEach(model.chats(slug)) { c in
-                Button { Task { await model.openChat(slug, c.id) } } label: {
-                    if c.id == model.chatKey(slug) { Label(c.title, systemImage: "checkmark") }
-                    else { Label(c.title, systemImage: c.isFork ? "arrow.triangle.branch" : "bubble.left") }
-                }
-            }
-            Divider()
-            Button { name = current?.title ?? ""; renaming = true } label: { Label("Rename this chat", systemImage: "pencil") }
-            Button(role: .destructive) { model.deleteChat(slug, model.chatKey(slug)) } label: { Label("Delete this chat", systemImage: "trash") }
-        } label: {
-            HStack(spacing: 6) {
-                if current?.isFork == true { Image(systemName: "arrow.triangle.branch").tkFont(12, weight: .semibold) }
-                Text(current?.title ?? "New chat").tkFont(13, weight: .semibold).lineLimit(1)
-                Image(systemName: "chevron.down").tkFont(10, weight: .bold)
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 14).frame(height: 32)
-            .glassEffect(.regular.interactive(), in: Capsule())
-        }
-        .accessibilityLabel("Chats")
-        .alert("Rename chat", isPresented: $renaming) {
-            TextField("Name", text: $name)
-            Button("Save") { model.renameChat(slug, model.chatKey(slug), to: name) }
-            Button("Cancel", role: .cancel) {}
-        }
-    }
-}
-
-/// UI-event rows ("5 milestones added to roadmap") are part of the screen, never the transcript (rule 26).
-struct RoadmapEventRow: View {
-    var text: String
-    var link: String
-    var open: () -> Void
-    @Environment(Appearance.self) private var appearance
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 8) {
-                Image(systemName: "map.fill").foregroundStyle(appearance.accentColor)
-                Text(text).foregroundStyle(.secondary)
-                Text(link).fontWeight(.semibold).foregroundStyle(.primary)
-                Image(systemName: "chevron.right").tkFont(11, weight: .semibold).foregroundStyle(.tertiary)
-            }
-            .tkFont(14)
-            .padding(.horizontal, 16).frame(minHeight: 44)
-            .glassEffect(.regular.interactive(), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// Live progress of one change: "Working for 36s", then the AI's steps as they happen (its thinking word by word,
-/// what it did, notes) in a box that keeps the newest line in view, a spinner, Ask First cards and Stop.
+/// Live progress of one change: a status line with the time, then the AI's steps as they happen (its thinking word by
+/// word, what it did) in a box that keeps the newest line in view. A question it's stuck on shows as a card.
 struct WorkingCard: View {
     let slug: String
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
     @State private var folded = false
+    /// What was asked and answered during this run.
+    @State private var answers: [(id: UUID, question: String, answer: String)] = []
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
         let bc = model.buildComputer
         let job = bc.runningJob[slug]
         let evs = (bc.events[slug] ?? []).filter { $0.jobId == job }
         let items = Self.items(evs)
-        let asks = evs.filter { $0.type == "needs_answer" }.suffix(2)
-        // A phone step (reading a web page, the calendar) says what it's waiting on instead of "Thinking…".
+        let asks = model.openQuestions(slug).suffix(2)
+        // A phone step (reading a web page, the calendar) says what it's waiting on.
         let now = evs.last.flatMap { $0.type == "phone_request" ? $0.text : nil }
-        VStack(alignment: .leading, spacing: 12) {
-            Button { withAnimation(.snappy) { folded.toggle() } } label: {
-                HStack(spacing: 6) {
-                    if let start = job.flatMap({ bc.jobStarted[$0] }) {
-                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                            Text("Working for \(StepLines.duration(Int(ctx.date.timeIntervalSince(start))))")
-                                .monospacedDigit()
-                        }
-                    } else {
-                        Text("Working")
-                    }
-                    if !items.isEmpty {
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.tertiary)
-                            .rotationEffect(.degrees(folded ? 0 : 90))
-                    }
-                    Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(answers, id: \.id) { a in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(a.question).foregroundStyle(Color.ink)
+                    Text("You chose \(a.answer)").foregroundStyle(Color.soft)
                 }
-                .tkFont(15, weight: .semibold).foregroundStyle(t.text)
-                .frame(minHeight: 30)
-                .contentShape(Rectangle())
+                .tkFont(15).padding(.horizontal, 16).padding(.vertical, 12)
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.line, lineWidth: 1))
+                .padding(.top, 14)
             }
-            .buttonStyle(.plain)
-            .disabled(items.isEmpty)
-            .accessibilityLabel(folded ? "Working. Show the steps" : "Working. Hide the steps")
-            if let s = StepLines.summary(items.map(\.step)) {
-                Text(s).tkFont(13).foregroundStyle(t.tertiary).padding(.top, -6)
+            Button { withAnimation(.smooth(duration: 0.25)) { folded.toggle() } } label: {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let secs = job.flatMap { bc.jobStarted[$0] }.map { " " + StepLines.duration(Int(max(0, ctx.date.timeIntervalSince($0)))) } ?? ""
+                    StatusLine(ic: "chat", title: title, word: asks.isEmpty ? model.state(of: slug).word + secs : "Needs you",
+                               pulse: asks.isEmpty ? .busy : .need, open: items.isEmpty ? nil : !folded)
+                }
+                .frame(minHeight: 28).contentShape(Rectangle())
             }
+            .buttonStyle(.plain).allowsHitTesting(!items.isEmpty)
+            .accessibilityHint(folded ? "Shows what it's doing" : "Hides what it's doing")
+            .padding(.leading, 12).padding(.trailing, 6).padding(.top, 14)
             if !folded, !items.isEmpty { StepBox(items: items) }
-            if asks.isEmpty {
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small).frame(width: 22, height: 22)
-                    Text(now ?? (items.isEmpty ? "Starting…" : "Thinking…")).tkFont(15, weight: .medium).foregroundStyle(t.text)
-                        .lineLimit(2)
-                }
-            }
+            if let now, asks.isEmpty { Text(now).tkFont(15).foregroundStyle(Color.soft).padding(.leading, 12) }
             ForEach(Array(asks)) { ev in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(ev.text).tkFont(15).foregroundStyle(t.text)
-                    HStack {
-                        Button("Approve") { Task { await model.buildComputer.answer(ev, approve: true) } }
-                            .buttonStyle(AccentButtonStyle())
-                        Button("Not now") { Task { await model.buildComputer.answer(ev, approve: false) } }
-                            .frame(minHeight: 44)
-                    }
+                QuestionCard(question: ev.text, options: [("Go ahead", "Rocket carries on with it."), ("Not now", "Rocket skips it and does the rest.")]) { i in
+                    withAnimation(.smooth) { answers.append((ev.id, ev.text, i == 0 ? "Go ahead" : "Not now")) }
+                    Task { await bc.answer(ev, approve: i == 0) }
                 }
-                .padding(14)
-                .cardSurface(radius: 20)
             }
-            Button("Stop") { Task { await model.stopChat(slug: slug) } }
-                .tkFont(14, weight: .medium).foregroundStyle(t.secondary)
-                .padding(.horizontal, 14).frame(minHeight: 34)
-                .background(Capsule().strokeBorder(t.hairline))
-                .padding(.leading, 32)
-                .accessibilityLabel("Stop building")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 4)
+    }
+
+    /// The step being built, or simply this request.
+    private var title: String {
+        guard model.buildComputer.isBuilding(slug) else { return "Your request" }
+        return model.roadmap(for: slug).milestones.first { $0.status == .inProgress }?.title ?? "Your app"
     }
 
     /// The live lines as steps: thoughts, tool steps, notes, and a build's "Step 2: …" lines.
@@ -686,86 +620,76 @@ struct WorkingCard: View {
     }
 }
 
-/// A version the build saved (a checkpoint), shown under the reply that made it.
-struct VersionCard: View {
-    let slug: String
-    let sha: String
-    let at: Date
-    @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
-    @Environment(\.colorScheme) private var scheme
+/// A question Rocket is waiting on, with its answers. The first one is what it would pick.
+struct QuestionCard: View {
+    var question: String
+    var options: [(title: String, about: String)]
+    var pick: (Int) -> Void
 
     var body: some View {
-        let t = TK(scheme: scheme, appearance: appearance)
-        HStack(spacing: 12) {
-            if let p = model.projects.projects.first(where: { $0.slug == slug }) { AppThumb(project: p, size: 40) }
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Version saved").tkFont(15, weight: .bold).foregroundStyle(t.text)
-                Text("\(sha.prefix(7)) · \(shortAgo(at))").tkFont(13).foregroundStyle(t.secondary).monospacedDigit()
+        VStack(alignment: .leading, spacing: 8) {
+            Text(question).tkFont(17, weight: .semibold).foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
+            ForEach(Array(options.enumerated()), id: \.offset) { i, o in
+                Button { pick(i) } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(o.title).tkFont(16, weight: .semibold).foregroundStyle(Color.ink)
+                        if !o.about.isEmpty { Text(o.about).tkFont(14).foregroundStyle(Color.soft) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.raised))
+                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(Press())
             }
-            Spacer(minLength: 0)
-            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(TK.done)
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(maxWidth: 300, alignment: .leading)
-        .cardSurface(radius: 20)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.card))
     }
 }
 
-/// Shown until the build computer is running. It sets itself up on the first request; progress shows here.
+/// Shown until Rocket's computer is running. It sets itself up on the first request; progress shows here.
 struct BuildComputerCard: View {
-    /// In a chat the card only shows while getting ready or after a problem; Settings shows it always.
+    /// In a chat it only shows while getting ready or after a problem; Settings shows it always.
     var alwaysShow = false
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
     @State private var showDetails = false
 
     var body: some View {
         let bc = model.buildComputer
         switch bc.status {
         case .working(let step):
-            HStack(spacing: 12) {
-                ProgressView()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Getting ready to build").tkFont(15, weight: .semibold)
-                    Text(step.components(separatedBy: "\n").first ?? step).tkFont(13).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 4) {
+                StatusLine(ic: "computer", title: "Build computer", word: "Getting ready", pulse: .busy)
+                Text(step.components(separatedBy: "\n").first ?? step).tkFont(14.5).foregroundStyle(Color.faint)
             }
-            .modifier(CardChrome())
+            .padding(.horizontal, 12)
         case .failed(let why):
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Couldn't get ready to build").tkFont(15, weight: .semibold)
-                Text(plain(why)).tkFont(14).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button { Task { await model.retryBuildComputer() } } label: { Text("Try again").frame(maxWidth: .infinity) }
-                    .buttonStyle(AccentPillStyle(height: 44))
-                DisclosureGroup("Details", isExpanded: $showDetails) {
-                    Text(bc.failureDetail ?? why).tkFont(12, design: .monospaced).foregroundStyle(.secondary)
-                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("The build computer didn’t start").tkFont(17, weight: .semibold).foregroundStyle(Color.ink)
+                Text(plain(why)).tkFont(15).foregroundStyle(Color.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                Button("Try again") { Task { await model.retryBuildComputer() } }.buttonStyle(AccentButtonStyle()).padding(.top, 14)
+                Button { withAnimation(.smooth) { showDetails.toggle() } } label: {
+                    Text(showDetails ? "Hide details" : "Details").tkFont(15).foregroundStyle(Color.soft).frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .tkFont(13, weight: .medium).tint(.secondary)
+                .buttonStyle(.plain)
+                if showDetails {
+                    Text(bc.failureDetail ?? why).tkFont(13, design: .monospaced).foregroundStyle(Color.soft)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .modifier(CardChrome())
+            .padding(16).cardSurface()
         case .ready:
-            if alwaysShow {
-                HStack {
-                    Label("Ready to build", systemImage: "checkmark.circle.fill").foregroundStyle(TK.done).tkFont(15, weight: .medium)
-                    Spacer()
-                }
-                .modifier(CardChrome())
-            }
+            if alwaysShow { RKFootnote("Ready to build.") }
         case .notSetUp:
             if alwaysShow {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let b = bc.blocker(for: model) {
-                        Text(b).tkFont(14).foregroundStyle(.secondary)
-                    } else {
-                        Text("Gets ready by itself when you send a message.").tkFont(14).foregroundStyle(.secondary)
-                        Button("Get ready now") { Task { await model.retryBuildComputer() } }
-                            .tkFont(15, weight: .semibold).foregroundStyle(appearance.accentText)
-                    }
+                if let b = bc.blocker(for: model) { RKFootnote(b) } else {
+                    RKFootnote("It gets ready by itself when you send a message.")
+                    Button("Get ready now") { Task { await model.retryBuildComputer() } }.buttonStyle(SecondaryButtonStyle())
                 }
-                .modifier(CardChrome())
             }
         }
     }
@@ -778,58 +702,30 @@ struct BuildComputerCard: View {
     }
 }
 
-private struct CardChrome: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.primary.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
-    }
-}
-
-/// Typing "/" in the chat bar lists the skills that are switched on for this project (step 9).
+/// Typing "/" in the message box lists the skills that are on for this app.
 struct SkillPicker: View {
     var query: String
     var pick: (String) -> Void
     @Environment(AppModel.self) private var model
-    @Environment(Appearance.self) private var appearance
 
     var body: some View {
         let q = query.lowercased()
         let list = model.skills.filter { !$0.off && (q.isEmpty || $0.name.contains(q) || $0.description.lowercased().contains(q)) }
-        VStack(alignment: .leading, spacing: 0) {
-            Label("Skills", systemImage: "wand.and.stars").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
-            if list.isEmpty {
-                Text(model.skills.isEmpty ? "Skills show up after your first message." : "No skill matches “\(query)”.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(14)
-            }
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(list) { s in
-                        Button { pick(s.name) } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: s.scope == "builtin" ? "sparkles" : "person.crop.square")
-                                    .font(.system(size: 16, weight: .regular)).foregroundStyle(.secondary)
-                                    .frame(width: 32, height: 32)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("/\(s.name)").font(.subheadline.weight(.semibold).monospaced()).foregroundStyle(.primary)
-                                    Text(s.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .frame(minHeight: 52)
-                            .contentShape(Rectangle())
-                        }
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if list.isEmpty {
+                    Text(model.skills.isEmpty ? "Skills show up after your first message." : "No skill matches “\(query)”.")
+                        .tkFont(15).foregroundStyle(Color.soft).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                ForEach(list) { s in
+                    Button { pick(s.name) } label: { RKRow(icon: s.scope == "builtin" ? "skill" : "person", title: s.name, subtitle: s.description, accessory: .plain) }
                         .buttonStyle(.plain)
-                    }
                 }
             }
-            .frame(maxHeight: 260)
+            .padding(.vertical, 4)
         }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
+        .scrollIndicators(.hidden)
+        .frame(maxHeight: list.isEmpty ? 60 : min(300, CGFloat(list.count) * 76 + 8))
+        .rocketGlass(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: false)
     }
 }

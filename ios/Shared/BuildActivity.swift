@@ -10,6 +10,8 @@ struct BuildActivityAttributes: ActivityAttributes {
         var line: String
         var startedAt: Date
         var finished: Bool
+        /// The app's name, when it got a new one after the card appeared (the attributes below can't change).
+        var name: String?
     }
 
     var projectName: String

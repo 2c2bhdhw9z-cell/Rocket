@@ -8,10 +8,14 @@ final class ScreenshotTests: XCTestCase {
         ("02-keys", ["-phase", "keys"]),
         ("03-signed-in-problem", ["-phase", "signedInProblem"]),
         ("04-hard-limits", ["-phase", "limits"]),
+        ("62-sign-in-again", ["-phase", "signInAgain"]),
+        ("63-storage-missing", ["-phase", "storageMissing"]),
+        ("64-storage-moved", ["-phase", "storageElsewhere"]),
+        ("65-github", ["-screen", "settings-github"]),
+        ("66-sign-in-ended", ["-screen", "settings-sign-in-ended"]),
         ("05-home", ["-screen", "home"]),
         ("06-workspace-chat", ["-screen", "workspace"]),
         ("07-milestone-chat", ["-screen", "workspace-milestone"]),
-        ("08-workspace-plan", ["-screen", "workspace-plan"]),
         ("09-workspace-preview", ["-screen", "workspace-preview"]),
         ("10-workspace-canvas", ["-screen", "workspace-canvas"]),
         ("11-roadmap", ["-screen", "roadmap"]),
@@ -30,7 +34,6 @@ final class ScreenshotTests: XCTestCase {
         ("24-continued-chat", ["-screen", "workspace-continued"]),
         ("25-markup", ["-screen", "workspace-markup"]),
         ("26-point-change", ["-screen", "workspace-point"]),
-        ("27-add-tool", ["-screen", "integrations-add-tool"]),
         ("28-add-skill", ["-screen", "integrations-add-skill"]),
         ("29-phone-calendar", ["-screen", "integrations-phone"]),
         ("30-key-expiring", ["-screen", "home-key-expiring"]),
@@ -60,22 +63,42 @@ final class ScreenshotTests: XCTestCase {
         ("54-problems", ["-screen", "workspace-problems"]),
         ("55-file-editor", ["-screen", "workspace-file-edit"]),
         ("56-allowances", ["-screen", "settings-allowances"]),
-        ("57-mcp-list", ["-screen", "integrations-mcp-list"]),
         ("58-quick-checklist", ["-screen", "workspace-quick-list"]),
-        ("59-ready", ["-screen", "workspace-continued"]),
         ("60-model-menu", ["-screen", "workspace-model-menu"]),
+        ("67-apps", ["-screen", "apps"]),
+        ("68-fuel", ["-screen", "home-fuel"]),
+        ("69-app-sheet", ["-screen", "workspace-app-sheet"]),
+        ("70-appearance", ["-screen", "settings-appearance"]),
+        ("71-storage", ["-screen", "settings-storage"]),
+        ("72-ai-services", ["-screen", "settings-keys"]),
+        ("74-skills", ["-screen", "settings-skills"]),
+        ("75-this-iphone", ["-screen", "settings-phone"]),
+        ("76-build-computer", ["-screen", "settings-computer"]),
+        ("73-chat-large-text", ["-screen", "workspace", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
     ]
 
     override func setUp() { continueAfterFailure = true }
 
-    /// Signed in but setup couldn't finish: the screen says so with Try again, never the Welcome screen.
+    /// Setup couldn't finish: the screen says so with Try again, never the Welcome screen.
     func testSignedInProblemIsNotWelcome() {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-phase", "signedInProblem"]
         app.launch()
         XCTAssertTrue(app.buttons["tryAgain"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts["You're signed in"].exists)
+        XCTAssertTrue(app.staticTexts["problemTitle"].exists)
         XCTAssertFalse(app.buttons["Continue with GitHub"].exists)
+        app.terminate()
+    }
+
+    /// The storage isn't where it was: there's a way to find it, and an empty one is never made without asking.
+    func testMissingStorageOffersAWayBack() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-phase", "storageElsewhere"]
+        app.launch()
+        XCTAssertTrue(app.buttons["useStorage"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["tryAgain"].exists)
+        app.buttons["startEmpty"].tap()
+        XCTAssertTrue(app.buttons["Start empty"].waitForExistence(timeout: 5))
         app.terminate()
     }
 

@@ -104,12 +104,14 @@ public struct Project: Codable, Equatable, Identifiable, Hashable, Sendable {
     /// Set when the project lives on its own branch of rocket-data ("project/<slug>") because
     /// GitHub wouldn't let Rocket create a repository. Nil for a normal rocket-p-<slug> repo.
     public var branch: String?
+    /// Who gave it its name: a NameSource, or nil in files from older versions. Text, so an unknown one never spoils the whole list.
+    public var nameSource: String?
 
     public var isBranchProject: Bool { branch != nil }
 
     public init(slug: String, name: String, repo: String, pinned: Bool = false, archived: Bool = false,
-                createdAt: Date = Date(), updatedAt: Date = Date(), mode: BuildMode = .guided, branch: String? = nil) {
-        self.branch = branch
+                createdAt: Date = Date(), updatedAt: Date = Date(), mode: BuildMode = .guided, branch: String? = nil, nameSource: NameSource? = nil) {
+        self.branch = branch; self.nameSource = nameSource?.rawValue
         self.slug = slug; self.name = name; self.repo = repo; self.pinned = pinned
         self.archived = archived; self.createdAt = createdAt; self.updatedAt = updatedAt; self.mode = mode
     }
@@ -319,13 +321,15 @@ public struct ChatThread: Codable, Equatable, Identifiable, Hashable, Sendable {
     public var compactedThrough: String?
     /// Messages taken back by Edit or Regenerate: still in the log, left out of the chat.
     public var hidden: [String]?
+    /// Who gave it its title: a NameSource, or nil in files from older versions.
+    public var titleSource: String?
 
     public init(id: String = UUID().uuidString.lowercased(), projectSlug: String, title: String,
                 milestoneId: String? = nil, continuedFrom: String? = nil, continuedIn: String? = nil,
-                branch: String = "main", createdAt: Date = Date(), forkedFrom: String? = nil, summary: String? = nil) {
+                branch: String = "main", createdAt: Date = Date(), forkedFrom: String? = nil, summary: String? = nil, titleSource: NameSource? = nil) {
         self.id = id; self.projectSlug = projectSlug; self.title = title; self.milestoneId = milestoneId
         self.continuedFrom = continuedFrom; self.continuedIn = continuedIn; self.branch = branch; self.createdAt = createdAt
-        self.forkedFrom = forkedFrom; self.summary = summary
+        self.forkedFrom = forkedFrom; self.summary = summary; self.titleSource = titleSource?.rawValue
     }
 
     public var isFork: Bool { forkedFrom != nil }

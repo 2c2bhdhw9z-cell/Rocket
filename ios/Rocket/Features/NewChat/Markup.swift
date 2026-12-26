@@ -10,38 +10,29 @@ struct MarkupSheet: View {
     @State private var canvasSize: CGSize = .zero
 
     var body: some View {
-        NavigationStack {
-            GeometryReader { geo in
-                let fit = fitted(image.size, in: geo.size)
-                ZStack {
-                    Color.black.ignoresSafeArea()
-                    Image(uiImage: image).resizable().frame(width: fit.width, height: fit.height)
-                    PencilCanvas(canvas: canvas).frame(width: fit.width, height: fit.height)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onChange(of: geo.size, initial: true) { _, s in
-                    let f = fitted(image.size, in: s)
-                    canvasSize = f
-                    if LaunchOptions.screen == "workspace-markup", f.width > 0, canvas.drawing.strokes.isEmpty { canvas.drawing = demoCircle(in: f) }
-                }
+        GeometryReader { geo in
+            let fit = fitted(image.size, in: geo.size)
+            ZStack {
+                Image(uiImage: image).resizable().frame(width: fit.width, height: fit.height)
+                PencilCanvas(canvas: canvas).frame(width: fit.width, height: fit.height)
             }
-            .navigationTitle("Mark up")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .principal) {
-                    HStack(spacing: 4) {
-                        Button { canvas.undoManager?.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                            .accessibilityLabel("Undo")
-                        Button { canvas.drawing = PKDrawing() } label: { Image(systemName: "trash") }
-                            .accessibilityLabel("Clear drawing")
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { done(flatten()); dismiss() }.fontWeight(.semibold)
-                }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: geo.size, initial: true) { _, s in
+                let f = fitted(image.size, in: s)
+                canvasSize = f
+                if LaunchOptions.screen == "workspace-markup", f.width > 0, canvas.drawing.strokes.isEmpty { canvas.drawing = demoCircle(in: f) }
             }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .safeAreaInset(edge: .top) {
+            HStack(spacing: 10) {
+                GlassCircle(ic: "close", label: "Close without drawing") { dismiss() }
+                Spacer()
+                GlassCircle(ic: "undo", label: "Undo") { canvas.undoManager?.undo() }
+                GlassCircle(ic: "trash", label: "Clear the drawing") { canvas.drawing = PKDrawing() }
+                Button("Done") { done(flatten()); dismiss() }.buttonStyle(PillButtonStyle(prominent: true, height: 44))
+            }
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
         }
         .preferredColorScheme(.dark)
     }
