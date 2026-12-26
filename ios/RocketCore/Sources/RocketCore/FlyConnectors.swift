@@ -37,6 +37,8 @@ public struct FlyConnection: Codable, Equatable, Identifiable, Sendable {
     public var logo: String?
     /// Why an AI provider shows no models ("empty": it lists none for this key yet).
     public var aiProblem: String?
+    /// Who it's connected as. The name Rocket itself suggests on Fly.io's page ("rocket-ai-…") says nothing to you.
+    public var connectedAs: String? { account.flatMap { $0.hasPrefix("rocket-ai-") ? nil : $0 } }
 
     public init(id: String, provider: String, name: String, account: String? = nil, description: String = "", categories: [String] = [],
                 gatewayBaseUrl: String, manageUrl: String? = nil, ai: Bool = false, rocket: Bool = false) {

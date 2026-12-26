@@ -73,7 +73,7 @@ struct PinnedBoard: View {
             Button("Add") { model.addLink(project.slug, url: linkText); linkText = "" }
             Button("Cancel", role: .cancel) { linkText = "" }
         }
-        .sheet(item: $open) { item in CanvasItemSheet(slug: project.slug, item: item) }
+        .shortSheet(item: $open) { item in CanvasItemSheet(slug: project.slug, item: item) }
         .alert("Rename", isPresented: Binding(get: { renamingItem != nil }, set: { if !$0 { renamingItem = nil } })) {
             TextField("Name", text: $renameText)
             Button("Save") { if let i = renamingItem { model.renameCanvasItem(project.slug, i, to: renameText) }; renamingItem = nil }
@@ -259,13 +259,12 @@ struct CanvasItemSheet: View {
             RKSection { Button("Remove", role: .destructive) { model.removeCanvasItem(slug, item); dismiss() } }
         }
         .pageHeader(item.title)
-        .tkSheet()
+        .fitSheet()
         .quickLookPreview($preview)
         .task {
             guard item.kind == .picture, item.assetRef != nil, !model.demo else { return }
             if let u = try? await model.canvasFileURL(slug, item), let d = try? Data(contentsOf: u) { picture = UIImage(data: d) }
         }
-        .presentationDetents([.medium, .large])
     }
 
     private func open() async {

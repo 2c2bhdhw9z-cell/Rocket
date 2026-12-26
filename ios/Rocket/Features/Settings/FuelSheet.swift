@@ -28,7 +28,6 @@ struct FuelSheet: View {
                 .padding(.top, 4)
         }
         .pageHeader("Fuel")
-        .tkSheet()
         .fitSheet()
         .task { await model.loadKeyBalance() }
     }

@@ -56,7 +56,7 @@ struct Shell: View {
         .onAppear(perform: start)
         .sheet(isPresented: $model.settingsOpen) { SettingsSheet().preferredColorScheme(appearance.scheme) }
         .sheet(isPresented: $model.connectorsOpen) { ConnectorsSheet().preferredColorScheme(appearance.scheme) }
-        .sheet(isPresented: $model.fuelOpen) { FuelSheet().preferredColorScheme(appearance.scheme) }
+        .shortSheet(isPresented: $model.fuelOpen) { FuelSheet().preferredColorScheme(appearance.scheme) }
         .sheet(isPresented: $bringingIn) { ImportSheet { p in bringingIn = false; go(to: p.slug) } }
         .onChange(of: model.openRequest) { _, asked in
             // A notification, the Lock Screen or "Copy to Rocket" asked for an app.

@@ -20,7 +20,7 @@ struct SettingsSheet: View {
     static var firstRoute: [SettingsRoute] {
         switch LaunchOptions.screen {
         case "settings-allowances": return [.allowances]
-        case "settings-keys": return [.model, .aiProviders]
+        case "settings-keys", "settings-ai-service": return [.model, .aiProviders]
         case "settings-appearance": return [.appearance]
         case "settings-github", "settings-sign-in-ended": return [.github]
         case "settings-storage": return [.storage]
@@ -50,7 +50,7 @@ struct SettingsSheet: View {
         }
         .sheet(isPresented: $showWipe) { DeleteAllSheet() }
         .sheet(isPresented: $showLeftovers) { LeftoversSheet() }
-        .sheet(isPresented: $showFuel) { FuelSheet() }
+        .shortSheet(isPresented: $showFuel) { FuelSheet() }
         .alert("Sign out of GitHub on this phone?", isPresented: $confirmSignOut) {
             Button("Sign out", role: .destructive) { dismiss(); model.signOut() }
             Button("Cancel", role: .cancel) {}
