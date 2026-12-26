@@ -254,16 +254,24 @@ public struct ChatFile: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var sizeText: String { ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file) }
 }
 
-/// Chat lists merged without doubles: the same message (by id) once, the newer copy winning.
+/// Chat lists merged without doubles: the same message (by id) once, the saved copy winning.
 public enum ChatMerge {
-    /// rocket-data's lines, then this phone's messages that aren't there yet. A reply the phone added itself (with
-    /// "Saved as a checkpoint" on it) is the same message as rocket-data's copy, so it isn't shown twice (19 Dec).
+    /// rocket-data's lines with this phone's messages that aren't there, each at its own time: before, between or after
+    /// them. Nothing on this phone is dropped because later messages were saved and earlier ones weren't (26 Dec: a
+    /// whole chat was only here). A reply the phone added itself (with "Saved as a checkpoint" on it) is the same
+    /// message as rocket-data's copy, so it isn't shown twice (19 Dec).
     public static func merge(saved: [ChatMessage], local: [ChatMessage], hidden: Set<String> = []) -> [ChatMessage] {
         let ids = Set(saved.map(\.id))
-        let texts = Set(saved.filter { !hidden.contains($0.id) }.map(\.text))
-        let after = saved.last?.createdAt ?? .distantPast
-        // Same second counts as after: times are kept in whole seconds once a chat has been saved on the phone.
-        return saved + local.filter { !ids.contains($0.id) && !texts.contains($0.text) && $0.createdAt >= after }
+        let mine = Set(local.map(\.id))
+        // A saved message this phone has under another id: its words tell. One it knows by id only stands for itself,
+        // so the same words sent twice stay two messages.
+        let texts = Set(saved.filter { !hidden.contains($0.id) && !mine.contains($0.id) }.map(\.text))
+        var out = saved
+        for m in local where !ids.contains(m.id) && !texts.contains(m.text) && !texts.contains(m.text.components(separatedBy: "\n\nSaved as a checkpoint (")[0]) {
+            // Same second counts as after: times are kept in whole seconds once a chat has been saved on the phone.
+            out.insert(m, at: out.lastIndex { $0.createdAt <= m.createdAt }.map { $0 + 1 } ?? 0)
+        }
+        return out
     }
 }
 

@@ -149,6 +149,16 @@ final class AppModel {
     var specs: [String: SpecInfo] = [:]          // milestone id -> its Guided spec
     var quickLists: [String: [SpecInfo.Step]] = [:]  // milestone id -> Quick Build 1–3 item checklist
     var canvases: [String: RocketCore.Canvas] = [:]
+    /// New things on their way to the Canvas, and the ones Rocket is looking at right now (see AppModel+Canvas.swift).
+    var canvasArriving: [String: [CanvasItem]] = [:]
+    var canvasLooking: Set<String> = []
+    /// Width over height of each Canvas picture, so the wall is laid out right before the pictures are read.
+    var canvasShapes = UserDefaults.standard.dictionary(forKey: "canvasShapes") as? [String: Double] ?? [:]
+    @ObservationIgnored var canvasSaving: [String: Int] = [:]
+    /// How often a Canvas was changed here, so a copy fetched before a change doesn't undo it on the screen.
+    @ObservationIgnored var canvasChanges: [String: Int] = [:]
+    /// Looked at once since Rocket was opened, so a thing it can't make out isn't tried over and over.
+    @ObservationIgnored var canvasLooked: Set<String> = []
     var previewURLs: [String: URL] = [:]
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
     /// Built-in skills from the app until the build computer answers with the full list (yours included).
@@ -172,14 +182,14 @@ final class AppModel {
     var contextMeasured: [String: [Int]] = UserDefaults.standard.dictionary(forKey: "contextMeasured") as? [String: [Int]] ?? [:]
     /// What each chat's context was made of on the last reply (the build computer's split: chat, work, tools, rules).
     var contextSplits: [String: [String: Int]] = UserDefaults.standard.dictionary(forKey: "contextSplits") as? [String: [String: Int]] ?? [:]
-    /// Replies that are a failure line (they get Try again).
-    /// Plan Mode per project: the AI plans, nothing changes until Implement.
+    /// Plan Mode per project: the AI plans, nothing changes until Build this plan.
     var planMode: [String: Bool] = UserDefaults.standard.dictionary(forKey: "planMode") as? [String: Bool] ?? (LaunchOptions.screen == "workspace-plan" ? ["club-scores": true] : [:])
-    /// Replies written in Plan Mode (they get Implement).
-    var planReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "planReplies") ?? []).union(LaunchOptions.screen == "workspace-plan" ? ["demo-plan"] : [])
+    /// Replies written in Plan Mode (see `isPlan`).
+    var planReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "planReplies") ?? []).union(LaunchOptions.screen == "workspace-plan" ? ["demo-talk", "demo-plan"] : [])
     /// Messages waiting for the running job to finish (Queue, Stop & send), per project.
     var queuedChats: [String: [QueuedChat]] = LaunchOptions.screen == "workspace-steer" ? ["club-scores": [QueuedChat(text: "Then add a dark mode")]] : [:]
-    var failedReplies: Set<String> = LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : []
+    /// Replies that are a failure line (they get Try again).
+    var failedReplies: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "failedReplies") ?? []).union(LaunchOptions.screen == "workspace-chat-tools" ? ["demo-failed"] : [])
     /// Replies that saved a checkpoint but didn't make a new version of the app (a clone, an import, a plain answer).
     var notVersions: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "notVersions") ?? [])
     /// Tools each job used, kept from the job's end until its reply is recorded.
@@ -966,6 +976,7 @@ final class AppModel {
         if !images.isEmpty { shown += "\n📎 \(images.count) photo\(images.count == 1 ? "" : "s")" }
         for f in files { shown += "\n📎 \(f.name)" }
         let mine = addLocalMessage(shown, to: slug)
+        if !images.isEmpty { await SentPhotos.keep(images, for: mine.id) }
         if demo { return }
         await deliver(PendingSend(text: clean, milestoneId: currentChat(slug)?.isFork == true ? nil : milestoneId, skill: skill, images: images, files: files,
                                   threadId: key, messageId: mine.id, parentId: mine.parentId, planOnly: planOnly ?? (planMode[slug] == true)), slug: slug)
@@ -1059,13 +1070,16 @@ final class AppModel {
                                 steps: event.steps, workedMs: event.workedMs, files: event.files)
         // The same reply read back again (after a reconnect, or already loaded from rocket-data) replaces itself.
         list.removeAll { $0.id == reply.id }
-        if event.commitSha != nil, !RunOutcome.madeNewVersion(commitSha: event.commitSha, tools: runTools.removeValue(forKey: event.jobId) ?? []) {
+        if event.commitSha != nil, !RunOutcome.madeNewVersion(commitSha: event.commitSha, tools: runTools.removeValue(forKey: event.jobId) ?? [], appChanged: event.appChanged) {
             notVersions.insert(reply.id)
             UserDefaults.standard.set(Array(notVersions.suffix(500)), forKey: "notVersions")
         }
         list.append(reply)
         threads[key] = list
-        if event.type == "failed" { failedReplies.insert(reply.id) }
+        if event.type == "failed" {
+            failedReplies.insert(reply.id)
+            UserDefaults.standard.set(Array(failedReplies.suffix(200)), forKey: "failedReplies")
+        }
         if event.plan {
             planReplies.insert(reply.id)
             UserDefaults.standard.set(Array(planReplies.suffix(200)), forKey: "planReplies")
@@ -1215,6 +1229,9 @@ final class AppModel {
 
     func clearCache() {
         forgetChats()
+        canvases = [:]; canvasShapes = [:]
+        UserDefaults.standard.removeObject(forKey: "canvasShapes")
+        CanvasShelf.clear(); SentPhotos.clear()
         CrashReports.shared.clear()
         guard let ctx = modelContext else { return }
         for e in (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? [] { ctx.delete(e) }

@@ -22,14 +22,15 @@ public enum StepLines {
         case "checklist_write": return ("Wrote the checklist", "checklist")
         case "spec_write": return ("Wrote the plan", "doc.plaintext")
         case "write_migration": return ("Changed the database", "cylinder")
-        case "milestone_list": return ("Checked the roadmap", "map")
-        case "milestone_add", "milestone_update", "milestone_delete", "milestone_reorder": return ("Updated the roadmap", "map")
+        case "milestone_list": return ("Checked the plan", "map")
+        case "milestone_add", "milestone_update", "milestone_status", "milestone_delete", "milestone_reorder": return ("Updated the plan", "map")
         // Each Canvas step says what happened to which card (the owner asked, 19 Dec): the card's title follows.
         case "canvas_list", "canvas_search": return ("Looked at the Canvas", "square.on.square")
         case "canvas_open", "canvas_compare": return ("Opened on the Canvas", "square.on.square")
         case "canvas_add": return ("Added to the Canvas", "plus.square.on.square")
         case "canvas_remove": return ("Removed from the Canvas", "minus.square")
         case "canvas_update": return ("Changed on the Canvas", "square.on.square")
+        case "canvas_about": return ("Wrote what the app is", "square.on.square")
         case "canvas_tidy": return ("Tidied the Canvas", "square.grid.2x2")
         case "canvas_copy_to_project": return ("Copied from the Canvas", "square.and.arrow.down")
         case "view_image": return ("Looked at", "photo")
@@ -39,9 +40,38 @@ public enum StepLines {
         }
     }
 
+    /// The steps with something to see. Some models' thinking is only an empty comment (`<!-- -->`) or invisible
+    /// characters: opening "Worked 10s" on it showed an empty box (26 Dec).
+    public static func shown(_ steps: [ChatStep]) -> [ChatStep] {
+        steps.filter { !isBlank($0) }.map { s in
+            guard s.kind != "tool", let text = s.text, text.contains("<!--") else { return s }
+            var s = s
+            s.text = text.replacingOccurrences(of: #"<!--[\s\S]*?-->"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+            return s
+        }
+    }
+
+    /// Nothing a reader would see. It stops at the first visible character, so it's cheap on a long thought.
+    public static func isBlank(_ step: ChatStep) -> Bool {
+        if step.kind == "tool" { return (step.name ?? "").isEmpty }
+        var rest = Substring(step.text ?? "")
+        while let c = rest.first {
+            if rest.hasPrefix("<!--") {
+                guard let end = rest.range(of: "-->") else { return true }
+                rest = rest[end.upperBound...]
+                continue
+            }
+            let hidden = c.isWhitespace || "*_#>~`-".contains(c)
+                || c.unicodeScalars.allSatisfy { $0.properties.generalCategory == .format || $0.properties.generalCategory == .control }
+            if !hidden { return false }
+            rest = rest.dropFirst()
+        }
+        return true
+    }
+
     /// Tool steps whose target is better left out (it repeats the verb, or is an id nobody reads).
     public static func showsTarget(tool: String) -> Bool {
-        !tool.hasPrefix("milestone_") && !["canvas_list", "canvas_search", "canvas_tidy"].contains(tool) && tool != "checklist_write"
+        !tool.hasPrefix("milestone_") && !["canvas_list", "canvas_search", "canvas_about", "canvas_tidy"].contains(tool) && tool != "checklist_write"
     }
 
     /// "Thought 4 times, ran 3 commands, read 4 files": what the run did, counted.

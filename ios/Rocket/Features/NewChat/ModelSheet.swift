@@ -35,7 +35,7 @@ struct ModelSheet: View {
         }
         .pageHeader(showingAll ? "All models" : "AI model", leading: showingAll || inSettings ? .back : .close, leave: showingAll ? { turn(false) } : nil)
         Group {
-            if inSettings { page } else { page.tkSheet().modifier(SheetSize(tall: showingAll)) }
+            if inSettings { page } else { page.fitSheet(whole: showingAll) }
         }
         .onAppear(perform: freeze)
         .task {
@@ -233,18 +233,5 @@ struct ModelSheet: View {
     private func turn(_ all: Bool) {
         withAnimation(calm ? nil : .snappy) { showingAll = all }
         if !all { search = "" }
-    }
-}
-
-/// As tall as the short list needs, or the whole screen for all models.
-private struct SheetSize: ViewModifier {
-    var tall: Bool
-    @State private var height: CGFloat = 480
-    func body(content: Content) -> some View {
-        content
-            .onScrollGeometryChange(for: CGFloat.self) { ($0.contentSize.height + $0.contentInsets.top).rounded(.up) } action: { _, h in
-                if !tall, h > 120 { height = h }
-            }
-            .presentationDetents(tall ? [.large] : [.height(height)])
     }
 }

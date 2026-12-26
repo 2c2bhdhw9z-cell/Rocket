@@ -26,6 +26,10 @@ struct Composer: View {
     var canSend: Bool
     /// The project this chat is in, so its thinking level is remembered with it (nil for a new app).
     var slug: String? = nil
+    /// Words only: no + in front (what they're about is already on the screen).
+    var plain = false
+    /// There's something to send without words (a drawing).
+    var ready = false
     /// Something is being made or saved: Send shows a spinner.
     var working = false
     /// A run is going and the box is empty: Send turns into Stop.
@@ -53,8 +57,8 @@ struct Composer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !attachments.isEmpty { waiting }
-            ComposerLayout(tall: tall) {
-                add
+            ComposerLayout(tall: tall, left: plain ? 18 : 48) {
+                if plain { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } else { add }
                 TextField(placeholder, text: $draft, axis: .vertical)
                     .tkFont(17).foregroundStyle(Color.ink)
                     .lineLimit(1...6)
@@ -91,7 +95,7 @@ struct Composer: View {
         .fullScreenCover(isPresented: $camera) {
             CameraPicker { img in if let d = img.jpegData(compressionQuality: 0.85) { add(d) } }.ignoresSafeArea()
         }
-        .sheet(isPresented: $choosingModel) { ModelSheet(slug: slug) }
+        .shortSheet(isPresented: $choosingModel) { ModelSheet(slug: slug) }
         .quickLookPreview($previewing)
         .alert("That's too much to send at once", isPresented: $tooBig) { Button("OK", role: .cancel) {} } message: {
             Text("Send up to 10 files, 40 MB in all, in one message.")
@@ -211,7 +215,7 @@ struct Composer: View {
 
     private var planKey: String { slug ?? AppModel.newAppKey }
 
-    private var hasWords: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
+    private var hasWords: Bool { ready || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
     private var sendEnabled: Bool { canSend && hasWords }
 
     private var modelTitle: String {
@@ -263,7 +267,8 @@ struct Composer: View {
 /// a row of their own. A layout, not two views, so the keyboard stays up while it changes.
 private struct ComposerLayout: Layout {
     var tall: Bool
-    private let row: CGFloat = 56, left: CGFloat = 48, mic: CGFloat = 42, send: CGFloat = 52, side: CGFloat = 18
+    var left: CGFloat = 48
+    private let row: CGFloat = 56, mic: CGFloat = 42, send: CGFloat = 52, side: CGFloat = 18
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let w = proposal.width ?? 360

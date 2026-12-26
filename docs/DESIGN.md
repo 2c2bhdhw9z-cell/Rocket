@@ -15,7 +15,8 @@ Redone from scratch on 25 December 2026 (the owner approved it that evening). Th
 ## Layout
 
 - **One screen** (`App/Shell.swift`): the app you're working on, or a new one. The menu button (top left) slides in your apps; the app's name is in the middle and opens everything about it (`AppSheet`); fuel and settings are on the right.
-- **Your app** (`Features/Workspace/ProjectScreen.swift`): Chat, Plan and Files in a glass bar at the bottom, with a round Preview button beside it. The roadmap lives in Plan, the canvas in Files.
+- **Your app** (`Features/Workspace/ProjectScreen.swift`): Chat, Plan and Canvas in a glass bar at the bottom, with a round Preview button beside it. The roadmap lives in Plan. The code is behind the app's name (`CodeSheet`), because the owner doesn't read it.
+- **Canvas** (`CanvasTab.swift`, `CanvasThing.swift`): show Rocket instead of explaining. One page: what the app is, its own screens in a row, then a wall under "How it should look" and "How it should work". It lays itself out (`CanvasWall` in RocketCore, tested on its own); nothing is ever dragged or tidied, and there's no board to get lost on. A thing grows out of its place, a finger draws on it, and the drawing goes to the chat with the words. One line under it says what Rocket took from it, and nothing claims to be there or to be used when it isn't. In the chat, what Rocket put on the Canvas shows as its picture.
 - **A new app** (`App/NewAppScreen.swift`): the ship above the Earth, one question, the message box.
 - **Settings, connectors, fuel, the model** are sheets. Settings' own pages push inside the sheet and keep the swipe back.
 
@@ -23,7 +24,9 @@ Redone from scratch on 25 December 2026 (the owner approved it that evening). Th
 
 - `Theme.swift`: colours (`ground`, `card`, `raised`, `ink`, `soft`, `faint`, `need`, `good`), the accent (Flare by default, Ember and Orbit) and light/dark.
 - `RocketKit.swift`: groups and rows (`RKSection`, `RKRow`, `RKChoices`, `RKFacts`), glass circles and pills, notes, full pages.
-- `PageHeader.swift`: the header of every sheet and page, and `fitSheet()` for sheets as tall as what's in them.
+- `PageHeader.swift`: the header of every sheet and page.
+- `ShortSheet.swift`: sheets as tall as what's in them, flush with the bottom and both sides. Open them with `shortSheet(item:)` or `shortSheet(isPresented:)` and end what's in them with `fitSheet()`. Never `sheet` with `presentationDetents`: iOS floats those above the bottom edge and what's behind shows underneath.
+- `ConnectorLogo.swift`: a service's own logo on a white tile, the same tile for all, in light and dark. Never a letter, never a drawn stand-in. The logos live in `ios/tools/logos`; put one there and run `ios/tools/logos.mjs`. With `--check` it lists the services Fly.io has added since that still need one.
 - `Icons.swift`: Rocket's own icons, `Image(ic: "send").icon(24)`. They are symbols in Assets › Icons, all from one list in `ios/tools/icons.py` (24-point grid, one 1.6-point line, round ends). Change them there and run it.
 
 ## The launch (`ios/Rocket/Launch`)

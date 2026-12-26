@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
-import { routeThroughGateway, shapeCatalog, connectorsPrompt, connectorModels, gatewayRoot, detectCustomAI, vilaoModels, type SpriteConfig } from '../src/sprite.js'
+import { routeThroughGateway, shapeCatalog, connectorsPrompt, connectorModels, gatewayRoot, detectCustomAI, vilaoModels, MORE_AI, type SpriteConfig } from '../src/sprite.js'
 import { inCallOrder } from '../src/ai/providers.js'
 import { SpritePreviewHost } from '../src/spritePreview.js'
 import { createServer } from '../src/server.js'
@@ -29,6 +29,11 @@ describe("Rocket's computer on Fly.io", () => {
     expect(seen[1].headers.get('anthropic-version')).toBe('2023-06-01')
     expect(seen[2].headers.get('authorization')).toBe('Bearer mine')
     expect(gatewayRoot(cfg)).toBe('https://api.sprites.dev/v1/gateway')
+  })
+
+  it('has a logo in the app for every AI service it adds itself', () => {
+    const logos = fs.readdirSync(new URL('../../ios/tools/logos', import.meta.url)).map((f) => f.replace(/\.\w+$/, ''))
+    expect([...MORE_AI.map((m) => m.key), 'oneprovider', 'custom_api'].filter((k) => !logos.includes(k))).toEqual([])
   })
 
   it("shapes Fly's catalog: AI providers marked, Rocket's own connectors marked, and the AI told how to call the rest", async () => {

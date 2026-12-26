@@ -51,13 +51,17 @@ export async function startApp(extra: Partial<AppDeps> & { model: () => ModelCli
   const dataBare = bareRepo(root, 'me', 'rocket-data', { 'settings.json': '{}\n' })
   const projBare = bareRepo(root, 'me', 'rocket-p-demo', { 'index.html': '<h1>Hi</h1>\n', 'package.json': '{"name":"demo"}\n' })
   const events: any[] = []
-  let broadcast: (e: unknown) => void = () => {}
-  const app = createApp({ root: path.join(root, 'bc'), broadcast: (e) => broadcast(e), remote: (o, r) => 'file://' + path.join(root, o, `${r}.git`),
-    makeModel: () => extra.model(), allowFileProtocol: true, builtinSkillsDir: path.resolve(__dirname, '../../skills'), ...extra })
-  const srv = createServer('s3cret', app)
-  broadcast = (e) => { events.push(e); srv.broadcast(e) }
-  await new Promise<void>((r) => srv.server.listen(0, r))
-  const port = (srv.server.address() as any).port
+  // One start of this computer's program. Starting it again on the same disk is what a cold wake does.
+  const boot = async () => {
+    let broadcast: (e: unknown) => void = () => {}
+    const app = createApp({ root: path.join(root, 'bc'), broadcast: (e) => broadcast(e), remote: (o, r) => 'file://' + path.join(root, o, `${r}.git`),
+      makeModel: () => extra.model(), allowFileProtocol: true, builtinSkillsDir: path.resolve(__dirname, '../../skills'), ...extra })
+    const srv = createServer('s3cret', app)
+    broadcast = (e) => { events.push(e); srv.broadcast(e) }
+    await new Promise<void>((r) => srv.server.listen(0, r))
+    return { srv, port: (srv.server.address() as any).port as number }
+  }
+  let { srv, port } = await boot()
   const call = async (method: string, p: string, body?: unknown) => {
     const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'x-rocket-secret': 's3cret', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
     return { status: r.status, body: await r.json() as any }
@@ -73,7 +77,9 @@ export async function startApp(extra: Partial<AppDeps> & { model: () => ModelCli
   await call('POST', '/data/open', { owner: 'me' })
   await call('POST', '/projects/open', { owner: 'me', repo: 'rocket-p-demo', slug: 'demo' })
   const close = () => srv.server.close()
-  return { root, dataBare, projBare, events, call, waitFor, close, port, WebSocket }
+  /** The computer went cold and woke up: the disk is as it was, the program starts from nothing, and the phone hasn't noticed. */
+  const coldWake = async () => { close(); ({ srv, port } = await boot()) }
+  return { root, dataBare, projBare, events, call, waitFor, close, coldWake, port, WebSocket }
 }
 
 export const money = { capUsd: 50, spentUsd: 0, timeZone: 'America/New_York' }

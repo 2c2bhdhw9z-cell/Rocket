@@ -22,8 +22,7 @@ struct StepEditor: View {
             }
         }
         .pageHeader(isNew ? "New step" : "Step", action: .init(title: "Save", enabled: valid) { save(milestone); dismiss() })
-        .tkSheet()
-        .presentationDetents(isNew ? [.medium, .large] : [.large])
+        .fitSheet()
         .onAppear { if isNew { naming = true } }
     }
 }

@@ -7,6 +7,7 @@ struct Shell: View {
     @Environment(AppModel.self) private var model
     @Environment(Appearance.self) private var appearance
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.colorScheme) private var scheme
     /// The app that was open last ("" = a new app), so Rocket opens where you left it.
     @AppStorage("lastApp") private var lastApp = "?"
     @State private var slug: String?
@@ -33,14 +34,17 @@ struct Shell: View {
                     .accessibilityHidden(!drawer)
                 main
                     .background(Color.ground.ignoresSafeArea())
+                    .accessibilityHidden(drawer)
                     .overlay {
-                        Color.black.opacity(0.45 * open).ignoresSafeArea()
-                            .contentShape(Rectangle())
-                            .allowsHitTesting(open > 0)
-                            .onTapGesture { show(false) }
-                            .gesture(slide(wide))
-                            .accessibilityLabel("Close your apps").accessibilityAddTraits(.isButton)
-                            .accessibilityHidden(open == 0)
+                        // Only there with the drawer: closed, it still covered every screen for VoiceOver.
+                        if open > 0 || pull != nil {
+                            Color.black.opacity(0.45 * open).ignoresSafeArea()
+                                .contentShape(Rectangle())
+                                .onTapGesture { show(false) }
+                                .gesture(slide(wide))
+                                .accessibilityLabel("Close your apps").accessibilityAddTraits(.isButton)
+                                .transition(.opacity)
+                        }
                     }
                     .overlay(alignment: .leading) {
                         // The left edge pulls the drawer in.
@@ -50,13 +54,12 @@ struct Shell: View {
                     }
                     .mask { RoundedRectangle(cornerRadius: 44 * min(1, open * 3), style: .continuous).ignoresSafeArea() }
                     .offset(x: wide * open)
-                    .accessibilityHidden(drawer)
             }
         }
         .onAppear(perform: start)
         .sheet(isPresented: $model.settingsOpen) { SettingsSheet().preferredColorScheme(appearance.scheme) }
         .sheet(isPresented: $model.connectorsOpen) { ConnectorsSheet().preferredColorScheme(appearance.scheme) }
-        .sheet(isPresented: $model.fuelOpen) { FuelSheet().preferredColorScheme(appearance.scheme) }
+        .shortSheet(isPresented: $model.fuelOpen) { FuelSheet().preferredColorScheme(appearance.scheme) }
         .sheet(isPresented: $bringingIn) { ImportSheet { p in bringingIn = false; go(to: p.slug) } }
         .onChange(of: model.openRequest) { _, asked in
             // A notification, the Lock Screen or "Copy to Rocket" asked for an app.
@@ -89,6 +92,8 @@ struct Shell: View {
         .safeAreaBar(edge: .top, spacing: 0) {
             TopBar(project: project, menu: { show(true) }, about: { aboutApp = true })
                 .barFade(.top)
+                // iOS turns a bar dark over a dark picture, also in a light app.
+                .environment(\.colorScheme, scheme)
                 .launchBar(from: .top)
         }
     }
@@ -101,7 +106,7 @@ struct Shell: View {
         let list = model.projects.visible
         if model.demo {
             let s = LaunchOptions.screen ?? ""
-            slug = ["workspace", "roadmap", "apps"].contains(where: s.hasPrefix) ? list.first?.slug : nil
+            slug = s == "canvas-empty" ? "grocery-list" : ["workspace", "canvas", "roadmap", "apps"].contains(where: s.hasPrefix) ? list.first?.slug : nil
         } else if lastApp == "?" {
             slug = list.max { $0.updatedAt < $1.updatedAt }?.slug
         } else {

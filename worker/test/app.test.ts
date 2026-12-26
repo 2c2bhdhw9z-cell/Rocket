@@ -5,6 +5,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createApp } from '../src/app.js'
 import { createServer } from '../src/server.js'
+import { bareRepo } from './helpers.js'
 import type { ModelClient } from '../src/ai/harness.js'
 import { WebSocket } from 'ws'
 
@@ -44,7 +45,8 @@ describe('build computer API', () => {
     const seen: string[] = []
     const events: any[] = []
     let broadcast: (e: unknown) => void = () => {}
-    const app = createApp({ root: path.join(root, 'bc'), broadcast: (e) => broadcast(e), remote: () => 'file://' + bare,
+    const dataBare = bareRepo(root, 'me', 'rocket-data', { 'settings.json': '{}\n' })
+    const app = createApp({ root: path.join(root, 'bc'), broadcast: (e) => broadcast(e), remote: (_, repo) => 'file://' + (repo === 'rocket-data' ? dataBare : bare),
       makeModel: () => fakeModel(seen), allowFileProtocol: true })
     const srv = createServer('s3cret', app)
     broadcast = srv.broadcast
@@ -60,6 +62,7 @@ describe('build computer API', () => {
     await new Promise((r) => ws.on('open', r))
     ws.on('message', (m) => events.push(JSON.parse(String(m))))
 
+    expect((await call('POST', '/data/open', { owner: 'me' })).status).toBe(200)
     expect((await call('POST', '/projects/open', { owner: 'me', repo: 'rocket-p-demo', slug: 'demo' })).status).toBe(200)
     // No monthly cap: the OneProvider balance is the limit.
     const started = await call('POST', '/quick-build', { slug: 'demo', message: 'Make the heading bigger', model: { id: 'fake' } })

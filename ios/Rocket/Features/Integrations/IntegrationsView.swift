@@ -39,7 +39,7 @@ struct IntegrationsView: View {
                         ForEach(Array(c.yourServices.enumerated()), id: \.element.id) { i, conn in
                             if i > 0 { RKDivider(inset: 70) }
                             Button { opened = conn } label: {
-                                ServiceRow(key: conn.provider, name: conn.name, about: conn.account.map { "Connected as \($0)" } ?? "Connected", logo: conn.logo)
+                                ServiceRow(key: conn.provider, name: conn.name, about: conn.connectedAs.map { "Connected as \($0)" } ?? "Connected", logo: conn.logo)
                             }
                         }
                     }
@@ -79,7 +79,7 @@ struct IntegrationsView: View {
             awaitingReturn = false
             Task { await model.loadFly() }
         }
-        .sheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
+        .shortSheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
         .sheet(item: Binding(get: { openedOld.map(OpenedID.init) }, set: { openedOld = $0?.id })) { o in IntegrationDetailSheet(id: o.id) }
     }
 
@@ -139,8 +139,8 @@ struct FlyConnectionSheet: View {
     var body: some View {
         RKForm {
             VStack(spacing: 10) {
-                ConnectorLogo(provider: connection.provider, name: connection.name, size: 72, logo: connection.logo)
-                Text(connection.account.map { "Connected as \($0)" } ?? "Connected").tkFont(16).foregroundStyle(Color.soft)
+                ConnectorLogo(provider: connection.provider, size: 72, logo: connection.logo)
+                Text(connection.connectedAs.map { "Connected as \($0)" } ?? "Connected").tkFont(16).foregroundStyle(Color.soft)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 10)
             Text(connection.ai
@@ -154,7 +154,6 @@ struct FlyConnectionSheet: View {
             RKFootnote("The key stays with Fly.io. Rocket never holds it.")
         }
         .pageHeader(connection.name)
-        .tkSheet()
         .fitSheet()
     }
 }

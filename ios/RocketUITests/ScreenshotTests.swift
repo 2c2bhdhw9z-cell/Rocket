@@ -71,9 +71,17 @@ final class ScreenshotTests: XCTestCase {
         ("70-appearance", ["-screen", "settings-appearance"]),
         ("71-storage", ["-screen", "settings-storage"]),
         ("72-ai-services", ["-screen", "settings-keys"]),
+        ("77-ai-service", ["-screen", "settings-ai-service"]),
         ("74-skills", ["-screen", "settings-skills"]),
         ("75-this-iphone", ["-screen", "settings-phone"]),
         ("76-build-computer", ["-screen", "settings-computer"]),
+        ("80-canvas-open", ["-screen", "canvas-open"]),
+        ("81-canvas-draw", ["-screen", "canvas-draw"]),
+        ("82-canvas-note", ["-screen", "canvas-note"]),
+        ("83-canvas-chat", ["-screen", "canvas-chat"]),
+        ("84-canvas-empty", ["-screen", "canvas-empty"]),
+        ("85-canvas-write", ["-screen", "canvas-write"]),
+        ("86-canvas-large-text", ["-screen", "workspace-canvas-board", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
         ("73-chat-large-text", ["-screen", "workspace", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
     ]
 
@@ -100,6 +108,140 @@ final class ScreenshotTests: XCTestCase {
         app.buttons["startEmpty"].tap()
         XCTAssertTrue(app.buttons["Start empty"].waitForExistence(timeout: 5))
         app.terminate()
+    }
+
+    /// Build this plan belongs to a reply that holds a plan, and "Worked for" opens only when there is something in it.
+    func testOnlyARealPlanCanBeBuilt() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "workspace-plan"]
+        app.launch()
+        XCTAssertTrue(app.buttons["implementPlan"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertEqual(app.buttons.matching(identifier: "implementPlan").count, 1)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", "Plan, Ready")).count, 1)
+        XCTAssertTrue(app.staticTexts["Your Plan tab has all five steps now."].exists)
+    }
+
+    /// A short sheet meets the bottom and both sides of the screen, and every way out of it works more than once.
+    func testShortSheetsMeetTheEdgesAndClose() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "settings-ai-service"]
+        app.launch()
+        // The sheet's own frame is the whole screen here, so where the card is comes from its X and from the picture.
+        let card = app.descendants(matching: .any)["shortSheet"].firstMatch, x = card.buttons["Close"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        sleep(1)
+        XCTAssertGreaterThan(x.frame.minY, app.frame.height * 0.3, "It's a short one")
+        let picture = XCUIScreen.main.screenshot().image, sheet = colour(picture, 0.02, 0.97)
+        for (u, v) in [(0.004, 0.998), (0.5, 0.998), (0.996, 0.998), (0.004, 0.8), (0.996, 0.8)] {
+            XCTAssertEqual(colour(picture, u, v), sheet, "Something shows beside or under the sheet at \(u), \(v)")
+        }
+        let gone = { (how: String) in XCTAssertTrue(card.waitForNonExistence(timeout: 5), "\(how) left its X at \(x.exists ? "\(x.frame)" : "nowhere")") }
+        let again = {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Vilao AI'")).firstMatch.tap()
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            sleep(1)
+        }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap(); gone("A tap above"); again()
+        // A small pull springs back, also one that starts on a button, and doesn't press it.
+        let button = x.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        button.press(forDuration: 0.05, thenDragTo: button.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(1)
+        XCTAssertTrue(card.exists)
+        let top = button.withOffset(CGVector(dx: 150, dy: 0))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 330))); gone("A pull down"); again()
+        x.tap(); gone("The X"); again()
+        x.tap(); gone("The X, once more")
+        app.terminate()
+
+        // One with the keyboard up, that closes itself after saving.
+        app.launchArguments = ["-demo", "-appearance", "light", "-screen", "roadmap-new"]
+        app.launch()
+        let name = card.textFields["What to build"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 20))
+        let tip = app.buttons["Continue"].firstMatch // the keyboard's own first-time tip
+        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        name.tap()
+        name.typeText("Season table")
+        card.buttons["Save"].firstMatch.tap(); gone("Save")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Season table'")).firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+    }
+
+    /// The drawer with your apps opens, and a tap beside it closes it. Closed, nothing of it covers the screen.
+    func testTheDrawerOpensAndCloses() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "workspace-canvas"]
+        app.launch()
+        let menu = app.buttons["Your apps"].firstMatch, beside = app.buttons["Close your apps"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        XCTAssertFalse(beside.exists)
+        for _ in 0..<2 {
+            menu.tap() // fails when something lies over it
+            XCTAssertTrue(beside.waitForExistence(timeout: 3))
+            sleep(1)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            XCTAssertTrue(beside.waitForNonExistence(timeout: 3))
+        }
+        app.terminate()
+    }
+
+    /// Open a screen from the Canvas, draw on it, send it: the drawing and the words are in the chat. A note lands on the
+    /// wall, and what Rocket put on the Canvas opens from the chat too.
+    func testDrawOnTheCanvasAndSendIt() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "workspace-canvas"]
+        app.launch()
+        let tile = app.buttons["Scoreboard"].firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
+        // A tap also fails when something lies over the picture, as the closed drawer once did for VoiceOver.
+        tile.tap()
+        let picture = app.descendants(matching: .any)["canvasPicture"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        sleep(3) // it grows, and shows once that it can be drawn on
+        let from = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
+        from.press(forDuration: 0.05, thenDragTo: picture.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4)))
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 3))
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForNonExistence(timeout: 3))
+        from.press(forDuration: 0.05, thenDragTo: picture.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4)))
+        let words = app.descendants(matching: .any)["chatField"].firstMatch
+        words.tap()
+        words.typeText("Make this bigger")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sentPhotos"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Make this bigger"].exists)
+
+        app.buttons["Canvas"].firstMatch.tap()
+        app.buttons["canvasAdd"].firstMatch.tap()
+        app.buttons["Note or link"].firstMatch.tap()
+        let box = app.descendants(matching: .any)["canvasWords"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        box.typeText("Everyone gets a shirt number")
+        app.buttons["Put it on the Canvas"].tap()
+        XCTAssertTrue(app.buttons["Note: Everyone gets a shirt number"].waitForExistence(timeout: 5))
+        app.terminate()
+
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "canvas-chat"]
+        app.launch()
+        let card = app.buttons["canvasCard"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(card.isHittable)
+    }
+
+    /// The colour at a place in the picture, from 0 to 1 across and down.
+    private func colour(_ picture: UIImage, _ u: Double, _ v: Double) -> [UInt8] {
+        guard let whole = picture.cgImage,
+              let dot = whole.cropping(to: CGRect(x: (Double(whole.width - 1) * u).rounded(), y: (Double(whole.height - 1) * v).rounded(), width: 1, height: 1)) else { return [] }
+        var rgba = [UInt8](repeating: 0, count: 4)
+        rgba.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return rgba
     }
 
     func testPhotographEveryScreen() throws {

@@ -273,7 +273,7 @@ struct ContextPart: Identifiable, Equatable {
         case "work": return "Work: files read, commands run"
         case "instructions": return "Instructions"
         case "rules": return "Your Rules and notes"
-        case "canvas": return "Canvas list"
+        case "canvas": return "Canvas"
         case "notes": return "Project notes"
         case "remember": return "Remembered items"
         case "skills": return "Skills list"

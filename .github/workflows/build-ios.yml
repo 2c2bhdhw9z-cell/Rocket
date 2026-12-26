@@ -127,7 +127,8 @@ jobs:
           xcodebuild -project Rocket.xcodeproj -scheme Rocket -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build/sim \
             CODE_SIGNING_ALLOWED=NO build | tee build-sim.log | grep -E "error:|\*\* BUILD" || true
-          test -d build/sim/Build/Products/Debug-iphonesimulator/Rocket.app || { grep -A6 "error:" build-sim.log | head -150; exit 1; }
+          # The folder is there even when the app didn't compile, so go by what Xcode said.
+          grep -q "\*\* BUILD SUCCEEDED" build-sim.log || { grep -A6 "error:" build-sim.log | head -150; exit 1; }
       - name: Take the pictures
         if: inputs.pictures != ''
         working-directory: ios

@@ -21,7 +21,7 @@ struct PhoneRequestSheet: View {
                 if let small { Text(small).tkFont(14).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
             }
             .multilineTextAlignment(.center)
-            Spacer(minLength: 0)
+            .padding(.bottom, 10)
             VStack(spacing: 2) {
                 if request.tool == "phone_photos_pick" {
                     PhotosPicker(selection: $picked, maxSelectionCount: request.limit, matching: .images) {
@@ -42,8 +42,7 @@ struct PhoneRequestSheet: View {
             }
         }
         .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 8)
-        .tkSheet()
-        .interactiveDismissDisabled(busy)
+        .fitSheet(scrolls: false, locked: busy)
         .filePicker(isPresented: $pickingFiles, multiple: request.limit > 1) { f in files = Array(f.prefix(request.limit)) }
     }
 

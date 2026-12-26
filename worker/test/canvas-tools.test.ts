@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { CanvasToolbox, newItem, kindFor, tidy } from '../src/features/canvas.js'
+import { CanvasToolbox, newItem, kindFor, applyCanvasOps, canvasPrompt, sectionOf, splitSection, SECTIONS } from '../src/features/canvas.js'
 import { describeFile, pictureSize } from '../src/features/canvasFiles.js'
 
 function png(w: number, h: number) {
@@ -10,7 +10,7 @@ function png(w: number, h: number) {
 }
 
 describe('canvas tools: full control', () => {
-  it('adds files from the project or from text, versions same-name files, copies back, renames, moves, tidies', async () => {
+  it('adds files from the project or from text, versions same-name files, copies back, renames, moves between the parts', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cv-'))
     await fs.mkdir(path.join(dir, 'docs'))
     await fs.writeFile(path.join(dir, 'docs', 'spec.md'), '# Spec')
@@ -34,16 +34,15 @@ describe('canvas tools: full control', () => {
     await expect(box.run('canvas_copy_to_project', { id: spec.id, path: '../outside.md' })).rejects.toThrow(/outside/)
     await expect(box.run('canvas_add', { kind: 'file', title: 'x', path: '.git/config' })).rejects.toThrow(/outside/)
 
-    await box.run('canvas_add', { kind: 'note', title: 'Idea', text: 'Dark mode', group: 'ideas' })
+    await box.run('canvas_add', { kind: 'note', title: 'Idea', text: 'Dark mode' })
     const note = box.current.items[1]
-    await box.run('canvas_update', { id: note.id, title: 'Big idea', x: 900, y: 500, remember: true })
+    expect(note.group).toBe('How it should work')
+    await box.run('canvas_update', { id: note.id, title: 'Big idea', section: 'look', summary: ' Rocket went\n dark. ', remember: true })
     const moved = box.current.items[1]
-    expect([moved.title, moved.x, moved.y, moved.remember]).toEqual(['Big idea', 900, 500, true])
-    await box.run('canvas_tidy', {})
-    const spots = box.current.items.map((i) => [i.x, i.y])
-    expect(new Set(spots.map(String)).size).toBe(spots.length)
+    expect([moved.title, moved.group, moved.summary, moved.remember]).toEqual(['Big idea', 'How it should look', 'Rocket went dark.', true])
+    await expect(box.run('canvas_update', { id: note.id, section: 'screen' })).rejects.toThrow(/picture/)
     const list = JSON.parse(await box.run('canvas_list', {}))
-    expect(list[0].versions).toBe(2)
+    expect(list.map((i: any) => [i.section, i.versions])).toEqual([['work', 2], ['look', undefined]])
   })
 
   it('reads pictures and archives without running them', async () => {
@@ -54,11 +53,50 @@ describe('canvas tools: full control', () => {
     expect(kindFor('notes.bin')).toBe('file')
   })
 
-  it('tidy puts every card on its own grid spot, grouped', () => {
-    const items = ['b', 'a', 'c'].map((t, k) => ({ ...newItem({ kind: 'note', title: t, added_by: 'agent' }), group: k === 1 ? 'g' : null, x: 40, y: 40 }))
-    const s = tidy(items)
-    expect(s[0].id).toBe(items[1].id)
-    expect(new Set(s.map((p) => `${p.x},${p.y}`)).size).toBe(3)
+  it("keeps the app's own screens: a new picture of a screen takes the old one's place, and nothing but a picture gets in", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cv-'))
+    await fs.writeFile(path.join(dir, 'shot.png'), png(804, 1748))
+    await fs.writeFile(path.join(dir, 'wide.png'), png(1600, 900))
+    await fs.writeFile(path.join(dir, 'error.png'), '<html>502 Bad Gateway</html>')
+    const mine = { ...newItem({ kind: 'picture', title: 'Scoreboard', added_by: 'owner' }), asset_ref: 'mine' }
+    let n = 0
+    const box = new CanvasToolbox({ items: [mine] }, { source: (p) => path.join(dir, path.basename(p)), upload: async (_t, bytes) => ({ assetRef: `r${++n}`, size: bytes.length }) })
+    // A plain title still makes a picture, and the owner's own picture of the same name is left alone.
+    await box.run('canvas_add', { kind: 'file', section: 'screen', title: 'Scoreboard', path: '/tmp/shot.png' })
+    expect(await box.run('canvas_add', { kind: 'file', section: 'screen', title: 'scoreboard.png', path: '/tmp/shot.png', summary: 'The scores are bigger now.' })).toMatch(/^new version of /)
+    const [owner, screen] = box.current.items
+    expect(box.current.items).toHaveLength(2)
+    expect([owner.asset_ref, sectionOf(owner)]).toEqual(['mine', 'look'])
+    expect([screen.kind, screen.title, screen.group, screen.asset_ref, screen.summary]).toEqual(['picture', 'Scoreboard', 'Your app', 'r2', 'The scores are bigger now.'])
+    expect(screen.versions).toEqual(['r1'])
+    await expect(box.run('canvas_add', { kind: 'file', section: 'screen', title: 'Table', path: '/tmp/error.png' })).rejects.toThrow(/real picture/)
+    await expect(box.run('canvas_add', { kind: 'note', section: 'screen', title: 'Table', text: 'soon' })).rejects.toThrow(/picture/)
+    // Without a section: upright like a phone is a screen, anything else is about the look.
+    await box.run('canvas_add', { kind: 'file', title: 'Add a match', path: '/tmp/shot.png' })
+    await box.run('canvas_add', { kind: 'file', title: 'Pitch', path: '/tmp/wide.png' })
+    expect(box.current.items.slice(2).map(sectionOf)).toEqual(['screen', 'look'])
+  })
+
+  it('puts what was there before the parts existed where it belongs', () => {
+    const part = (kind: any, added_by: 'owner' | 'agent', group: string | null = null) => sectionOf({ kind, group, added_by })
+    expect([part('picture', 'agent'), part('picture', 'owner'), part('note', 'owner'), part('pdf', 'agent'), part('link', 'owner'), part('video', 'owner', 'ideas')]).toEqual(['screen', 'look', 'work', 'work', 'work', 'look'])
+    expect(part('note', 'owner', SECTIONS.look)).toBe('look')
+  })
+
+  it('keeps the line about the app through other changes, and shows it to the AI', async () => {
+    const box = new CanvasToolbox({ items: [] })
+    await box.run('canvas_about', { text: 'Scores and a league table for a five-a-side club.' })
+    await expect(box.run('canvas_about', { text: ' ' })).rejects.toThrow(/sentence/)
+    const later = applyCanvasOps(box.current, [{ op: 'add', item: newItem({ kind: 'note', title: 'Rules', added_by: 'owner' }) }])
+    expect(later.about).toBe('Scores and a league table for a five-a-side club.')
+    expect(canvasPrompt(later).join('\n')).toContain('five-a-side club')
+    expect('about' in applyCanvasOps({ items: [] }, [])).toBe(false)
+  })
+
+  it('reads the part a thing belongs in off the answer', () => {
+    expect(splitSection('SECTION: look\nRocket sees a green badge.')).toEqual({ section: 'look', text: 'Rocket sees a green badge.' })
+    expect(splitSection('**Section:** work.\n\nRocket sees three rules.')).toEqual({ section: 'work', text: 'Rocket sees three rules.' })
+    expect(splitSection('Rocket sees a section about work.')).toEqual({ section: null, text: 'Rocket sees a section about work.' })
   })
 
   it('without the phone, adding a file says why', async () => {
@@ -110,7 +148,7 @@ describe('canvas search, compare, inspect and links', () => {
       upload: async (_name, bytes) => { const ref = String(++n); store.set(ref, bytes); return { assetRef: ref, size: bytes.length } },
       read: async (ref) => store.get(ref),
     })
-    await box.run('canvas_add', { kind: 'note', title: 'Prices', text: 'The PDF about prices', group: 'docs' })
+    await box.run('canvas_add', { kind: 'note', title: 'Prices', text: 'The PDF about prices' })
     await box.run('canvas_add', { kind: 'link', title: 'Site', url: 'https://example.com/about' })
     const found = JSON.parse(await box.run('canvas_search', { query: 'prices' }))
     expect(found.count).toBe(1)

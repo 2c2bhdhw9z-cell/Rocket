@@ -1,12 +1,9 @@
 import SwiftUI
 import RocketCore
 
-/// Files: the code, read straight from GitHub (folders first), and the things pinned for this app.
-struct FilesTab: View {
+/// The app's code, read straight from GitHub (folders first), one folder at a time.
+struct CodeSheet: View {
     let project: Project
-    @Binding var tab: WorkspaceTab
-    /// Something was sent to the chat (Ask about this, Tidy up).
-    var asked: () -> Void
     @Environment(AppModel.self) private var model
     @State private var path: [String] = []
     @State private var entries: [RepoEntry] = []
@@ -17,51 +14,34 @@ struct FilesTab: View {
     struct OpenFile: Identifiable { var id: String { path }; var path: String; var text: String; var sha: String? = nil; var editable: Bool = true }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                BigTitle("Files")
-                RKSegments(options: [(WorkspaceTab.files, "Code"), (.canvas, "Pinned")], selection: $tab)
-                if tab == .canvas { PinnedBoard(project: project, asked: asked) } else { code }
+        RKForm {
+            if let problem { QuietNote(text: problem).padding(.horizontal, 8) }
+            if entries.isEmpty {
+                if loading { PageNote() } else if problem == nil { RKFootnote("No files yet. Ask for something in the chat and Rocket writes them here.") }
+            } else {
+                RKGroup {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
+                        if i > 0 { RKDivider() }
+                        Button { tap(e) } label: {
+                            RKRow(icon: e.isFolder ? "folder" : icon(e.name), title: e.name, value: e.isFolder ? nil : e.size.map(size), accessory: e.isFolder ? .chevron : .plain)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
-            .frame(maxWidth: 700).frame(maxWidth: .infinity)
-            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 24)
+            if let b = project.branch, b != "main" { RKFootnote("These are on the branch \(b).") }
         }
-        .scrollIndicators(.hidden)
-        .refreshable { if tab == .canvas { await model.loadCanvas(project.slug) } else { await load() } }
+        .refreshable { await load() }
+        .pageHeader(path.last ?? "Code", leading: path.isEmpty ? .close : .back, leave: path.isEmpty ? nil : { withAnimation(.smooth(duration: 0.25)) { _ = path.removeLast() } })
+        .tkSheet()
         .task(id: path) { await load() }
         .task {
             if model.demo, LaunchOptions.screen == "workspace-file-edit" {
+                try? await Task.sleep(for: .seconds(0.8))  // the sheets under it come up first
                 open = OpenFile(path: "src/App.tsx", text: DemoData.fileText("src/App.tsx"), sha: "demo", editable: true)
             }
         }
         .sheet(item: $open) { f in FileViewer(file: f, project: project) }
-    }
-
-    @ViewBuilder private var code: some View {
-        if let folder = path.last {
-            Button { withAnimation(.smooth(duration: 0.25)) { _ = path.removeLast() } } label: {
-                HStack(spacing: 6) { Image(ic: "back").icon(20); Text(folder).tkFont(17, weight: .semibold) }
-                    .foregroundStyle(Color.ink).frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back from \(folder)")
-        }
-        if let problem { QuietNote(text: problem).padding(.horizontal, 8) }
-        if entries.isEmpty {
-            if loading { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
-            else if problem == nil { RKFootnote("No files yet. Ask for something in the chat and Rocket writes them here.") }
-        } else {
-            RKGroup {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
-                    if i > 0 { RKDivider() }
-                    Button { tap(e) } label: {
-                        RKRow(icon: e.isFolder ? "folder" : icon(e.name), title: e.name, value: e.isFolder ? nil : e.size.map(size), accessory: e.isFolder ? .chevron : .plain)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        if let b = project.branch, b != "main" { RKFootnote("These are on the branch \(b).") }
     }
 
     private func icon(_ name: String) -> String {
@@ -76,7 +56,7 @@ struct FilesTab: View {
     private func size(_ b: Int) -> String { b < 1024 ? "\(b) B" : String(format: "%.1f KB", Double(b) / 1024) }
 
     private func tap(_ e: RepoEntry) {
-        if e.isFolder { path.append(e.name); return }
+        if e.isFolder { withAnimation(.smooth(duration: 0.25)) { entries = []; path.append(e.name) }; return }
         Task {
             if model.demo { open = OpenFile(path: e.path, text: DemoData.fileText(e.path), sha: "demo"); return }
             guard let api = model.api, let owner = model.repoOwner(project) else { return }
@@ -104,7 +84,7 @@ struct FilesTab: View {
 }
 
 struct FileViewer: View {
-    let file: FilesTab.OpenFile
+    let file: CodeSheet.OpenFile
     let project: Project
     @Environment(AppModel.self) private var model
     @State private var text: String
@@ -113,7 +93,7 @@ struct FileViewer: View {
     @State private var saved = false
     @FocusState private var focused: Bool
 
-    init(file: FilesTab.OpenFile, project: Project) {
+    init(file: CodeSheet.OpenFile, project: Project) {
         self.file = file
         self.project = project
         _text = State(initialValue: file.text)

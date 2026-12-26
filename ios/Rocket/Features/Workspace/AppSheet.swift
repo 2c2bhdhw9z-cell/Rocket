@@ -1,7 +1,7 @@
 import SwiftUI
 import RocketCore
 
-/// Everything about one app, from its name at the top of the screen: its chats, putting it on the web, its history
+/// Everything about one app, from its name at the top of the screen: its chats, putting it on the web, its code, history
 /// and rules, and what to do with it.
 struct AppSheet: View {
     let project: Project
@@ -10,7 +10,7 @@ struct AppSheet: View {
     var planned: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    enum Page: String, Identifiable { case history, problems, rules, skills, helpers, watch, newSkill; var id: String { rawValue } }
+    enum Page: String, Identifiable { case code, history, problems, rules, skills, helpers, watch, newSkill; var id: String { rawValue } }
     @State private var page: Page? = AppSheet.demoPage
     @State private var memory = ["workspace-context", "workspace-context-detail"].contains(LaunchOptions.screen ?? "")
     @State private var exported: ExportedZip?
@@ -25,6 +25,7 @@ struct AppSheet: View {
 
     private static var demoPage: Page? {
         switch LaunchOptions.screen {
+        case "workspace-files", "workspace-file-edit": return .code
         case "workspace-history": return .history
         case "workspace-problems": return .problems
         case "workspace-rules": return .rules
@@ -58,6 +59,7 @@ struct AppSheet: View {
                     open("Watch sites", "eye", .watch)
                 }
                 RKGroup {
+                    open("Code", "code", .code); RKDivider()
                     open("History", "history", .history); RKDivider()
                     open("Problems", "warn", .problems)
                 }
@@ -76,7 +78,7 @@ struct AppSheet: View {
                     .disabled(exporting)
                     if let owner = model.repoOwner(project), let u = URL(string: "https://github.com/\(owner)/\(project.repo)\(project.branch.map { "/tree/\($0)" } ?? "")") {
                         RKDivider()
-                        Link(destination: u) { RKRow(icon: "code", title: "Open on GitHub", accessory: .external) }
+                        Link(destination: u) { RKRow(icon: "branch", title: "Open on GitHub", accessory: .external) }
                     }
                     RKDivider()
                     Button { confirmDelete = true; Task { await model.loadPublished(slug) } } label: { RKRow(icon: "trash", title: "Delete app", titleColor: .bad, accessory: .plain) }
@@ -90,6 +92,7 @@ struct AppSheet: View {
         .tkSheet()
         .sheet(item: $page) { p in
             switch p {
+            case .code: CodeSheet(project: project)
             case .history: HistorySheet(slug: slug)
             case .problems: ProblemsSheet(slug: slug)
             case .rules: RulesSheet(slug: slug)
@@ -99,7 +102,7 @@ struct AppSheet: View {
             case .newSkill: AddSkillSheet(draftFrom: slug)
             }
         }
-        .sheet(item: $exported) { z in ExportSheet(zip: z) }
+        .shortSheet(item: $exported) { z in ExportSheet(zip: z) }
         .alert("Put it on the web?", isPresented: $confirmPublish) {
             Button("Publish") { dismiss(); goToChat(); Task { await model.publish(slug) } }
             Button("Cancel", role: .cancel) {}
@@ -204,7 +207,7 @@ struct ChatMemoryPage: View {
         func sum(_ ids: [String]) -> Int { parts.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.tokens } }
         return [ContextPart(id: "Instructions", tokens: sum(["instructions", "rules", "notes", "remember", "database"])),
                 ContextPart(id: "This chat", tokens: sum(["messages"])),
-                ContextPart(id: "Files", tokens: sum(["canvas"])),
+                ContextPart(id: "Canvas", tokens: sum(["canvas"])),
                 ContextPart(id: "Tools", tokens: sum(["tools", "skills"]))].filter { $0.tokens > 0 }
     }
 
@@ -253,15 +256,13 @@ struct ExportSheet: View {
             PageHeader(title: "Your ZIP is ready")
             VStack(spacing: 20) {
                 BadgeIcon(ic: "zip")
-                Text("It holds all the code, the plan and your pinned things, so you can open it anywhere or bring it back into Rocket later.")
+                Text("It holds all the code, the plan and the Canvas, so you can open it anywhere or bring it back into Rocket later.")
                     .tkFont(16).foregroundStyle(Color.soft).multilineTextAlignment(.center)
                 ShareLink(item: zip.url) { Text("Save or share it") }.buttonStyle(AccentButtonStyle())
             }
             .padding(.horizontal, 22).padding(.vertical, 14)
-            Spacer(minLength: 0)
         }
-        .tkSheet()
-        .presentationDetents([.medium])
+        .fitSheet(scrolls: false)
     }
 }
 

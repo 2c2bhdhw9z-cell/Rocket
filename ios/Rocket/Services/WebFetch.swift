@@ -23,21 +23,13 @@ enum WebFetch {
         guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)), isPublicHTTPS(url) else {
             return (false, nil, "Rocket only opens public https addresses.")
         }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        req.setValue("text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
-        req.setValue("en", forHTTPHeaderField: "Accept-Language")
-        let session = URLSession(configuration: .ephemeral, delegate: RedirectGuard(), delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
         do {
-            let (data, response) = try await session.data(for: req)
-            let http = response as? HTTPURLResponse
-            let body = String(decoding: data.prefix(maxBytes), as: UTF8.self)
+            let (data, http) = try await load(url, accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5")
             let out: [String: Any] = [
                 "status": http?.statusCode ?? 0,
-                "url": response.url?.absoluteString ?? url.absoluteString,
+                "url": http?.url?.absoluteString ?? url.absoluteString,
                 "contentType": http?.value(forHTTPHeaderField: "Content-Type") ?? "",
-                "body": body,
+                "body": String(decoding: data.prefix(maxBytes), as: UTF8.self),
             ]
             let json = (try? JSONSerialization.data(withJSONObject: out)).flatMap { String(data: $0, encoding: .utf8) }
             return json.map { (true, $0, nil) } ?? (false, nil, "The page couldn't be packed up for the build computer.")
@@ -48,6 +40,30 @@ enum WebFetch {
             if e.code == NSURLErrorNotConnectedToInternet { return (false, nil, "The iPhone is offline right now.") }
             return (false, nil, "The iPhone couldn't open that page (\(e.localizedDescription)).")
         }
+    }
+
+    /// A page the owner put on the Canvas: where it ended up and its HTML. Nil when it can't be opened.
+    static func page(_ url: URL) async -> (url: URL, html: String)? {
+        guard isPublicHTTPS(url), let (data, http) = try? await load(url, accept: "text/html,application/xhtml+xml"),
+              let http, http.statusCode < 400, http.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("html") != false else { return nil }
+        return (http.url ?? url, String(decoding: data.prefix(maxBytes), as: UTF8.self))
+    }
+
+    /// The picture a page shows when it's shared.
+    static func picture(_ url: URL) async -> Data? {
+        guard isPublicHTTPS(url), let (data, http) = try? await load(url, accept: "image/*"), let http, http.statusCode < 400, data.count < 10_000_000 else { return nil }
+        return data
+    }
+
+    private static func load(_ url: URL, accept: String) async throws -> (Data, HTTPURLResponse?) {
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        req.setValue(accept, forHTTPHeaderField: "Accept")
+        req.setValue("en", forHTTPHeaderField: "Accept-Language")
+        let session = URLSession(configuration: .ephemeral, delegate: RedirectGuard(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: req)
+        return (data, response as? HTTPURLResponse)
     }
 
     /// Follows a redirect only to another public https address.

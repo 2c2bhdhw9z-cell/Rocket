@@ -11,6 +11,10 @@ enum LaunchOptions {
         return args[i + 1]
     }
     static var screen: String? { value("-screen") }
+    /// Whether the app was started to show this screen, true only the first time it's asked: what opens a sheet by itself
+    /// mustn't open it again when the page under it comes back.
+    @MainActor static func first(_ name: String) -> Bool { screen == name && shown.insert(name).inserted }
+    @MainActor private static var shown: Set<String> = []
     static var appearance: String? { value("-appearance") }
     static var phase: String? { value("-phase") }
 }
@@ -117,10 +121,14 @@ extension AppModel {
             ]
         }
         if LaunchOptions.screen == "workspace-plan" {
-            threads["club-scores"]! += [
+            // Both replies were written in Plan Mode: the first only talks (no button, and nothing to open), the second is a plan.
+            threads["club-scores"] = [
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Put the milestones in the plan"),
+                ChatMessage(id: "demo-talk", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Your Plan tab has all five steps now.", steps: [ChatStep(kind: "thought", text: "<!-- -->")], workedMs: 10_000),
                 ChatMessage(threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner, text: "Add a page for each player"),
                 ChatMessage(id: "demo-plan", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
-                            text: "Here's the plan:\n1. Add a Players list linked from the scoreboard.\n2. Give each player a page with goals, assists and games played.\n3. Work the numbers out from the saved matches, so nothing is typed twice.\nTap Implement to build it."),
+                            text: "Here's the plan:\n1. Add a Players list linked from the scoreboard.\n2. Give each player a page with goals, assists and games played.\n3. Work the numbers out from the saved matches, so nothing is typed twice.\nTap Build this plan to build it."),
             ]
         }
         if LaunchOptions.screen == "workspace-chat-tools" {
@@ -140,7 +148,7 @@ extension AppModel {
                 ChatMessage(id: "demo-failed", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
                             text: "The app stopped building after the last change."),
                 ChatMessage(id: "demo-finished", threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
-                            text: "Step 3 passed. Every milestone on the Roadmap is green."),
+                            text: "Step 3 passed. Every milestone in the plan is green."),
             ]
             failedReplies.insert("demo-failed")
             finishedReplies.insert("demo-finished")
@@ -174,12 +182,22 @@ extension AppModel {
                           .init(n: 3, title: "Player list screen", done: false), .init(n: 4, title: "Player page", done: false)]
             specs[ps.id] = spec
         }
-        canvases["club-scores"] = RocketCore.Canvas(items: [
-            CanvasItem(kind: .picture, title: "Club badge.png", x: 40, y: 40, addedBy: .owner, size: 182_000, assetRef: "demo-badge"),
-            CanvasItem(kind: .note, title: "Season rules", x: 300, y: 40, remember: true, addedBy: .owner, text: "Matches are 2 × 20 minutes. Draws count as 1 point."),
-            CanvasItem(kind: .link, title: "league.example.com", x: 40, y: 260, addedBy: .owner, url: "https://league.example.com"),
-            CanvasItem(kind: .pdf, title: "Fixtures 2027.pdf", x: 300, y: 260, summary: "Twelve fixtures from March to June, home games on Tuesdays.", addedBy: .agent, size: 640_000, assetRef: "demo-fixtures"),
-        ])
+        canvases["club-scores"] = DemoData.canvas
+        for item in DemoData.canvas.items {
+            guard let ref = item.assetRef, let img = DemoData.canvasPicture(item) else { continue }
+            CanvasShelf.memory.setObject(img, forKey: ref as NSString)
+            canvasShapes[ref] = Double(img.size.width / img.size.height)
+        }
+        if LaunchOptions.screen == "canvas-chat", let table = DemoData.canvas.items.first(where: { $0.id == "demo-table" }), let shot = DemoData.canvasPicture(table) {
+            threads["club-scores"] = [
+                ChatMessage(id: "demo-asked", threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner,
+                            text: CanvasNote.message(about: table, "Put the team we follow at the top.") + "\n📎 1 photo"),
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Lions now stay at the top of the league table, in bold.",
+                            steps: [ChatStep(kind: "tool", name: "canvas_add", ok: true, target: "League table")], workedMs: 48_000),
+            ]
+            SentPhotos.hold([shot], for: "demo-asked")
+        }
         skills = [
             SkillInfo(name: "web-react-vite-tailwind", description: "Build web apps with React, Vite and Tailwind.", scope: "builtin", trust: "builtin", off: false),
             SkillInfo(name: "supabase-logins", description: "Email-code logins and saved data with Supabase.", scope: "builtin", trust: "builtin", off: false),
@@ -221,26 +239,8 @@ extension AppModel {
     }
 }
 
-/// Files for the demo Files tab (no network).
+/// The sample app's code (no network). Its Canvas is in DemoCanvas.swift.
 enum DemoData {
-    /// The screenshot run's stand-ins for a Canvas picture and a PDF's first page.
-    static func canvasThumbnail(_ item: CanvasItem) -> UIImage {
-        let size = CGSize(width: 480, height: 320)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
-            if item.kind == .pdf {
-                UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
-                ("Fixtures 2027" as NSString).draw(at: CGPoint(x: 36, y: 30), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.black])
-                UIColor(white: 0.85, alpha: 1).setFill()
-                for i in 0..<6 { ctx.fill(CGRect(x: 36, y: 100 + CGFloat(i) * 34, width: i % 2 == 0 ? 400 : 330, height: 12)) }
-            } else {
-                UIColor(red: 0.13, green: 0.36, blue: 0.22, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
-                UIColor(red: 0.98, green: 0.85, blue: 0.35, alpha: 1).setFill()
-                UIBezierPath(ovalIn: CGRect(x: 170, y: 90, width: 140, height: 140)).fill()
-                ("FC" as NSString).draw(at: CGPoint(x: 204, y: 128), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 52), .foregroundColor: UIColor(red: 0.13, green: 0.36, blue: 0.22, alpha: 1)])
-            }
-        }
-    }
-
     static func files(_ dir: String) -> [RepoEntry] {
         func f(_ n: String, _ s: Int) -> RepoEntry { RepoEntry(name: n, path: dir.isEmpty ? n : "\(dir)/\(n)", type: "file", size: s) }
         func d(_ n: String) -> RepoEntry { RepoEntry(name: n, path: dir.isEmpty ? n : "\(dir)/\(n)", type: "dir") }
@@ -287,9 +287,25 @@ extension FlyCatalog {
             FlyConnector(provider: "openai", name: "OpenAI", description: "GPT models", categories: ["ai-inference"], ai: true),
             FlyConnector(provider: "gemini", name: "Google Gemini", description: "Gemini models", categories: ["ai-inference"], ai: true),
             FlyConnector(provider: "mistral", name: "Mistral", description: "Mistral models", categories: ["ai-inference"], ai: true),
+            FlyConnector(provider: "aiven", name: "Aiven", description: "Alerts and backup history", categories: ["storage-databases"]),
+            FlyConnector(provider: "airtable", name: "Airtable", description: "Bases, tables and records", categories: ["productivity"]),
+            FlyConnector(provider: "asana", name: "Asana", description: "Projects, goals and tasks", categories: ["productivity"]),
+            FlyConnector(provider: "bedrock", name: "Amazon Bedrock", description: "Models in your AWS account", categories: ["developer-tools"]),
+            FlyConnector(provider: "browserbase", name: "Browserbase", description: "Cloud browser sessions", categories: ["developer-tools"]),
+            FlyConnector(provider: "bunny", name: "Bunny.net", description: "DNS zones and records", categories: ["developer-tools"]),
+            FlyConnector(provider: "anthropic", name: "Anthropic", description: "Claude models", categories: ["ai-inference"], ai: true),
+            FlyConnector(provider: "moonshot_ai", name: "Moonshot AI (Kimi)", description: "Kimi models", categories: ["ai-inference"], ai: true),
         ],
         connected: [
             FlyConnection(id: "demo-notion", provider: "notion", name: "Notion", account: "Riverside FC", categories: ["productivity"], gatewayBaseUrl: "https://example.com"),
             FlyConnection(id: "demo-openai", provider: "openai", name: "OpenAI", categories: ["ai-inference"], gatewayBaseUrl: "https://example.com", ai: true),
+            demoVilao,
         ])
+
+    /// A custom connection, which goes by what it points at.
+    static let demoVilao: FlyConnection = {
+        var c = FlyConnection(id: "demo-vilao", provider: "custom_api", name: "Vilao AI", account: "rocket-ai-api.vilao.ai", gatewayBaseUrl: "https://example.com", manageUrl: "https://fly.io", ai: true)
+        c.logo = "vilao"
+        return c
+    }()
 }

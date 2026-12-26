@@ -18,7 +18,7 @@ struct AIProvidersPage: View {
         RKForm {
             RKGroup {
                 Button { changingKey = true } label: {
-                    RKRow(icon: "model", title: "OneProvider", subtitle: oneProviderLine, value: key.0, valueColor: key.1)
+                    ServiceRow(key: "oneprovider", name: "OneProvider", about: oneProviderLine, value: key.0, valueColor: key.1 ?? .soft)
                 }
                 .buttonStyle(.plain)
             }
@@ -79,13 +79,14 @@ struct AIProvidersPage: View {
         .task {
             await model.loadKeyBalance()
             if model.flyCatalog == nil { await model.loadFly() }
+            if model.demo, LaunchOptions.first("settings-ai-service") { opened = FlyCatalog.demoVilao }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, awaitingReturn else { return }
             awaitingReturn = false
             Task { await model.loadFly() }
         }
-        .sheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
+        .shortSheet(item: $opened) { c in FlyConnectionSheet(connection: c) }
         .sheet(item: $addingCustom, onDismiss: { Task { await model.loadFly() } }) { choice in
             CustomProviderSheet(provider: choice.provider, setupUrl: model.flyCatalog?.customSetupUrl) { awaitingReturn = true }
         }
@@ -124,10 +125,13 @@ struct ServiceRow: View {
     var logo: String?
     var action: String?
     var aboutColor: Color = .soft
+    /// A word before the arrow ("Saved").
+    var value: String?
+    var valueColor: Color = .soft
 
     var body: some View {
         HStack(spacing: 14) {
-            ConnectorLogo(provider: key, name: name, logo: logo ?? key)
+            ConnectorLogo(provider: key, logo: logo)
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).tkFont(17).foregroundStyle(Color.ink).lineLimit(1)
                 Text(about).tkFont(14.5).foregroundStyle(aboutColor).lineLimit(aboutColor == .soft ? 2 : 5)
@@ -138,6 +142,7 @@ struct ServiceRow: View {
                 Text(action).tkFont(15, weight: .semibold).foregroundStyle(Color.ink).fixedSize()
                     .padding(.horizontal, 14).frame(minHeight: 34).background(Color.ink.opacity(0.1), in: Capsule())
             } else {
+                if let value { Text(value).tkFont(16).foregroundStyle(valueColor).lineLimit(1).fixedSize() }
                 Image(ic: "go").icon(16).foregroundStyle(Color.faint)
             }
         }

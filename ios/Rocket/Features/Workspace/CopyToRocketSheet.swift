@@ -27,6 +27,7 @@ struct CopyToRocketSheet: View {
                                 await model.addFile(p.slug, name: file.name, data: file.data)
                                 busy = nil
                                 model.incomingFile = nil
+                                model.openTabRequest = .canvas
                                 model.openRequest = p.slug
                             }
                         } label: {

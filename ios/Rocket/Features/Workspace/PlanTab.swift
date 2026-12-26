@@ -63,16 +63,16 @@ struct PlanTab: View {
         .onAppear {
             opened = opened ?? openMilestoneId
             guard model.demo else { return }
-            if LaunchOptions.screen == "roadmap-new" { adding = true }
+            if LaunchOptions.first("roadmap-new") { adding = true }
             if LaunchOptions.screen == "roadmap-broken" { opened = steps.first { $0.brokenSinceDone }?.id }
             else if LaunchOptions.screen == "roadmap" { opened = current?.id }
         }
-        .sheet(isPresented: $adding) {
+        .shortSheet(isPresented: $adding) {
             StepEditor(milestone: Milestone(position: (steps.last?.position ?? -1) + 1, title: "", description: ""), isNew: true) { new in
                 model.updateRoadmap(slug, "rocket: add milestone") { $0.milestones.append(new) }
             }
         }
-        .sheet(item: $editing) { m in StepEditor(milestone: m, isNew: false) { save($0) } }
+        .shortSheet(item: $editing) { m in StepEditor(milestone: m, isNew: false) { save($0) } }
         .alert("Undo this step?", isPresented: Binding(get: { undoPlan != nil }, set: { if !$0 && undoPlan != nil { keepStep() } })) {
             Button("Undo it", role: .destructive) {
                 if let u = undoPlan { undoPlan = nil; Task { await model.finishMilestoneUndo(slug, u.step, branch: u.branch, approve: true) } }

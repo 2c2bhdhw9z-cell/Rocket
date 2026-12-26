@@ -32,7 +32,6 @@ struct RepoHelpSheet: View {
             RKFootnote("GitHub's answer: \(error.githubMessage) (\(error.status))").textSelection(.enabled)
         }
         .pageHeader("Let Rocket in")
-        .tkSheet()
         .fitSheet()
     }
 }

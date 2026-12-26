@@ -271,7 +271,7 @@ describe('skills and integrations (step 9)', () => {
     expect((await t.call('POST', '/skills/install', { files, scope: 'global', approvedPin: rev.body.pin })).status).toBe(200)
     const list = await t.call('POST', '/skills/list', { slug: 'demo' })
     expect(list.body.skills.map((s: any) => s.name)).toContain('tidy-lists')
-    expect(list.body.skills.filter((s: any) => s.scope === 'builtin')).toHaveLength(5)
+    expect(list.body.skills.filter((s: any) => s.scope === 'builtin')).toHaveLength(6)
     await t.waitFor((await t.call('POST', '/quick-build', { slug: 'demo', message: 'hi', ...money })).body.jobId)
     expect(seen[0]).toContain('- tidy-lists: Keeps lists tidy.')
     expect(seen[0]).toContain('- web-react-vite-tailwind:')
