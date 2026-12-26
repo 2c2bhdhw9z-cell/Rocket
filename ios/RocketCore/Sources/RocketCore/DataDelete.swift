@@ -67,8 +67,8 @@ extension Canvas {
 public enum DeleteWords {
     public static func message(_ p: Project, published: Bool) -> String {
         var s = p.isBranchProject
-            ? "This erases the app's code, chats, roadmap and Canvas files from your GitHub and from Rocket's computer. You get 5 seconds to undo. After that, Rocket can't bring it back. Old copies of its chats can stay in your private GitHub storage's history."
-            : "Its chats and roadmap are erased from Rocket. You get 5 seconds to undo. The app's own GitHub repository, \(p.repo), is archived and not deleted, so the code is kept."
+            ? "This erases the app's code, chats, plan and Canvas files from your GitHub and from Rocket's computer. You get 5 seconds to undo. After that, Rocket can't bring it back. Old copies of its chats can stay in your private GitHub storage's history."
+            : "Its chats and plan are erased from Rocket. You get 5 seconds to undo. The app's own GitHub repository, \(p.repo), is archived and not deleted, so the code is kept."
         if published { s += " Its public web page stays up. To remove the page, cancel and take the app off the web first." }
         return s
     }
