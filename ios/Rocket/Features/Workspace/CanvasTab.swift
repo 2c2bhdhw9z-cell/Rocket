@@ -507,12 +507,14 @@ private struct NoteOrLinkSheet: View {
 private struct EmptyCanvas: View {
     var body: some View {
         ZStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 30) {
-                HStack(spacing: 10) { ForEach(0..<3, id: \.self) { _ in ghost.frame(width: 158, height: 330) } }.fixedSize()
-                HStack(spacing: 8) { ghost.frame(width: 220); ghost.frame(width: 146) }.frame(height: 150)
+            // Over an empty color, so the row that runs off the side doesn't make the page wider.
+            Color.clear.overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 30) {
+                    HStack(spacing: 10) { ForEach(0..<5, id: \.self) { _ in ghost.frame(width: 158, height: 330) } }
+                    HStack(spacing: 8) { ghost.frame(width: 220, height: 150); ghost.frame(width: 146, height: 150) }
+                }
+                .fixedSize().padding(.horizontal, 14).padding(.top, 14)
             }
-            .padding(.horizontal, 14).padding(.top, 14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
             .mask(LinearGradient(stops: [.init(color: .black, location: 0.1), .init(color: .black.opacity(0.12), location: 0.62), .init(color: .clear, location: 0.8)], startPoint: .top, endPoint: .bottom))
             .accessibilityHidden(true)

@@ -37,6 +37,7 @@ struct CodeSheet: View {
         .task(id: path) { await load() }
         .task {
             if model.demo, LaunchOptions.screen == "workspace-file-edit" {
+                try? await Task.sleep(for: .seconds(0.8))  // the sheets under it come up first
                 open = OpenFile(path: "src/App.tsx", text: DemoData.fileText("src/App.tsx"), sha: "demo", editable: true)
             }
         }

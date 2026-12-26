@@ -397,8 +397,9 @@ struct MessageRow: View {
         let shape = RoundedRectangle(cornerRadius: photos.count == 1 ? 22 : 16, style: .continuous)
         return HStack(spacing: 6) {
             ForEach(Array(photos.prefix(3).enumerated()), id: \.offset) { _, p in
-                Image(uiImage: p).resizable().aspectRatio(contentMode: photos.count == 1 ? .fit : .fill)
-                    .frame(maxWidth: photos.count == 1 ? 260 : 84, maxHeight: photos.count == 1 ? 270 : 112)
+                let fits = min(260 / max(1, p.size.width), 270 / max(1, p.size.height))
+                let size = photos.count == 1 ? CGSize(width: p.size.width * fits, height: p.size.height * fits) : CGSize(width: 84, height: 112)
+                Image(uiImage: p).resizable().scaledToFill().frame(width: size.width, height: size.height)
                     .clipShape(shape).overlay(shape.strokeBorder(Color.ink.opacity(0.14), lineWidth: 0.5))
             }
             if photos.count > 3 { Text("+\(photos.count - 3)").tkFont(15, weight: .medium).foregroundStyle(Color.soft) }
