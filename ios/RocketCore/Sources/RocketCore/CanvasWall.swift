@@ -107,6 +107,8 @@ public enum CanvasWall {
     }
 
     public static let gap = 8.0
+    /// How high a note on its own gets; what doesn't fit is read when it's opened.
+    static let longest = 300.0
 
     /// Where each thing goes, in points from the top left, in the order given.
     /// `tall`: how high a note is with these words at this width (the app measures its real text).
@@ -156,7 +158,7 @@ public enum CanvasWall {
         group.reduce([[]]) { all, s in
             let options: [Double]
             switch s {
-            case .note(let text): options = group.count > 1 ? [0.8, 1, 1.2, 1.4, 1.7] : [width / max(60, tall(text, width))]
+            case .note(let text): options = group.count > 1 ? [0.8, 1, 1.2, 1.4, 1.7] : [width / min(max(60, tall(text, width)), longest)]
             default: options = [group.count > 1 ? s.ratio : max(1.75, min(2.3, s.ratio))]
             }
             return all.flatMap { a in options.map { a + [$0] } }

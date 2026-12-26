@@ -113,4 +113,43 @@ final class CanvasWallTests: XCTestCase {
         XCTAssertNil(CanvasNote.parse("Put it on the Canvas: “Table” (now)"))
         XCTAssertNil(CanvasNote.parse("On the Canvas: “half"))
     }
+
+    func testAVeryLongNoteStaysReasonable() {
+        let r = CanvasWall.places([.note(String(repeating: "Every match counts. ", count: 400))], width: 374)
+        XCTAssertEqual(r[0], CGRect(x: 0, y: 0, width: 374, height: 300))
+    }
+
+    func testAddingTwiceIsOnceAndTheSameFileIsANewVersion() {
+        var c = Canvas()
+        let photo = CanvasItem(id: "a", kind: .picture, title: "Photo", assetRef: "1")
+        XCTAssertEqual(c.put(photo), "a")
+        XCTAssertEqual(c.put(photo), "a")
+        XCTAssertEqual(c.items.count, 1)
+        XCTAssertEqual(c.freeTitle("Photo"), "Photo 2")
+        XCTAssertEqual(c.freeTitle("Note"), "Note")
+        XCTAssertEqual(c.put(CanvasItem(id: "b", kind: .pdf, title: "Games.pdf", assetRef: "2")), "b")
+        XCTAssertEqual(c.put(CanvasItem(id: "c", kind: .pdf, title: "Games.pdf", assetRef: "3")), "b")
+        XCTAssertEqual(c.items.last?.versions, ["2"])
+        XCTAssertEqual(c.put(CanvasItem(id: "d", kind: .link, title: "Games.pdf", assetRef: "4", url: "https://example.com")), "d", "a link is never a version of a file")
+    }
+
+    func testAWebAddressIsALinkAndTheRestIsANote() {
+        for s in ["example.com", " https://www.example.com/a?b=c ", "league.example.co.uk/table", "HTTP://example.com:8080/x", "bücher.de"] { XCTAssertNotNil(LinkPage.address(in: s), s) }
+        for s in ["", "A win is 3 points.", "Version 1.2", "1.2", "see example.com", "example.com is nice", "readme", "https://", "10.0.0.1"] { XCTAssertNil(LinkPage.address(in: s), s) }
+        XCTAssertEqual(LinkPage.address(in: "example.com")?.absoluteString, "https://example.com")
+    }
+
+    func testWhatAPageSaysAboutItself() {
+        let page = URL(string: "https://league.example.com/table/2027")!
+        let a = LinkPage.read("""
+        <html><head><title>Home | Site</title><meta property="og:title" content="Town &amp; Country
+          Five-a-side"><meta content='/share.png?a=1&amp;b=2' property='og:image'></head>
+        """, at: page)
+        XCTAssertEqual(a.title, "Town & Country Five-a-side")
+        XCTAssertEqual(a.picture?.absoluteString, "https://league.example.com/share.png?a=1&b=2")
+        let b = LinkPage.read("<head><title lang=en> The  table </title></head>", at: page)
+        XCTAssertEqual(b.title, "The table")
+        XCTAssertNil(b.picture)
+        XCTAssertNil(LinkPage.read("<p>nothing</p>", at: page).title)
+    }
 }

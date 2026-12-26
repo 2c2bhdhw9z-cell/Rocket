@@ -149,6 +149,14 @@ final class AppModel {
     var specs: [String: SpecInfo] = [:]          // milestone id -> its Guided spec
     var quickLists: [String: [SpecInfo.Step]] = [:]  // milestone id -> Quick Build 1–3 item checklist
     var canvases: [String: RocketCore.Canvas] = [:]
+    /// New things on their way to the Canvas, and the ones Rocket is looking at right now (see AppModel+Canvas.swift).
+    var canvasArriving: [String: [CanvasItem]] = [:]
+    var canvasLooking: Set<String> = []
+    /// Width over height of each Canvas picture, so the wall is laid out right before the pictures are read.
+    var canvasShapes = UserDefaults.standard.dictionary(forKey: "canvasShapes") as? [String: Double] ?? [:]
+    @ObservationIgnored var canvasSaving: [String: Int] = [:]
+    /// Looked at once since Rocket was opened, so a thing it can't make out isn't tried over and over.
+    @ObservationIgnored var canvasLooked: Set<String> = []
     var previewURLs: [String: URL] = [:]
     var previewState: [String: String] = [:]     // slug -> "Starting…" etc.
     /// Built-in skills from the app until the build computer answers with the full list (yours included).
@@ -966,6 +974,7 @@ final class AppModel {
         if !images.isEmpty { shown += "\n📎 \(images.count) photo\(images.count == 1 ? "" : "s")" }
         for f in files { shown += "\n📎 \(f.name)" }
         let mine = addLocalMessage(shown, to: slug)
+        if !images.isEmpty { await SentPhotos.keep(images, for: mine.id) }
         if demo { return }
         await deliver(PendingSend(text: clean, milestoneId: currentChat(slug)?.isFork == true ? nil : milestoneId, skill: skill, images: images, files: files,
                                   threadId: key, messageId: mine.id, parentId: mine.parentId, planOnly: planOnly ?? (planMode[slug] == true)), slug: slug)
@@ -1218,6 +1227,9 @@ final class AppModel {
 
     func clearCache() {
         forgetChats()
+        canvases = [:]; canvasShapes = [:]
+        UserDefaults.standard.removeObject(forKey: "canvasShapes")
+        CanvasShelf.clear(); SentPhotos.clear()
         CrashReports.shared.clear()
         guard let ctx = modelContext else { return }
         for e in (try? ctx.fetch(FetchDescriptor<CacheEntry>())) ?? [] { ctx.delete(e) }

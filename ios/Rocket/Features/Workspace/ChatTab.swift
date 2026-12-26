@@ -200,7 +200,7 @@ struct ChatTab: View {
                     .accessibilityIdentifier("carryOn")
             }
             ForEach(model.queuedChats[slug] ?? []) { q in
-                DockNote(ic: "clock", text: "Next: \(q.text.isEmpty ? "files" : q.text)", hideLabel: "Don't send this", hide: { model.unqueue(slug, q.id) })
+                DockNote(ic: "clock", text: "Next: \(CanvasNote.parse(q.text).map { "\($0.name). \($0.words)" } ?? (q.text.isEmpty ? "files" : q.text))", hideLabel: "Don't send this", hide: { model.unqueue(slug, q.id) })
             }
             if let milestone { DockNote(ic: "plan", text: "About: \(milestone.title)", hideLabel: "Not about this step", hide: { openMilestoneId = nil }) }
             if let skill { DockNote(ic: "skill", text: "Using \(skill)", hideLabel: "Stop using \(skill)", hide: { self.skill = nil }) }
@@ -369,18 +369,43 @@ struct MessageRow: View {
 
     private var mine: some View {
         let steering = message.text.hasPrefix("Steering: ")
-        return VStack(alignment: .trailing, spacing: 4) {
-            Text(steering ? String(message.text.dropFirst("Steering: ".count)) : message.text)
-                .tkFont(17).lineSpacing(2).foregroundStyle(Color.ink)
-                .padding(.horizontal, 16).padding(.vertical, 13)
-                .background(Self.bubble.fill(appearance.bubble))
-                .contentShape(.contextMenuPreview, Self.bubble)
-                .contextMenu { menu }
+        // The photos that went with it, when this phone still has them; the chat's own record only counts them.
+        let photos = message.text.contains("\n📎 ") ? SentPhotos.of(message.id) : []
+        let text = photos.isEmpty ? message.text : message.text.replacingOccurrences(of: "\n📎 \\d+ photos?(?=\n|$)", with: "", options: .regularExpression)
+        let about = CanvasNote.parse(text)
+        let words = about?.words ?? (steering ? String(text.dropFirst("Steering: ".count)) : text)
+        return VStack(alignment: .trailing, spacing: 6) {
+            if !photos.isEmpty { sent(photos, about?.name) }
+            else if let about { Label("About “\(about.name)”", ic: "canvas").tkFont(14).foregroundStyle(Color.faint).padding(.trailing, 12) }
+            if !words.isEmpty, photos.isEmpty || words.range(of: "^\\(\\d* ?photos?\\)$", options: .regularExpression) == nil {
+                Text(words)
+                    .tkFont(17).lineSpacing(2).foregroundStyle(Color.ink)
+                    .padding(.horizontal, 16).padding(.vertical, 13)
+                    .background(Self.bubble.fill(appearance.bubble))
+                    .contentShape(.contextMenuPreview, Self.bubble)
+                    .contextMenu { menu }
+            }
             if steering { Text("Told it while it worked").tkFont(13).foregroundStyle(Color.faint).padding(.trailing, 12) }
         }
         .padding(.leading, 60)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.top, 22)
+    }
+
+    /// One photo in its own shape; several side by side.
+    private func sent(_ photos: [UIImage], _ name: String?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: photos.count == 1 ? 22 : 16, style: .continuous)
+        return HStack(spacing: 6) {
+            ForEach(Array(photos.prefix(3).enumerated()), id: \.offset) { _, p in
+                Image(uiImage: p).resizable().aspectRatio(contentMode: photos.count == 1 ? .fit : .fill)
+                    .frame(maxWidth: photos.count == 1 ? 260 : 84, maxHeight: photos.count == 1 ? 270 : 112)
+                    .clipShape(shape).overlay(shape.strokeBorder(Color.ink.opacity(0.14), lineWidth: 0.5))
+            }
+            if photos.count > 3 { Text("+\(photos.count - 3)").tkFont(15, weight: .medium).foregroundStyle(Color.soft) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name.map { "“\($0)” from the Canvas, as you sent it" } ?? "\(photos.count) photo\(photos.count == 1 ? "" : "s")")
+        .accessibilityIdentifier("sentPhotos")
     }
 
     // MARK: Rocket's
@@ -416,6 +441,8 @@ struct MessageRow: View {
                 }
                 // Files the AI sent (an .ipa, a zip…): download right here.
                 ForEach(message.files ?? []) { FileCard(file: $0) }
+                // What it put on the Canvas, only when it's really there.
+                ForEach(placed) { CanvasCard(slug: slug, item: $0, place: "\(message.id)-\($0.id)") }
                 actions(failed: failed, finished: finished)
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
@@ -425,6 +452,16 @@ struct MessageRow: View {
             .padding(.trailing, 28)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The last few things this reply put on the Canvas.
+    private var placed: [CanvasItem] {
+        guard let canvas = model.canvases[slug] else { return [] }
+        var out: [CanvasItem] = []
+        for step in message.steps ?? [] {
+            if let item = canvas.added(by: step), !out.contains(where: { $0.id == item.id }) { out.append(item) }
+        }
+        return out.suffix(3)
     }
 
     /// At most a couple of soft pills under the words: see it, build the plan, try again.

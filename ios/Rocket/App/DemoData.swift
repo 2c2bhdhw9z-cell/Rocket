@@ -178,12 +178,22 @@ extension AppModel {
                           .init(n: 3, title: "Player list screen", done: false), .init(n: 4, title: "Player page", done: false)]
             specs[ps.id] = spec
         }
-        canvases["club-scores"] = RocketCore.Canvas(items: [
-            CanvasItem(kind: .picture, title: "Club badge.png", x: 40, y: 40, addedBy: .owner, size: 182_000, assetRef: "demo-badge"),
-            CanvasItem(kind: .note, title: "Season rules", x: 300, y: 40, remember: true, addedBy: .owner, text: "Matches are 2 × 20 minutes. Draws count as 1 point."),
-            CanvasItem(kind: .link, title: "league.example.com", x: 40, y: 260, addedBy: .owner, url: "https://league.example.com"),
-            CanvasItem(kind: .pdf, title: "Fixtures 2027.pdf", x: 300, y: 260, summary: "Twelve fixtures from March to June, home games on Tuesdays.", addedBy: .agent, size: 640_000, assetRef: "demo-fixtures"),
-        ])
+        canvases["club-scores"] = DemoData.canvas
+        for item in DemoData.canvas.items {
+            guard let ref = item.assetRef, let img = DemoData.canvasPicture(item) else { continue }
+            CanvasShelf.memory.setObject(img, forKey: ref as NSString)
+            canvasShapes[ref] = Double(img.size.width / img.size.height)
+        }
+        if LaunchOptions.screen == "canvas-chat", let table = DemoData.canvas.items.first(where: { $0.id == "demo-table" }), let shot = DemoData.canvasPicture(table) {
+            threads["club-scores"] = [
+                ChatMessage(id: "demo-asked", threadId: "club-scores", parentId: nil, role: .owner, provenance: .owner,
+                            text: CanvasNote.message(about: table, "Put the team we follow at the top.") + "\n📎 1 photo"),
+                ChatMessage(threadId: "club-scores", parentId: nil, role: .assistant, provenance: .agent,
+                            text: "Lions now stay at the top of the league table, in bold.",
+                            steps: [ChatStep(kind: "tool", name: "canvas_add", ok: true, target: "League table")], workedMs: 48_000),
+            ]
+            SentPhotos.hold([shot], for: "demo-asked")
+        }
         skills = [
             SkillInfo(name: "web-react-vite-tailwind", description: "Build web apps with React, Vite and Tailwind.", scope: "builtin", trust: "builtin", off: false),
             SkillInfo(name: "supabase-logins", description: "Email-code logins and saved data with Supabase.", scope: "builtin", trust: "builtin", off: false),
@@ -225,26 +235,8 @@ extension AppModel {
     }
 }
 
-/// Files for the demo Files tab (no network).
+/// The sample app's code (no network). Its Canvas is in DemoCanvas.swift.
 enum DemoData {
-    /// The screenshot run's stand-ins for a Canvas picture and a PDF's first page.
-    static func canvasThumbnail(_ item: CanvasItem) -> UIImage {
-        let size = CGSize(width: 480, height: 320)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
-            if item.kind == .pdf {
-                UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
-                ("Fixtures 2027" as NSString).draw(at: CGPoint(x: 36, y: 30), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.black])
-                UIColor(white: 0.85, alpha: 1).setFill()
-                for i in 0..<6 { ctx.fill(CGRect(x: 36, y: 100 + CGFloat(i) * 34, width: i % 2 == 0 ? 400 : 330, height: 12)) }
-            } else {
-                UIColor(red: 0.13, green: 0.36, blue: 0.22, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: size))
-                UIColor(red: 0.98, green: 0.85, blue: 0.35, alpha: 1).setFill()
-                UIBezierPath(ovalIn: CGRect(x: 170, y: 90, width: 140, height: 140)).fill()
-                ("FC" as NSString).draw(at: CGPoint(x: 204, y: 128), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 52), .foregroundColor: UIColor(red: 0.13, green: 0.36, blue: 0.22, alpha: 1)])
-            }
-        }
-    }
-
     static func files(_ dir: String) -> [RepoEntry] {
         func f(_ n: String, _ s: Int) -> RepoEntry { RepoEntry(name: n, path: dir.isEmpty ? n : "\(dir)/\(n)", type: "file", size: s) }
         func d(_ n: String) -> RepoEntry { RepoEntry(name: n, path: dir.isEmpty ? n : "\(dir)/\(n)", type: "dir") }

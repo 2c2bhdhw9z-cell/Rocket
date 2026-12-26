@@ -101,7 +101,7 @@ struct Shell: View {
         let list = model.projects.visible
         if model.demo {
             let s = LaunchOptions.screen ?? ""
-            slug = ["workspace", "roadmap", "apps"].contains(where: s.hasPrefix) ? list.first?.slug : nil
+            slug = s == "canvas-empty" ? "grocery-list" : ["workspace", "canvas", "roadmap", "apps"].contains(where: s.hasPrefix) ? list.first?.slug : nil
         } else if lastApp == "?" {
             slug = list.max { $0.updatedAt < $1.updatedAt }?.slug
         } else {

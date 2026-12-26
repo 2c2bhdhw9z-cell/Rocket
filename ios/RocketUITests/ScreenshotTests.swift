@@ -75,6 +75,13 @@ final class ScreenshotTests: XCTestCase {
         ("74-skills", ["-screen", "settings-skills"]),
         ("75-this-iphone", ["-screen", "settings-phone"]),
         ("76-build-computer", ["-screen", "settings-computer"]),
+        ("80-canvas-open", ["-screen", "canvas-open"]),
+        ("81-canvas-draw", ["-screen", "canvas-draw"]),
+        ("82-canvas-note", ["-screen", "canvas-note"]),
+        ("83-canvas-chat", ["-screen", "canvas-chat"]),
+        ("84-canvas-empty", ["-screen", "canvas-empty"]),
+        ("85-canvas-write", ["-screen", "canvas-write"]),
+        ("86-canvas-large-text", ["-screen", "workspace-canvas-board", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
         ("73-chat-large-text", ["-screen", "workspace", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]),
     ]
 
@@ -141,6 +148,52 @@ final class ScreenshotTests: XCTestCase {
         let top = card.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 40))
         top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 330))); gone(); again()
         app.terminate()
+    }
+
+    /// Open a screen from the Canvas, draw on it, send it: the drawing and the words are in the chat. A note lands on the
+    /// wall, and what Rocket put on the Canvas opens from the chat too.
+    func testDrawOnTheCanvasAndSendIt() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "workspace-canvas"]
+        app.launch()
+        let tile = app.buttons["Scoreboard"].firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
+        tile.tap()
+        let picture = app.descendants(matching: .any)["canvasPicture"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        sleep(3) // it grows, and shows once that it can be drawn on
+        let from = picture.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3))
+        from.press(forDuration: 0.05, thenDragTo: picture.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4)))
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 3))
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForNonExistence(timeout: 3))
+        from.press(forDuration: 0.05, thenDragTo: picture.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.4)))
+        let words = app.descendants(matching: .any)["chatField"].firstMatch
+        words.tap()
+        words.typeText("Make this bigger")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sentPhotos"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Make this bigger"].exists)
+
+        app.buttons["Canvas"].firstMatch.tap()
+        app.buttons["canvasAdd"].firstMatch.tap()
+        app.buttons["Note or link"].firstMatch.tap()
+        let box = app.descendants(matching: .any)["canvasWords"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        box.typeText("Everyone gets a shirt number")
+        app.buttons["Put it on the Canvas"].tap()
+        XCTAssertTrue(app.buttons["Note: Everyone gets a shirt number"].waitForExistence(timeout: 5))
+        app.terminate()
+
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "canvas-chat"]
+        app.launch()
+        let card = app.buttons["canvasCard"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(card.isHittable)
     }
 
     func testPhotographEveryScreen() throws {

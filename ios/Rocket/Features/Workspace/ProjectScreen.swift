@@ -2,19 +2,12 @@ import SwiftUI
 import RocketCore
 
 enum WorkspaceTab: String, CaseIterable, Identifiable {
-    case chat = "Chat", plan = "Plan", files = "Files", canvas = "Pinned", preview = "Preview"
+    case chat = "Chat", plan = "Plan", canvas = "Canvas", preview = "Preview"
     var id: String { rawValue }
-    var icon: String {
-        switch self {
-        case .chat: return "chat"
-        case .plan: return "plan"
-        case .files, .canvas: return "files"
-        case .preview: return "preview"
-        }
-    }
+    var icon: String { rawValue.lowercased() }
 }
 
-/// The app you're working on: its chat, plan, files or the app itself, with the bar that switches between them.
+/// The app you're working on: its chat, plan, Canvas or the app itself, with the bar that switches between them.
 struct ProjectScreen: View {
     let project: Project
     @Binding var tab: WorkspaceTab
@@ -24,6 +17,7 @@ struct ProjectScreen: View {
     @State private var openMilestoneId: String?
     @State private var keyboard = false
     @State private var shown = false
+    @State private var stage = CanvasStage()
     /// Watched-page notes are written once per launch, the first time an app opens.
     private static var wroteNotes = false
 
@@ -34,7 +28,7 @@ struct ProjectScreen: View {
             switch tab {
             case .chat: ChatTab(project: current, openMilestoneId: $openMilestoneId, show: { go($0) }).transition(Self.swap)
             case .plan: PlanTab(project: current, openMilestoneId: $openMilestoneId, show: { go($0) }).transition(Self.swap)
-            case .files, .canvas: FilesTab(project: current, tab: $tab, asked: { go(.chat) }).transition(Self.swap)
+            case .canvas: CanvasTab(project: current, show: { go($0) }).transition(Self.swap)
             case .preview: PreviewTab(project: current, onSent: { go(.chat) }).transition(Self.swap)
             }
         }
@@ -53,10 +47,18 @@ struct ProjectScreen: View {
         .sheet(isPresented: $aboutApp) {
             AppSheet(project: current, goToChat: { go(.chat) }, planned: { go(.plan) }).preferredColorScheme(appearance.scheme)
         }
+        .environment(stage)
+        // One thing from the Canvas, big, over everything: it's clear, so the thing can grow out of its place.
+        .fullScreenCover(item: Binding(get: { stage.open }, set: { if $0 == nil { stage.close() } })) { item in
+            CanvasThing(project: current, opened: item, sent: { go(.chat) })
+                .environment(stage)
+                .presentationBackground(.clear)
+        }
         .onAppear(perform: arrive)
         .onChange(of: model.openTabRequest) { _, _ in takeTabRequest() }
         .task {
             await model.loadRoadmap(project.slug)
+            await model.loadCanvas(project.slug)
             await model.loadPublished(project.slug)
             await model.runDailyHelpers(project.slug)
             if !Self.wroteNotes, model.bcReady { Self.wroteNotes = true; await model.writeIntelligenceNotes() }
@@ -85,16 +87,15 @@ struct ProjectScreen: View {
         case "workspace-preview", "workspace-point": tab = .preview
         case "workspace-quick-list": tab = .plan
         case let s where s.hasPrefix("roadmap"): tab = .plan
-        case "workspace-canvas", "workspace-canvas-board": tab = .canvas
-        case "workspace-files", "workspace-file-edit": tab = .files
+        case let s where s.hasPrefix("workspace-canvas") || s.hasPrefix("canvas-"): tab = s == "canvas-chat" ? .chat : .canvas
         case "workspace-about", "workspace-project-skills", "workspace-rules", "workspace-helpers", "workspace-watch", "workspace-skill-draft",
-             "workspace-history", "workspace-problems", "workspace-app-sheet": aboutApp = true
+             "workspace-history", "workspace-problems", "workspace-files", "workspace-file-edit", "workspace-app-sheet": aboutApp = true
         default: break
         }
     }
 }
 
-/// Chat, Plan and Files in one glass bar, and the round button that shows the app itself.
+/// Chat, Plan and Canvas in one glass bar, and the round button that shows the app itself.
 struct TabBar: View {
     var tab: WorkspaceTab
     var go: (WorkspaceTab) -> Void
@@ -103,8 +104,8 @@ struct TabBar: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 0) {
-                ForEach([WorkspaceTab.chat, .plan, .files]) { t in
-                    let on = tab == t || (t == .files && tab == .canvas)
+                ForEach([WorkspaceTab.chat, .plan, .canvas]) { t in
+                    let on = tab == t
                     Button { go(t) } label: {
                         Image(ic: t.icon).icon(26).foregroundStyle(on ? Color.ink : Color.soft)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
