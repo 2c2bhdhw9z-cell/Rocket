@@ -167,6 +167,25 @@ final class ScreenshotTests: XCTestCase {
         app.terminate()
     }
 
+    /// The drawer with your apps opens, and a tap beside it closes it. Closed, nothing of it covers the screen.
+    func testTheDrawerOpensAndCloses() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-appearance", "dark", "-screen", "workspace-canvas"]
+        app.launch()
+        let menu = app.buttons["Your apps"].firstMatch, beside = app.buttons["Close your apps"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        XCTAssertFalse(beside.exists)
+        for _ in 0..<2 {
+            menu.tap()
+            XCTAssertTrue(beside.waitForExistence(timeout: 3))
+            sleep(1)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            XCTAssertTrue(beside.waitForNonExistence(timeout: 3))
+        }
+        XCTAssertTrue(menu.isHittable)
+        app.terminate()
+    }
+
     /// Open a screen from the Canvas, draw on it, send it: the drawing and the words are in the chat. A note lands on the
     /// wall, and what Rocket put on the Canvas opens from the chat too.
     func testDrawOnTheCanvasAndSendIt() {

@@ -133,6 +133,8 @@ struct CanvasTab: View {
                 .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 88)
             }
             .scrollIndicators(.hidden)
+            // The bar's own fade does this. iOS's would add a gray band over dark pictures in a light app.
+            .scrollEdgeEffectHidden(true, for: .top)
             .refreshable { await model.loadCanvas(slug) }
             .onChange(of: newest) { _, id in
                 guard let id else { return }

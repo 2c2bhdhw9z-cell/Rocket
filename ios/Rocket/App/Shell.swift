@@ -34,14 +34,17 @@ struct Shell: View {
                     .accessibilityHidden(!drawer)
                 main
                     .background(Color.ground.ignoresSafeArea())
+                    .accessibilityHidden(drawer)
                     .overlay {
-                        Color.black.opacity(0.45 * open).ignoresSafeArea()
-                            .contentShape(Rectangle())
-                            .allowsHitTesting(open > 0)
-                            .onTapGesture { show(false) }
-                            .gesture(slide(wide))
-                            .accessibilityLabel("Close your apps").accessibilityAddTraits(.isButton)
-                            .accessibilityHidden(open == 0)
+                        // Only there with the drawer: closed, it still covered every screen for VoiceOver.
+                        if open > 0 || pull != nil {
+                            Color.black.opacity(0.45 * open).ignoresSafeArea()
+                                .contentShape(Rectangle())
+                                .onTapGesture { show(false) }
+                                .gesture(slide(wide))
+                                .accessibilityLabel("Close your apps").accessibilityAddTraits(.isButton)
+                                .transition(.opacity)
+                        }
                     }
                     .overlay(alignment: .leading) {
                         // The left edge pulls the drawer in.
@@ -51,7 +54,6 @@ struct Shell: View {
                     }
                     .mask { RoundedRectangle(cornerRadius: 44 * min(1, open * 3), style: .continuous).ignoresSafeArea() }
                     .offset(x: wide * open)
-                    .accessibilityHidden(drawer)
             }
         }
         .onAppear(perform: start)
