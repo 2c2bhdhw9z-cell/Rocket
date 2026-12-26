@@ -16,7 +16,7 @@ extension DemoData {
         CanvasItem(id: "demo-pitch", kind: .picture, title: "Our pitch.jpg", group: CanvasSection.look.rawValue, summary: "Rocket sees a floodlit green pitch at night.", addedBy: .owner, size: 910_000, assetRef: "demo-pitch"),
     ], about: "Scores and a league table for a five-a-side club.")
 
-    static func canvasPicture(_ item: CanvasItem) -> UIImage? {
+    @MainActor static func canvasPicture(_ item: CanvasItem) -> UIImage? {
         let size: CGSize
         switch item.assetRef {
         case "demo-scoreboard", "demo-addmatch", "demo-table": size = CGSize(width: 402, height: 874)
